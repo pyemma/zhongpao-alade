@@ -1,0 +1,120 @@
+import { audio } from '../game/audio/Synth'
+import type { GameSnap } from '../game/engine/game'
+import { profile } from '../game/profile'
+import { PixIcon } from './pix'
+import { api } from '../game/engine/api'
+
+export function Hud({ snap }: { snap: GameSnap }) {
+  const hp = Math.max(0, snap.hp / Math.max(1, snap.maxHp))
+  const mp = Math.max(0, snap.mp / Math.max(1, snap.maxMp))
+  return (
+    <div className={`hud ${snap.lowHp ? 'danger' : ''}`}>
+      <div className="vignette" />
+      <header className="top">
+        <div className="plate">
+          <PixIcon id="player.idle" size={36} />
+          <div className="bars">
+            <div className="who">
+              <b>枪炮师</b>
+              <span>
+                {snap.dungeonName} · {snap.diffName}
+              </span>
+            </div>
+            <div className="bar hp">
+              <i style={{ width: `${hp * 100}%` }} />
+              <em>
+                {Math.ceil(snap.hp)} / {Math.ceil(snap.maxHp)}
+              </em>
+            </div>
+            <div className="bar mp">
+              <i style={{ width: `${mp * 100}%` }} />
+              <em>
+                {Math.ceil(snap.mp)} / {Math.ceil(snap.maxMp)}
+              </em>
+            </div>
+          </div>
+        </div>
+        <div className="center-hud">
+          <div className="roomline">
+            <strong>{snap.roomName}</strong>
+            <span>
+              {snap.roomIndex + 1}/{snap.roomCount}
+            </span>
+            <span>剩余 {snap.enemiesLeft}</span>
+            {snap.portal && <span className="portal-flag">传送门已开启</span>}
+          </div>
+          <div className="dots">
+            {Array.from({ length: snap.roomCount }, (_, i) => (
+              <i key={i} className={i < snap.roomIndex ? 'done' : i === snap.roomIndex ? 'now' : ''} />
+            ))}
+          </div>
+          {snap.boss && (
+            <div className="bossbar">
+              <div className="boss-name">
+                {snap.boss.name}
+                {snap.boss.broken > 0 && <em> 虚弱</em>}
+              </div>
+              <div className="bar hp boss">
+                <i style={{ width: `${(snap.boss.hp / snap.boss.max) * 100}%` }} />
+              </div>
+              <div className="bar brk">
+                <i style={{ width: `${(snap.boss.broken > 0 ? 1 : snap.boss.brk / snap.boss.brkMax) * 100}%` }} />
+              </div>
+            </div>
+          )}
+          {snap.combo > 1 && (
+            <div className="combo" style={{ transform: `scale(${1 + Math.min(0.35, snap.combo / 90)})` }}>
+              <b>{snap.combo}</b>
+              <span>连击</span>
+            </div>
+          )}
+        </div>
+        <div className="top-actions">
+          {snap.buffT > 0 && (
+            <div className="buff" title="潜能爆发">
+              <PixIcon id="skill.buff" size={22} />
+              <i>{snap.buffT.toFixed(0)}</i>
+            </div>
+          )}
+          {snap.sa && <span className="tag-sa">霸体</span>}
+          <button
+            type="button"
+            onClick={() => {
+              audio.unlock()
+              audio.ui()
+              api.game?.togglePause()
+            }}
+          >
+            暂停
+          </button>
+          {snap.debug && <span className="fps">{snap.fps} FPS</span>}
+        </div>
+      </header>
+
+      {snap.notice && <div className="toast">{snap.notice}</div>}
+      {snap.hint && !snap.notice && <div className="toast soft">{snap.hint}</div>}
+      {snap.nearLoot && <div className="pickup-hint">按 G 拾取</div>}
+
+      <footer className="skillbar">
+        {snap.skills.map((s) => {
+          const pct = s.max > 0 ? Math.min(1, s.cd / s.max) : 0
+          const charging = snap.charge?.id === s.id
+          return (
+            <div key={s.id} className={`sk ${s.cd > 0 ? 'wait' : ''} ${charging ? 'charging' : ''}`}>
+              <PixIcon id={`skill.${s.id}`} size={28} />
+              <span className="key">{s.key}</span>
+              {pct > 0 && <i className="mask" style={{ height: `${pct * 100}%` }} />}
+              {s.cd > 0.05 && <b>{s.cd >= 10 ? s.cd.toFixed(0) : s.cd.toFixed(1)}</b>}
+              {charging && <u style={{ width: `${snap.charge!.ratio * 100}%` }} />}
+            </div>
+          )
+        })}
+      </footer>
+      <p className="hintline">
+        {profile.settings.wasd
+          ? '移动 WASD · 双击 A/D 冲刺 · X 攻击 · C 跳 · Z 膝撞 · 1/2/3/F/Q/R/E 技能 · 空格 潜能 · G 拾取'
+          : '移动 方向键 · 双击 ←→ 冲刺 · X 攻击 · C 跳 · Z 膝撞 · A/S/D/F/Q/W/E 技能 · 空格 潜能 · G 拾取'}
+      </p>
+    </div>
+  )
+}

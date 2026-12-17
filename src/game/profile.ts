@@ -1,0 +1,395 @@
+import { BAG_MAX, SAVE_KEY } from './consts'
+import { craftItem } from './data/items'
+import { computeStats, type Computed } from './engine/stats'
+import type { EquipSlot, Item, Rarity } from './types'
+import { SLOT_ORDER } from './types'
+
+export interface Settings {
+  volume: number
+  muted: boolean
+  wasd: boolean
+  autoPickup: boolean
+  shake: boolean
+}
+
+export interface SaveData {
+  version: 1
+  classId: string
+  level: number
+  exp: number
+  gold: number
+  stones: number
+  cubes: number
+  equip: Record<EquipSlot, Item | null>
+  bag: Item[]
+  settings: Settings
+  clears: Record<string, number>
+  bestRank: Record<string, string>
+}
+
+const RANK_ORDER = ['C', 'B', 'A', 'S', 'SS', 'SSS']
+
+function emptyEquip(): Record<EquipSlot, Item | null> {
+  return { weapon: null, top: null, bottom: null, shoes: null, bracelet: null, necklace: null, ring: null }
+}
+
+function defaultSettings(): Settings {
+  return { volume: 0.7, muted: false, wasd: false, autoPickup: false, shake: true }
+}
+
+export class Profile {
+  rev = 0
+  classId = 'launcher'
+  level = 10
+  exp = 40
+  gold = 8600
+  stones = 48
+  cubes = 8
+  equip: Record<EquipSlot, Item | null> = emptyEquip()
+  bag: Item[] = []
+  settings: Settings = defaultSettings()
+  clears: Record<string, number> = {}
+  bestRank: Record<string, string> = {}
+  notice = ''
+  private listeners = new Set<() => void>()
+
+  constructor() {
+    if (!this.load()) this.newGame()
+  }
+
+  subscribe = (fn: () => void): (() => void) => {
+    this.listeners.add(fn)
+    return () => this.listeners.delete(fn)
+  }
+
+  touch(save = true): void {
+    this.rev++
+    if (save) this.save()
+    for (const fn of this.listeners) fn()
+  }
+
+  stats(): Computed {
+    return computeStats(this.classId, this.level, this.equip)
+  }
+
+  expMax(): number {
+    return Math.round(70 * Math.pow(this.level, 1.35))
+  }
+
+  newGame(): void {
+    this.classId = 'launcher'
+    this.level = 10
+    this.exp = 40
+    this.gold = 8600
+    this.stones = 48
+    this.cubes = 8
+    this.settings = defaultSettings()
+    this.clears = {}
+    this.bestRank = {}
+    this.equip = emptyEquip()
+    this.bag = []
+    this.equip.weapon = craftItem({
+      uid: 'starter-weapon',
+      name: '钢铁洪流·灭世重炮',
+      slot: 'weapon',
+      rarity: 'epic',
+      level: 10,
+      enhance: 3,
+      setId: 'steel',
+      flavor: '弹链如瀑，枪口从不冷却。',
+      base: { patk: 128, str: 18, skillAtk: 0.06 },
+      affixes: [
+        { stat: 'critRate', value: 0.035 },
+        { stat: 'skillAtk', value: 0.05 },
+      ],
+      special: 'micro_missiles',
+    })
+    this.equip.top = craftItem({
+      uid: 'starter-top',
+      name: '制式·风衣',
+      slot: 'top',
+      rarity: 'advanced',
+      level: 10,
+      enhance: 1,
+      base: { hp: 140, defense: 12, str: 6 },
+      affixes: [{ stat: 'hp', value: 40 }],
+    })
+    this.equip.shoes = craftItem({
+      uid: 'starter-shoes',
+      name: '改良·战靴',
+      slot: 'shoes',
+      rarity: 'advanced',
+      level: 10,
+      base: { moveSpeed: 0.06, str: 6, defense: 6 },
+      affixes: [{ stat: 'moveSpeed', value: 0.03 }],
+    })
+    this.equip.bracelet = craftItem({
+      uid: 'starter-bracelet',
+      name: '秘银·护腕',
+      slot: 'bracelet',
+      rarity: 'rare',
+      level: 10,
+      base: { patk: 22, critRate: 0.02 },
+      affixes: [
+        { stat: 'critRate', value: 0.02 },
+        { stat: 'patk', value: 10 },
+      ],
+      special: 'crit_cdr',
+    })
+    this.equip.necklace = craftItem({
+      uid: 'starter-neck',
+      name: '量子矩阵·坍缩吊坠',
+      slot: 'necklace',
+      rarity: 'unique',
+      level: 10,
+      setId: 'quantum',
+      flavor: '吊坠里关着一小块不肯安静的星核。',
+      base: { skillAtk: 0.08, mp: 90, str: 8 },
+      affixes: [{ stat: 'mp', value: 30 }],
+      special: 'dot_amp',
+    })
+    this.bag = [
+      craftItem({
+        uid: 'bag-steel-top',
+        name: '钢铁洪流·防弹风衣',
+        slot: 'top',
+        rarity: 'unique',
+        level: 10,
+        setId: 'steel',
+        flavor: '风衣夹层缝着备用弹匣。',
+        base: { hp: 180, defense: 20, str: 12 },
+        affixes: [{ stat: 'defense', value: 6 }],
+        special: 'low_hp_sa',
+      }),
+      craftItem({
+        uid: 'bag-steel-bottom',
+        name: '钢铁洪流·弹链长裤',
+        slot: 'bottom',
+        rarity: 'unique',
+        level: 10,
+        setId: 'steel',
+        flavor: '每一步都带着黄铜的响声。',
+        base: { hp: 140, defense: 16, atkSpeed: 0.05 },
+        affixes: [{ stat: 'atkSpeed', value: 0.03 }],
+        special: 'crit_cdr',
+      }),
+      craftItem({
+        uid: 'bag-epic-ring',
+        name: '星界·裁决指环',
+        slot: 'ring',
+        rarity: 'epic',
+        level: 10,
+        flavor: '每一次命中都像被星光点名。',
+        base: { critRate: 0.045, critDmg: 0.14, cdr: 0.03, skillAtk: 0.04 },
+        affixes: [
+          { stat: 'critDmg', value: 0.08 },
+          { stat: 'skillAtk', value: 0.04 },
+        ],
+        special: 'chain_lightning',
+      }),
+      craftItem({
+        uid: 'bag-molten-shoes',
+        name: '熔核步行者·助推战靴',
+        slot: 'shoes',
+        rarity: 'unique',
+        level: 10,
+        setId: 'molten',
+        flavor: '靴跟里嵌着一枚不肯熄灭的炉心。',
+        base: { moveSpeed: 0.08, str: 10, defense: 8 },
+        affixes: [{ stat: 'moveSpeed', value: 0.02 }],
+        special: 'kill_heal',
+      }),
+      craftItem({
+        uid: 'bag-common-gun',
+        name: '老旧·手炮',
+        slot: 'weapon',
+        rarity: 'common',
+        level: 8,
+        base: { patk: 36, str: 4 },
+        affixes: [{ stat: 'patk', value: 6 }],
+      }),
+      craftItem({
+        uid: 'bag-charge',
+        name: '幽林·粒子炮',
+        slot: 'weapon',
+        rarity: 'rare',
+        level: 10,
+        base: { patk: 70, str: 8 },
+        affixes: [
+          { stat: 'skillAtk', value: 0.04 },
+          { stat: 'cdr', value: 0.02 },
+        ],
+        special: 'charge_boost',
+      }),
+    ]
+    this.notice = ''
+    this.touch()
+  }
+
+  find(id: string): { item: Item; where: 'bag' | EquipSlot } | null {
+    for (const slot of SLOT_ORDER) {
+      const it = this.equip[slot]
+      if (it?.uid === id) return { item: it, where: slot }
+    }
+    const item = this.bag.find((i) => i.uid === id)
+    return item ? { item, where: 'bag' } : null
+  }
+
+  equipItem(id: string): void {
+    const idx = this.bag.findIndex((i) => i.uid === id)
+    if (idx < 0) return
+    const item = this.bag[idx]
+    const prev = this.equip[item.slot]
+    this.equip[item.slot] = item
+    if (prev) this.bag[idx] = prev
+    else this.bag.splice(idx, 1)
+    this.notice = `已装备 ${item.name}`
+    this.touch()
+  }
+
+  unequip(slot: EquipSlot): void {
+    const it = this.equip[slot]
+    if (!it) return
+    if (this.bag.length >= BAG_MAX) {
+      this.notice = '背包已满'
+      this.touch()
+      return
+    }
+    this.equip[slot] = null
+    this.bag.push(it)
+    this.notice = `已卸下 ${it.name}`
+    this.touch()
+  }
+
+  addItem(item: Item): boolean {
+    if (this.bag.length >= BAG_MAX) {
+      this.notice = '背包已满'
+      this.touch()
+      return false
+    }
+    this.bag.push(item)
+    this.touch()
+    return true
+  }
+
+  dismantle(id: string): { gold: number; stones: number; cubes: number } | null {
+    const idx = this.bag.findIndex((i) => i.uid === id)
+    if (idx < 0) return null
+    const item = this.bag[idx]
+    const yield_ = {
+      gold: 0,
+      stones: 0,
+      cubes: 0,
+    }
+    const table: Record<Rarity, number> = { common: 1, advanced: 2, rare: 4, unique: 7, epic: 12 }
+    const r = table[item.rarity]
+    yield_.gold = Math.round(28 * r * item.level + 24 * item.enhance * r)
+    yield_.stones = r + item.enhance
+    yield_.cubes = item.rarity === 'epic' ? 2 : item.rarity === 'unique' ? 1 : 0
+    this.bag.splice(idx, 1)
+    this.gold += yield_.gold
+    this.stones += yield_.stones
+    this.cubes += yield_.cubes
+    this.notice = `分解获得 ${yield_.gold} 金币`
+    this.touch()
+    return yield_
+  }
+
+  addGold(n: number): void {
+    this.gold += Math.round(n)
+    this.touch()
+  }
+
+  gainExp(n: number): boolean {
+    this.exp += Math.round(n)
+    let up = false
+    while (this.exp >= this.expMax()) {
+      this.exp -= this.expMax()
+      this.level += 1
+      up = true
+    }
+    this.touch()
+    return up
+  }
+
+  noteRank(key: string, rank: string): void {
+    this.clears[key] = (this.clears[key] ?? 0) + 1
+    const prev = this.bestRank[key]
+    if (!prev || RANK_ORDER.indexOf(rank) > RANK_ORDER.indexOf(prev)) this.bestRank[key] = rank
+    this.touch()
+  }
+
+  exportJson(): string {
+    return JSON.stringify(this.toJSON(), null, 2)
+  }
+
+  toJSON(): SaveData {
+    return {
+      version: 1,
+      classId: this.classId,
+      level: this.level,
+      exp: this.exp,
+      gold: this.gold,
+      stones: this.stones,
+      cubes: this.cubes,
+      equip: this.equip,
+      bag: this.bag,
+      settings: this.settings,
+      clears: this.clears,
+      bestRank: this.bestRank,
+    }
+  }
+
+  importJson(text: string): boolean {
+    try {
+      const data = JSON.parse(text) as SaveData
+      if (!data || data.version !== 1 || !data.equip || !Array.isArray(data.bag)) return false
+      this.apply(data)
+      this.notice = '存档已导入'
+      this.touch()
+      return true
+    } catch {
+      this.notice = '存档无法读取'
+      this.touch(false)
+      return false
+    }
+  }
+
+  private apply(data: SaveData): void {
+    this.classId = data.classId || 'launcher'
+    this.level = data.level || 1
+    this.exp = data.exp || 0
+    this.gold = data.gold || 0
+    this.stones = data.stones || 0
+    this.cubes = data.cubes || 0
+    this.equip = { ...emptyEquip(), ...data.equip }
+    this.bag = data.bag ?? []
+    this.settings = { ...defaultSettings(), ...data.settings }
+    this.clears = data.clears ?? {}
+    this.bestRank = data.bestRank ?? {}
+  }
+
+  save(): void {
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify(this.toJSON()))
+    } catch {
+      /* ignore quota */
+    }
+  }
+
+  load(): boolean {
+    try {
+      const raw = localStorage.getItem(SAVE_KEY)
+      if (!raw) return false
+      const data = JSON.parse(raw) as SaveData
+      if (!data || data.version !== 1 || !data.equip) return false
+      this.apply(data)
+      this.rev++
+      return true
+    } catch {
+      return false
+    }
+  }
+}
+
+export const profile = new Profile()

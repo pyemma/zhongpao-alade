@@ -1,0 +1,393 @@
+export type Rarity = 'common' | 'advanced' | 'rare' | 'unique' | 'epic'
+
+export type EquipSlot = 'weapon' | 'top' | 'bottom' | 'shoes' | 'bracelet' | 'necklace' | 'ring'
+
+export type StatKey =
+  | 'str'
+  | 'patk'
+  | 'critRate'
+  | 'critDmg'
+  | 'atkSpeed'
+  | 'moveSpeed'
+  | 'cdr'
+  | 'skillAtk'
+  | 'hp'
+  | 'mp'
+  | 'defense'
+
+export type SpecialId =
+  | 'chain_lightning'
+  | 'crit_cdr'
+  | 'dot_amp'
+  | 'low_hp_sa'
+  | 'charge_boost'
+  | 'micro_missiles'
+  | 'kill_heal'
+  | 'skill_explosion'
+  | 'burn_master'
+  | 'overcharge'
+
+export type Element = 'phys' | 'fire' | 'light' | 'elec'
+
+export interface StatBlock {
+  str: number
+  patk: number
+  critRate: number
+  critDmg: number
+  atkSpeed: number
+  moveSpeed: number
+  cdr: number
+  skillAtk: number
+  hp: number
+  mp: number
+  defense: number
+}
+
+export interface AffixLine {
+  stat: StatKey
+  value: number
+}
+
+export interface Item {
+  uid: string
+  name: string
+  slot: EquipSlot
+  rarity: Rarity
+  level: number
+  enhance: number
+  setId?: string
+  base: Partial<StatBlock>
+  affixes: AffixLine[]
+  special?: SpecialId
+  flavor?: string
+}
+
+export type CastKind = 'basic' | 'instant' | 'charge' | 'channel' | 'buff'
+
+export interface SkillDef {
+  id: string
+  name: string
+  detail: string
+  mp: number
+  cd: number
+  cast: CastKind
+  element: Element
+  heavy: boolean
+  coeff: number
+}
+
+export interface ClassDef {
+  id: string
+  name: string
+  title: string
+  weapon: string
+  desc: string
+  playable: boolean
+  skillIds: string[]
+  preview: string[]
+  base: StatBlock
+  growth: Pick<StatBlock, 'hp' | 'mp' | 'patk' | 'str' | 'defense'>
+}
+
+export interface EnemyDef {
+  id: string
+  name: string
+  ai: 'melee' | 'ranged' | 'suicide' | 'charger' | 'boss_goblin' | 'boss_mech'
+  hp: number
+  atk: number
+  defense: number
+  speed: number
+  radius: number
+  height: number
+  boss?: boolean
+  elite?: boolean
+  breakMax?: number
+  sprite: string
+  scale: number
+}
+
+export interface SpawnPoint {
+  id: string
+  x: number
+  z: number
+}
+
+export interface RoomDef {
+  name: string
+  boss?: boolean
+  spawns: SpawnPoint[]
+}
+
+export interface DiffDef {
+  id: 'normal' | 'hard' | 'abyss'
+  name: string
+  hp: number
+  atk: number
+  luck: number
+}
+
+export interface DungeonDef {
+  id: string
+  name: string
+  subtitle: string
+  theme: 'forest' | 'factory'
+  desc: string
+  recommend: string
+  difficulties: DiffDef[]
+  rooms: RoomDef[]
+}
+
+export interface Actor {
+  id: number
+  team: 'player' | 'enemy'
+  defId: string
+  name: string
+  x: number
+  z: number
+  y: number
+  vx: number
+  vz: number
+  vy: number
+  facing: 1 | -1
+  hp: number
+  maxHp: number
+  mp: number
+  maxMp: number
+  defense: number
+  atk: number
+  speed: number
+  radius: number
+  height: number
+  hitstun: number
+  invuln: number
+  flash: number
+  dead: boolean
+  deathT: number
+  burn: number
+  burnDps: number
+  burnTick: number
+  shock: number
+  telegraph: number
+  attackT: number
+  swung: boolean
+  superArmor: boolean
+  saTimer: number
+  boss: boolean
+  elite: boolean
+  breakGauge: number
+  breakMax: number
+  broken: number
+  ai: string
+  sprite: string
+  scale: number
+  cd: number
+  pattern: number
+  patternT: number
+  patternAge: number
+  mode: string
+  fuse: boolean
+  contactCd: number
+}
+
+export interface Bullet {
+  id: number
+  team: 'player' | 'enemy'
+  kind: 'pellet' | 'grenade' | 'orb' | 'missile' | 'enemy'
+  x: number
+  z: number
+  y: number
+  vx: number
+  vz: number
+  vy: number
+  life: number
+  age: number
+  delay: number
+  radius: number
+  coeff: number
+  flat: number
+  pierce: number
+  hits: number[]
+  element: Element
+  skillId: string
+  basic: boolean
+  heavy: boolean
+  proc: boolean
+  knock: number
+  launch: number
+  hitstun: number
+  hitstop: number
+  shake: number
+  burn: number
+  shock: number
+  explodeR: number
+  pull: number
+  charge: number
+}
+
+export interface Warning {
+  x: number
+  z: number
+  rx: number
+  rz: number
+  t: number
+  delay: number
+  followPlayer: boolean
+  followId: number
+  color: string
+  fired: boolean
+  onFire: () => void
+}
+
+export interface Loot {
+  uid: number
+  item: Item
+  x: number
+  z: number
+  y: number
+  vy: number
+  age: number
+  /** Already granted to the bag; the sprite is only the clear shower. */
+  secured?: boolean
+}
+
+export interface Particle {
+  x: number
+  z: number
+  y: number
+  vx: number
+  vz: number
+  vy: number
+  life: number
+  max: number
+  color: string
+  size: number
+  g: number
+}
+
+export interface FloatText {
+  x: number
+  z: number
+  y: number
+  vy: number
+  text: string
+  color: string
+  life: number
+  max: number
+  size: number
+}
+
+export interface ArcFx {
+  points: { x: number; z: number; y: number }[]
+  life: number
+  max: number
+}
+
+export interface BeamFx {
+  x: number
+  z: number
+  y: number
+  len: number
+  dir: number
+  thick: number
+  life: number
+  max: number
+  color: string
+  tx: number
+  tz: number
+  vertical: boolean
+}
+
+export interface BoomFx {
+  x: number
+  z: number
+  r: number
+  life: number
+  max: number
+  color: string
+}
+
+export interface Ghost {
+  x: number
+  z: number
+  y: number
+  facing: 1 | -1
+  life: number
+  pose: string
+}
+
+export interface ActionState {
+  kind: CastKind | 'kick' | 'air' | 'dashshot' | 'recoil'
+  skillId: string
+  t: number
+  dur: number
+  step: number
+  fired: boolean
+  queue: boolean
+  cancelable: boolean
+  allowJump: boolean
+  allowMove: boolean
+  superArmor: boolean
+  shot: number
+}
+
+export type Phase = 'town' | 'dungeon' | 'reward' | 'dead'
+
+export const SLOT_LABEL: Record<EquipSlot, string> = {
+  weapon: '武器',
+  top: '上衣',
+  bottom: '下装',
+  shoes: '战靴',
+  bracelet: '手镯',
+  necklace: '项链',
+  ring: '戒指',
+}
+
+export const RARITY_LABEL: Record<Rarity, string> = {
+  common: '普通',
+  advanced: '高级',
+  rare: '稀有',
+  unique: '神器',
+  epic: '史诗',
+}
+
+export const RARITY_COLOR: Record<Rarity, string> = {
+  common: '#e8e6e1',
+  advanced: '#6eb5ff',
+  rare: '#c58bff',
+  unique: '#ff79d2',
+  epic: '#ffb13b',
+}
+
+export const STAT_LABEL: Record<StatKey, string> = {
+  str: '力量',
+  patk: '物理攻击',
+  critRate: '暴击率',
+  critDmg: '暴击伤害',
+  atkSpeed: '攻击速度',
+  moveSpeed: '移动速度',
+  cdr: '冷却缩减',
+  skillAtk: '技能攻击力',
+  hp: '生命值',
+  mp: '魔力值',
+  defense: '防御',
+}
+
+export const PCT_STATS: StatKey[] = ['critRate', 'critDmg', 'atkSpeed', 'moveSpeed', 'cdr', 'skillAtk']
+
+export const SLOT_ORDER: EquipSlot[] = ['weapon', 'top', 'bottom', 'shoes', 'bracelet', 'necklace', 'ring']
+
+export function emptyStats(): StatBlock {
+  return {
+    str: 0,
+    patk: 0,
+    critRate: 0,
+    critDmg: 0,
+    atkSpeed: 0,
+    moveSpeed: 0,
+    cdr: 0,
+    skillAtk: 0,
+    hp: 0,
+    mp: 0,
+    defense: 0,
+  }
+}

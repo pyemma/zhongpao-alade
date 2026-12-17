@@ -1,0 +1,108 @@
+import { clamp } from '../consts'
+import { getClass } from '../data/classes'
+import { itemStats } from '../data/items'
+import { SET_NUM } from '../data/sets'
+import type { EquipSlot, Item, SpecialId, StatBlock } from '../types'
+
+export interface Mods {
+  gatlingMul: number
+  heavySkill: number
+  shockBonus: number
+  quantumCd: number
+  quantumRadius: number
+  burnMul: number
+  flameFreeMove: boolean
+  burnSpread: boolean
+  affixes: Set<SpecialId>
+}
+
+export interface Computed {
+  stats: StatBlock
+  mods: Mods
+  sets: Record<string, number>
+  power: number
+}
+
+export function classStats(classId: string, level: number): StatBlock {
+  const def = getClass(classId)
+  const L = Math.max(0, level - 1)
+  const s = { ...def.base }
+  s.hp += def.growth.hp * L
+  s.mp += def.growth.mp * L
+  s.patk += def.growth.patk * L
+  s.str += def.growth.str * L
+  s.defense += def.growth.defense * L
+  return s
+}
+
+export function countSets(equip: Record<EquipSlot, Item | null>): Record<string, number> {
+  const m: Record<string, number> = {}
+  for (const it of Object.values(equip)) {
+    if (it?.setId) m[it.setId] = (m[it.setId] ?? 0) + 1
+  }
+  return m
+}
+
+export function modsFrom(equip: Record<EquipSlot, Item | null>, sets: Record<string, number>): Mods {
+  const affixes = new Set<SpecialId>()
+  for (const it of Object.values(equip)) {
+    if (it?.special) affixes.add(it.special)
+  }
+  const steel = sets.steel ?? 0
+  const quantum = sets.quantum ?? 0
+  const molten = sets.molten ?? 0
+  return {
+    gatlingMul: steel >= 2 ? SET_NUM.steelGatling : 1,
+    heavySkill: steel >= 3 ? SET_NUM.steelHeavy : 0,
+    shockBonus: quantum >= 2 ? SET_NUM.quantumShock : 0,
+    quantumCd: quantum >= 3 ? SET_NUM.quantumCd : 1,
+    quantumRadius: quantum >= 3 ? SET_NUM.quantumRadius : 1,
+    burnMul: molten >= 2 ? SET_NUM.moltenBurn : 1,
+    flameFreeMove: molten >= 3,
+    burnSpread: molten >= 3,
+    affixes,
+  }
+}
+
+export function powerOf(s: StatBlock): number {
+  return Math.round(
+    s.patk * 2.4 +
+      s.str * 1.3 +
+      s.hp * 0.12 +
+      s.mp * 0.05 +
+      s.defense * 3 +
+      s.critRate * 900 +
+      s.critDmg * 420 +
+      s.skillAtk * 700 +
+      s.atkSpeed * 280 +
+      s.moveSpeed * 180 +
+      s.cdr * 360,
+  )
+}
+
+export function computeStats(classId: string, level: number, equip: Record<EquipSlot, Item | null>): Computed {
+  const s = classStats(classId, level)
+  for (const it of Object.values(equip)) {
+    if (!it) continue
+    const add = itemStats(it)
+    ;(Object.keys(s) as (keyof StatBlock)[]).forEach((k) => {
+      s[k] += add[k]
+    })
+  }
+  s.hp = Math.max(80, Math.round(s.hp))
+  s.mp = Math.max(40, Math.round(s.mp))
+  s.patk = Math.round(s.patk)
+  s.str = Math.round(s.str)
+  s.defense = Math.round(s.defense)
+  s.critRate = clamp(s.critRate, 0, 0.75)
+  s.cdr = clamp(s.cdr, 0, 0.4)
+  s.atkSpeed = clamp(s.atkSpeed, -0.25, 0.55)
+  s.moveSpeed = clamp(s.moveSpeed, -0.25, 0.5)
+  s.skillAtk = Math.max(0, s.skillAtk)
+  const sets = countSets(equip)
+  return { stats: s, mods: modsFrom(equip, sets), sets, power: powerOf(s) }
+}
+
+export function attackPower(stats: StatBlock): number {
+  return stats.patk + stats.str * 0.35
+}

@@ -1,0 +1,54 @@
+import type { ClassDef } from '../types'
+import { emptyStats } from '../types'
+import { SKILL_ORDER } from './skills'
+
+const launcherBase = emptyStats()
+launcherBase.hp = 680
+launcherBase.mp = 340
+launcherBase.patk = 38
+launcherBase.str = 30
+launcherBase.critRate = 0.05
+launcherBase.defense = 10
+
+export const CLASSES: ClassDef[] = [
+  {
+    id: 'launcher',
+    name: '枪炮师',
+    title: '大枪',
+    weapon: '手炮',
+    desc: '以重型手炮纵横战场的火力专家。膝撞起手，机枪压制，激光与量子兵器收割全场。',
+    playable: true,
+    skillIds: [...SKILL_ORDER],
+    preview: [],
+    base: launcherBase,
+    growth: { hp: 44, mp: 14, patk: 7.5, str: 3.2, defense: 1.1 },
+  },
+  {
+    id: 'berserker',
+    name: '狂战士',
+    title: '狂战',
+    weapon: '巨剑',
+    desc: '以血气与怒火撕裂敌人的近战狂战士。职业数据已接入注册表，战斗尚未开放。',
+    playable: false,
+    skillIds: [],
+    preview: ['血气旺盛', '崩山击', '嗜魂封魔斩', '暴怒一刀'],
+    base: emptyStats(),
+    growth: { hp: 52, mp: 8, patk: 6, str: 4, defense: 1.4 },
+  },
+  {
+    id: 'elementalist',
+    name: '元素师',
+    title: '元素',
+    weapon: '法杖',
+    desc: '驱使火、冰与雷电的施法者。职业数据已接入注册表，战斗尚未开放。',
+    playable: false,
+    skillIds: [],
+    preview: ['元素点燃', '冰墙', '光电鳗', '陨石'],
+    base: emptyStats(),
+    growth: { hp: 36, mp: 22, patk: 8, str: 2, defense: 0.6 },
+  },
+]
+
+export function getClass(id: string): ClassDef {
+  return CLASSES.find((c) => c.id === id) ?? CLASSES[0]
+}

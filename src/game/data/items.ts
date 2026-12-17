@@ -1,0 +1,244 @@
+import { uid } from '../consts'
+import type { AffixLine, EquipSlot, Item, Rarity, SpecialId, StatBlock, StatKey } from '../types'
+import { emptyStats } from '../types'
+import { AFFIXES } from './affixes'
+import { allPieces, type SetPiece } from './sets'
+
+export const RARITY_MUL: Record<Rarity, number> = {
+  common: 1,
+  advanced: 1.22,
+  rare: 1.5,
+  unique: 1.85,
+  epic: 2.3,
+}
+
+const PREFIX: Record<Rarity, string[]> = {
+  common: ['老旧', '磨损', '学徒', '生锈'],
+  advanced: ['精钢', '改良', '蓝晶', '制式'],
+  rare: ['秘银', '兽骨', '骑士', '幽林'],
+  unique: ['天界', '荣耀', '咒印', '星辉'],
+  epic: ['毁灭', '永恒', '裁决', '星界', '灭世'],
+}
+
+const NOUN: Record<EquipSlot, string[]> = {
+  weapon: ['手炮', '加农炮', '粒子炮', '重炮'],
+  top: ['风衣', '胸甲', '外套', '战袍'],
+  bottom: ['长裤', '护腿', '战裙'],
+  shoes: ['战靴', '推进靴', '铁靴'],
+  bracelet: ['手镯', '护腕', '臂环'],
+  necklace: ['项链', '吊坠', '项圈'],
+  ring: ['戒指', '指环', '徽戒'],
+}
+
+const STAT_POOL: { stat: StatKey; min: number; max: number }[] = [
+  { stat: 'str', min: 6, max: 16 },
+  { stat: 'patk', min: 8, max: 22 },
+  { stat: 'critRate', min: 0.015, max: 0.04 },
+  { stat: 'critDmg', min: 0.05, max: 0.14 },
+  { stat: 'atkSpeed', min: 0.025, max: 0.07 },
+  { stat: 'moveSpeed', min: 0.025, max: 0.06 },
+  { stat: 'cdr', min: 0.015, max: 0.04 },
+  { stat: 'skillAtk', min: 0.025, max: 0.07 },
+  { stat: 'hp', min: 36, max: 110 },
+  { stat: 'mp', min: 18, max: 55 },
+  { stat: 'defense', min: 4, max: 12 },
+]
+
+const GROW = new Set<StatKey>(['str', 'patk', 'hp', 'mp', 'defense'])
+
+export function rollRarity(rng: () => number, luck: number): Rarity {
+  const tables: number[][] = [
+    [0.6, 0.28, 0.1, 0.018, 0.002],
+    [0.4, 0.32, 0.18, 0.08, 0.02],
+    [0.18, 0.28, 0.28, 0.16, 0.1],
+  ]
+  const t = tables[Math.max(0, Math.min(2, luck))]
+  const r = rng()
+  let acc = 0
+  const order: Rarity[] = ['common', 'advanced', 'rare', 'unique', 'epic']
+  for (let i = 0; i < order.length; i++) {
+    acc += t[i]
+    if (r <= acc) return order[i]
+  }
+  return 'common'
+}
+
+function pick<T>(rng: () => number, arr: T[]): T {
+  return arr[Math.floor(rng() * arr.length) % arr.length]
+}
+
+function baseFor(slot: EquipSlot, rarity: Rarity, level: number): Partial<StatBlock> {
+  const m = RARITY_MUL[rarity]
+  const L = 0.7 + level * 0.055
+  switch (slot) {
+    case 'weapon':
+      return { patk: Math.round(30 * m * L), str: Math.round(8 * m * L) }
+    case 'top':
+      return { hp: Math.round(72 * m * L), defense: Math.round(8 * m * L), str: Math.round(4 * m) }
+    case 'bottom':
+      return { hp: Math.round(56 * m * L), defense: Math.round(6 * m * L) }
+    case 'shoes':
+      return { moveSpeed: Math.round((0.035 + 0.012 * m) * 1000) / 1000, str: Math.round(5 * m), defense: Math.round(4 * m) }
+    case 'bracelet':
+      return { patk: Math.round(12 * m * L), critRate: Math.round(0.012 * m * 1000) / 1000 }
+    case 'necklace':
+      return { skillAtk: Math.round(0.028 * m * 1000) / 1000, mp: Math.round(32 * m * L), str: Math.round(4 * m) }
+    case 'ring':
+      return {
+        critRate: Math.round(0.014 * m * 1000) / 1000,
+        critDmg: Math.round(0.05 * m * 1000) / 1000,
+        cdr: Math.round(0.012 * m * 1000) / 1000,
+      }
+  }
+}
+
+function rollAffixes(rng: () => number, rarity: Rarity, level: number): AffixLine[] {
+  const count = { common: 1, advanced: 2, rare: 2, unique: 3, epic: 3 }[rarity]
+  const mul = (0.75 + level * 0.03) * (0.85 + RARITY_MUL[rarity] * 0.18)
+  const used = new Set<StatKey>()
+  const lines: AffixLine[] = []
+  const pool = [...STAT_POOL]
+  for (let i = 0; i < count; i++) {
+    const choices = pool.filter((p) => !used.has(p.stat))
+    if (!choices.length) break
+    const row = pick(rng, choices)
+    used.add(row.stat)
+    const t = rng()
+    let value = row.min + (row.max - row.min) * t
+    value *= mul
+    if (value >= 1) value = Math.round(value)
+    else value = Math.round(value * 1000) / 1000
+    lines.push({ stat: row.stat, value })
+  }
+  return lines
+}
+
+function rollSpecial(rng: () => number, rarity: Rarity): SpecialId | undefined {
+  const chance = { common: 0, advanced: 0.05, rare: 0.28, unique: 0.8, epic: 1 }[rarity]
+  if (rng() > chance) return undefined
+  return pick(rng, AFFIXES).id
+}
+
+export interface CraftOpts {
+  name?: string
+  slot: EquipSlot
+  rarity: Rarity
+  level: number
+  enhance?: number
+  setId?: string
+  base?: Partial<StatBlock>
+  affixes?: AffixLine[]
+  special?: SpecialId
+  flavor?: string
+  uid?: string
+}
+
+export function craftItem(opts: CraftOpts): Item {
+  return {
+    uid: opts.uid ?? uid(),
+    name: opts.name ?? '未名装备',
+    slot: opts.slot,
+    rarity: opts.rarity,
+    level: opts.level,
+    enhance: opts.enhance ?? 0,
+    setId: opts.setId,
+    base: opts.base ?? {},
+    affixes: opts.affixes ?? [],
+    special: opts.special,
+    flavor: opts.flavor,
+  }
+}
+
+export function createRandomItem(opts: {
+  level: number
+  rarity?: Rarity
+  slot?: EquipSlot
+  luck?: number
+  rng?: () => number
+  boss?: boolean
+}): Item {
+  const rng = opts.rng ?? Math.random
+  let rarity = opts.rarity ?? rollRarity(rng, opts.luck ?? 0)
+  if (opts.boss && (rarity === 'common' || rarity === 'advanced')) rarity = 'rare'
+  if (opts.boss && rng() < (opts.luck === 2 ? 0.38 : opts.luck === 1 ? 0.16 : 0.07)) rarity = 'epic'
+  const slots: EquipSlot[] = ['weapon', 'top', 'bottom', 'shoes', 'bracelet', 'necklace', 'ring']
+  const slot = opts.slot ?? pick(rng, slots)
+  if (rarity !== 'common' && rng() < 0.24) {
+    const pieces = allPieces().filter((p) => p.slot === slot)
+    if (pieces.length) return fromPiece(pick(rng, pieces), opts.level, rng, rarity)
+  }
+  const name = `${pick(rng, PREFIX[rarity])}·${pick(rng, NOUN[slot])}`
+  return craftItem({
+    name,
+    slot,
+    rarity,
+    level: opts.level,
+    base: baseFor(slot, rarity, opts.level),
+    affixes: rollAffixes(rng, rarity, opts.level),
+    special: rollSpecial(rng, rarity),
+  })
+}
+
+function fromPiece(piece: SetPiece, level: number, rng: () => number, rarity: Rarity): Item {
+  const useRarity: Rarity =
+    rarity === 'epic' || piece.rarity === 'epic' ? 'epic' : piece.rarity
+  const scaled: Partial<StatBlock> = {}
+  for (const [k, v] of Object.entries(piece.base) as [StatKey, number][]) {
+    scaled[k] = v >= 1 ? Math.round(v * (0.85 + level * 0.02)) : Math.round(v * 1000) / 1000
+  }
+  return craftItem({
+    name: piece.name,
+    slot: piece.slot,
+    rarity: useRarity,
+    level,
+    setId: piece.setId,
+    base: scaled,
+    affixes: rollAffixes(rng, useRarity, level).slice(0, 2),
+    special: piece.special,
+    flavor: piece.flavor,
+  })
+}
+
+export function itemStats(item: Item): StatBlock {
+  const mul = 1 + item.enhance * (item.slot === 'weapon' ? 0.08 : 0.045)
+  const out = emptyStats()
+  for (const [k, v] of Object.entries(item.base) as [StatKey, number][]) {
+    out[k] += GROW.has(k) ? v * mul : v
+  }
+  for (const line of item.affixes) {
+    out[line.stat] += GROW.has(line.stat) ? line.value * mul : line.value
+  }
+  return out
+}
+
+export function enhanceCost(item: Item): { gold: number; stones: number; chance: number } {
+  const n = item.enhance
+  const chanceTable = [1, 1, 1, 1, 0.9, 0.78, 0.66, 0.54, 0.42, 0.32, 0.22, 0.14]
+  return {
+    gold: Math.round(180 * (n + 1) ** 1.62),
+    stones: n < 4 ? n + 1 : n < 8 ? n * 2 : n * 3,
+    chance: chanceTable[n] ?? 0.1,
+  }
+}
+
+export function dismantleYield(item: Item): { gold: number; stones: number; cubes: number } {
+  const r = { common: 1, advanced: 2, rare: 4, unique: 7, epic: 12 }[item.rarity]
+  return {
+    gold: Math.round(28 * r * item.level + 24 * item.enhance * r),
+    stones: r + item.enhance,
+    cubes: item.rarity === 'epic' ? 2 : item.rarity === 'unique' ? 1 : 0,
+  }
+}
+
+export function rerollCost(): { gold: number; cubes: number } {
+  return { gold: 900, cubes: 1 }
+}
+
+export function randomSpecial(except?: SpecialId, rng: () => number = Math.random): SpecialId {
+  const pool = AFFIXES.map((a) => a.id).filter((id) => id !== except)
+  return pool[Math.floor(rng() * pool.length)]
+}
+
+export function displayName(item: Item): string {
+  return item.enhance > 0 ? `${item.name} +${item.enhance}` : item.name
+}

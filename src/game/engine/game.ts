@@ -1,0 +1,2342 @@
+import { assets } from '../assets/AssetRegistry'
+import { applyAssetOverrides } from '../assets/overrides'
+import { audio } from '../audio/Synth'
+import {
+  GRAVITY,
+  ROOM_W,
+  ROOM_Z0,
+  ROOM_Z1,
+  VIEW_W,
+  clamp,
+  dist2,
+  lerp,
+  rand,
+} from '../consts'
+import { AFFIX_NUM } from '../data/affixes'
+import { getDungeon } from '../data/dungeons'
+import { getEnemy } from '../data/enemies'
+import { createRandomItem } from '../data/items'
+import { SKILLS, SKILL_ORDER, TUNE } from '../data/skills'
+import { profile } from '../profile'
+import type {
+  ActionState,
+  Actor,
+  BeamFx,
+  BoomFx,
+  Bullet,
+  Element,
+  FloatText,
+  Ghost,
+  Loot,
+  Particle,
+  Phase,
+  Warning,
+} from '../types'
+import { updateEnemyAI, type AiCtx } from './ai'
+import { Input, binds, labelFor } from './input'
+import { renderGame } from './render'
+import { attackPower, type Computed } from './stats'
+
+export interface RewardInfo {
+  rank: string
+  score: number
+  gold: number
+  bonusGold: number
+  exp: number
+  items: import('../types').Item[]
+  time: number
+  maxCombo: number
+  kills: number
+  dungeonName: string
+  diffName: string
+  leveled: boolean
+}
+
+export interface SkillHud {
+  id: string
+  name: string
+  key: string
+  cd: number
+  max: number
+}
+
+export interface GameSnap {
+  phase: Phase
+  paused: boolean
+  hp: number
+  maxHp: number
+  mp: number
+  maxMp: number
+  combo: number
+  roomName: string
+  roomIndex: number
+  roomCount: number
+  dungeonName: string
+  diffName: string
+  boss: { name: string; hp: number; max: number; brk: number; brkMax: number; broken: number } | null
+  enemiesLeft: number
+  notice: string
+  noticeT: number
+  skills: SkillHud[]
+  buffT: number
+  buffDur: number
+  charge: { id: string; ratio: number } | null
+  lowHp: boolean
+  sa: boolean
+  portal: boolean
+  nearLoot: boolean
+  reward: RewardInfo | null
+  fps: number
+  debug: boolean
+  hint: string
+  error: string
+}
+
+interface HitSpec {
+  coeff?: number
+  flat?: number
+  element: Element
+  skillId: string
+  basic?: boolean
+  heavy?: boolean
+  proc?: boolean
+  knock?: number
+  launch?: number
+  hitstun?: number
+  hitstop?: number
+  shake?: number
+  burn?: number
+  shock?: number
+  noCrit?: boolean
+}
+
+const RANK_MULT: Record<string, number> = { C: 1, B: 1.05, A: 1.12, S: 1.22, SS: 1.32, SSS: 1.45 }
+
+export class Game implements AiCtx {
+  phase: Phase = 'town'
+  paused = false
+  time = 0
+  cam = 0
+  shake = 0
+  shakeX = 0
+  shakeY = 0
+  flash = 0
+  fade = 0
+  theme: 'forest' | 'factory' = 'forest'
+  roomIndex = 0
+  roomName = ''
+  roomCount = 0
+  roomTime = 0
+  bossRoom = false
+  portalOn = false
+  dungeonName = ''
+  diffName = ''
+  actors: Actor[] = []
+  bullets: Bullet[] = []
+  warnings: Warning[] = []
+  loots: Loot[] = []
+  particles: Particle[] = []
+  texts: FloatText[] = []
+  arcs: { points: { x: number; z: number; y: number }[]; life: number; max: number }[] = []
+  beams: BeamFx[] = []
+  booms: BoomFx[] = []
+  ghosts: Ghost[] = []
+  player: Actor
+  action: ActionState | null = null
+  muzzle = 0
+  cutin = 0
+  landT = 0
+  dashT = 0
+  buffT = 0
+  computed: Computed
+  reward: RewardInfo | null = null
+  fps = 60
+  debug = false
+  error = ''
+  notice = ''
+  noticeT = 0
+
+  private input = new Input()
+  private raf = 0
+  private running = false
+  private acc = 0
+  private last = 0
+  private fpsFrames = 0
+  private fpsStamp = 0
+  private nid = 2
+  private cooldowns: Record<string, number> = {}
+  private cdMax: Record<string, number> = {}
+  private dungeonId = ''
+  private diff = getDungeon('forest').difficulties[0]
+  private combo = 0
+  private comboTimer = 0
+  private maxCombo = 0
+  private airUsed = false
+  private runHold = false
+  private dashDir: 1 | -1 = 1
+  private tapL = -10
+  private tapR = -10
+  private jumpBuf = 0
+  private buf = ''
+  private bufT = 0
+  private hitstop = 0
+  private sinceHurt = 10
+  private killHaste = 0
+  private chainCd = 0
+  private cdrText = 0
+  private missileQ: number[] = []
+  private ultQueued = false
+  private session: {
+    time: number
+    dmgTaken: number
+    dmgDealt: number
+    maxCombo: number
+    kills: number
+    gold: number
+    exp: number
+  } | null = null
+  private victoryT = 0
+  private victoryStarted = false
+  private gateArm = 0
+  private onChange: () => void
+
+  constructor(private canvas: HTMLCanvasElement, onChange: () => void) {
+    this.onChange = onChange
+    this.debug = new URLSearchParams(location.search).has('debug')
+    this.computed = profile.stats()
+    this.player = this.makePlayer(this.computed)
+    assets.ensure()
+  }
+
+  start(): void {
+    this.input.attach()
+    this.running = true
+    this.last = performance.now()
+    this.fpsStamp = this.last
+    window.__LAUNCHER__ = this
+    const loop = (now: number) => {
+      if (!this.running) return
+      this.frame(now)
+      this.raf = requestAnimationFrame(loop)
+    }
+    this.raf = requestAnimationFrame(loop)
+    void applyAssetOverrides(null)
+  }
+
+  stop(): void {
+    this.running = false
+    cancelAnimationFrame(this.raf)
+    this.input.detach()
+    audio.setCharge(false, 0)
+    audio.setFlame(false)
+    if (window.__LAUNCHER__ === this) delete window.__LAUNCHER__
+  }
+
+  enterDungeon(dungeonId: string, diffId: string): void {
+    audio.unlock()
+    const dungeon = getDungeon(dungeonId)
+    const diff = dungeon.difficulties.find((d) => d.id === diffId) ?? dungeon.difficulties[0]
+    this.dungeonId = dungeon.id
+    this.diff = diff
+    this.dungeonName = dungeon.name
+    this.diffName = diff.name
+    this.theme = dungeon.theme
+    this.roomCount = dungeon.rooms.length
+    this.computed = profile.stats()
+    this.player = this.makePlayer(this.computed)
+    this.cooldowns = {}
+    this.cdMax = {}
+    this.combo = 0
+    this.maxCombo = 0
+    this.buffT = 0
+    this.action = null
+    this.paused = false
+    this.victoryStarted = false
+    this.victoryT = 0
+    this.reward = null
+    this.session = { time: 0, dmgTaken: 0, dmgDealt: 0, maxCombo: 0, kills: 0, gold: 0, exp: 0 }
+    this.phase = 'dungeon'
+    this.enterRoom(0)
+    this.say('跳跃躲开地面红圈，上下走位躲开弹幕')
+    this.onChange()
+  }
+
+  returnTown(): void {
+    audio.setCharge(false, 0)
+    audio.setFlame(false)
+    this.phase = 'town'
+    this.paused = false
+    this.action = null
+    this.bullets = []
+    this.warnings = []
+    if (!this.victoryStarted && this.session && this.session.exp > 0) {
+      profile.notice = '提前返回，通关经验未结算'
+      profile.touch(false)
+    }
+    this.session = null
+    this.onChange()
+  }
+
+  retry(): void {
+    if (!this.dungeonId || !this.diff) return
+    this.enterDungeon(this.dungeonId, this.diff.id)
+  }
+
+  togglePause(): void {
+    if (this.phase !== 'dungeon') return
+    this.paused = !this.paused
+    if (this.paused) {
+      audio.setFlame(false)
+      audio.setCharge(false, 0)
+    }
+    this.onChange()
+  }
+
+  debugClear(): void {
+    for (const e of [...this.actors]) {
+      if (e.team === 'enemy' && !e.dead) this.killEnemy(e)
+    }
+  }
+
+  poseKey(): string {
+    const p = this.player
+    if (!p || p.dead || this.phase === 'dead') return 'player.down'
+    if (p.hitstun > 0) return 'player.hurt'
+    const a = this.action
+    if (a?.skillId === 'kick') return 'player.kick'
+    if (a?.kind === 'charge' || a?.skillId === 'flame' || a?.skillId === 'gatling') return 'player.channel'
+    if (a && (a.kind === 'basic' || a.kind === 'air' || a.kind === 'dashshot' || this.muzzle > 0.01)) return 'player.fire'
+    if (p.y > 6) return 'player.jump'
+    if (this.dashT > 0) return 'player.dash'
+    if (Math.abs(p.vx) > 40) return Math.floor(this.time * 10) % 2 === 0 ? 'player.run1' : 'player.run2'
+    return 'player.idle'
+  }
+
+  playerSuper(): boolean {
+    if (!this.player || this.player.hp <= 0) return false
+    if (this.action?.superArmor) return true
+    if (this.player.saTimer > 0) return true
+    if (this.computed.mods.affixes.has('low_hp_sa') && this.player.hp < this.player.maxHp * AFFIX_NUM.lowHp) return true
+    return false
+  }
+
+  getSnap(): GameSnap {
+    const p = this.player
+    const wasd = profile.settings.wasd
+    const boss = this.actors.find((a) => a.boss && !a.dead)
+    const charge =
+      this.action?.kind === 'charge'
+        ? {
+            id: this.action.skillId,
+            ratio: clamp(this.action.t / (this.action.skillId === 'laser' ? TUNE.laser.charge : TUNE.orb.charge), 0, 1),
+          }
+        : null
+    return {
+      phase: this.phase,
+      paused: this.paused,
+      hp: p?.hp ?? 0,
+      maxHp: p?.maxHp ?? 1,
+      mp: p?.mp ?? 0,
+      maxMp: p?.maxMp ?? 1,
+      combo: this.combo,
+      roomName: this.roomName,
+      roomIndex: this.roomIndex,
+      roomCount: this.roomCount,
+      dungeonName: this.dungeonName,
+      diffName: this.diffName,
+      boss: boss
+        ? { name: boss.name, hp: boss.hp, max: boss.maxHp, brk: boss.breakGauge, brkMax: boss.breakMax, broken: boss.broken }
+        : null,
+      enemiesLeft: this.actors.filter((a) => a.team === 'enemy' && !a.dead).length,
+      notice: this.noticeT > 0 ? this.notice : '',
+      noticeT: this.noticeT,
+      skills: SKILL_ORDER.map((id) => ({
+        id,
+        name: SKILLS[id].name,
+        key: labelFor(id, wasd),
+        cd: this.cooldowns[id] ?? 0,
+        max: this.cdMax[id] ?? SKILLS[id].cd,
+      })),
+      buffT: this.buffT,
+      buffDur: TUNE.buff.dur,
+      charge,
+      lowHp: !!p && p.hp < p.maxHp * AFFIX_NUM.lowHp,
+      sa: this.playerSuper(),
+      portal: this.portalOn,
+      nearLoot: !!p && this.loots.some((l) => dist2(l.x, l.z, p.x, p.z) < 78),
+      reward: this.reward,
+      fps: this.fps,
+      debug: this.debug,
+      hint: this.phase === 'dungeon' && this.roomIndex === 0 && this.roomTime < 7 ? '跳跃躲开地面红圈，上下走位躲开弹幕' : '',
+      error: this.error,
+    }
+  }
+
+  hurtPlayer(amount: number, fromX: number): void {
+    const p = this.player
+    if (!p || p.dead || p.invuln > 0 || this.phase !== 'dungeon') return
+    let dmg = amount * (100 / (100 + this.computed.stats.defense))
+    if (this.computed.mods.affixes.has('low_hp_sa') && p.hp < p.maxHp * AFFIX_NUM.lowHp) dmg *= 1 - AFFIX_NUM.lowDr
+    const dealt = Math.max(1, Math.round(dmg))
+    p.hp -= dealt
+    if (this.session) this.session.dmgTaken += dealt
+    p.flash = 0.1
+    this.sinceHurt = 0
+    this.floatText(p.x, p.z, p.y + 58, `${dealt}`, '#ff6a6a', 15)
+    const sa = this.playerSuper()
+    if (!sa) {
+      p.hitstun = 0.24
+      p.vx = Math.sign(p.x - fromX || p.facing) * 170
+      this.action = null
+      audio.setCharge(false, 0)
+      audio.setFlame(false)
+    }
+    p.invuln = sa ? 0.28 : 0.58
+    this.addShake(0.3)
+    this.flash = Math.max(this.flash, 0.24)
+    audio.hurt()
+    if (p.hp <= 0) {
+      p.hp = 0
+      p.dead = true
+      this.phase = 'dead'
+      this.action = null
+      audio.setFlame(false)
+      audio.setCharge(false, 0)
+      audio.die()
+      this.onChange()
+    }
+  }
+
+  spawn(id: string, x: number, z: number): void {
+    this.spawnEnemy(id, x, z)
+  }
+
+  shoot(e: Actor, speed: number, zJitter: number): void {
+    const p = this.player
+    const dx = p.x - e.x
+    const dz = p.z - e.z
+    const d = Math.hypot(dx, dz) || 1
+    this.bullets.push(
+      this.makeBullet({
+        team: 'enemy',
+        kind: 'enemy',
+        x: e.x + (dx / d) * (e.radius + 4),
+        z: e.z,
+        y: 26,
+        vx: (dx / d) * speed,
+        vz: (dz / d) * speed + rand(-zJitter, zJitter),
+        life: 2.4,
+        flat: e.atk,
+        radius: 8,
+        element: 'phys',
+        skillId: 'enemy',
+        proc: false,
+      }),
+    )
+  }
+
+  warn(w: Omit<Warning, 't' | 'fired'>): void {
+    this.warnings.push({ ...w, t: 0, fired: false })
+    audio.warn()
+  }
+
+  blast(x: number, z: number, r: number, dmg: number, selfId: number): void {
+    if (this.player.y < 50 && dist2(this.player.x, this.player.z, x, z) < r) this.hurtPlayer(dmg, x)
+    for (const e of this.actors) {
+      if (e.dead || e.id === selfId) continue
+      if (e.y < 90 && dist2(e.x, e.z, x, z) < r + e.radius * 0.3) {
+        this.hurtEnemy(e, {
+          flat: Math.round(dmg * 0.5),
+          element: 'fire',
+          skillId: 'blast',
+          proc: false,
+          knock: 50,
+          launch: 240,
+          hitstop: 0.03,
+          shake: 0.2,
+        })
+      }
+    }
+    const self = this.actors.find((a) => a.id === selfId)
+    if (self && !self.dead) this.killEnemy(self)
+    this.booms.push({ x, z, r, life: 0.35, max: 0.35, color: '#ffb15a' })
+    this.addShake(0.4)
+    audio.explosion(false)
+  }
+
+  adds(): number {
+    return this.actors.filter((a) => a.team === 'enemy' && !a.dead && !a.boss).length
+  }
+
+  inZone(x: number, z: number, rx: number, rz: number): boolean {
+    const nx = (this.player.x - x) / Math.max(1, rx)
+    const nz = (this.player.z - z) / Math.max(1, rz)
+    return nx * nx + nz * nz <= 1
+  }
+
+  private frame(now: number): void {
+    if (this.error) return
+    try {
+      const dt = Math.min(0.05, (now - this.last) / 1000)
+      this.last = now
+      this.fpsFrames++
+      if (now - this.fpsStamp > 500) {
+        this.fps = Math.round((this.fpsFrames * 1000) / (now - this.fpsStamp))
+        this.fpsFrames = 0
+        this.fpsStamp = now
+      }
+      if (audio.volume !== profile.settings.volume || audio.muted !== profile.settings.muted) {
+        audio.volume = profile.settings.volume
+        audio.muted = profile.settings.muted
+        audio.apply()
+      }
+      this.input.begin()
+      if (this.input.pressed.size || this.input.down.size) audio.unlock()
+      this.acc += dt
+      if (this.acc > 0.25) this.acc = 0.25
+      const step = 1 / 60
+      let first = true
+      while (this.acc >= step) {
+        this.fixed(step, first)
+        first = false
+        this.acc -= step
+      }
+      if (first) this.input.requeue()
+      this.input.end()
+      if (this.shake > 0 && profile.settings.shake) {
+        const mag = this.shake * this.shake * 16
+        this.shakeX = (Math.random() * 2 - 1) * mag
+        this.shakeY = (Math.random() * 2 - 1) * mag
+      } else {
+        this.shakeX = 0
+        this.shakeY = 0
+      }
+      if (this.phase !== 'town') {
+        renderGame(this.canvas, this)
+        this.onChange()
+      }
+    } catch (err) {
+      this.error = err instanceof Error ? err.message : String(err)
+      console.error(err)
+      this.onChange()
+    }
+  }
+
+  private fixed(dt: number, edge: boolean): void {
+    this.time += dt
+    this.shake = Math.max(0, this.shake - dt * 1.8)
+    this.flash = Math.max(0, this.flash - dt * 1.5)
+    this.fade = Math.max(0, this.fade - dt * 2.4)
+    this.noticeT = Math.max(0, this.noticeT - dt)
+    if (this.phase === 'town') return
+    if (this.paused) {
+      if (edge && this.input.pressed.has('Escape')) this.togglePause()
+      else if (edge) this.input.requeue()
+      return
+    }
+    if (this.phase === 'dead' || this.phase === 'reward') {
+      this.decayFx(dt)
+      return
+    }
+    if (this.cutin > 0) {
+      this.cutin -= dt
+      if (this.cutin <= 0 && this.ultQueued) this.beginSatellite()
+      this.decayFx(dt)
+      if (edge) this.input.requeue()
+      return
+    }
+    if (this.hitstop > 0) {
+      this.hitstop -= dt
+      this.decayFx(dt)
+      if (edge) this.input.requeue()
+      return
+    }
+    if (this.session) this.session.time += dt
+    this.roomTime += dt
+    this.updatePlayer(dt, edge)
+    this.updateAction(dt)
+    this.updateMissiles(dt)
+    this.updateEnemies(dt)
+    this.updateBullets(dt)
+    this.updateWarnings(dt)
+    this.updateLoots(dt)
+    this.decayFx(dt)
+    this.updateRoom(dt)
+    this.updateCamera(dt)
+    if (edge && this.debug && this.input.pressed.has('KeyP')) this.debugClear()
+  }
+
+  private updatePlayer(dt: number, edge: boolean): void {
+    const p = this.player
+    const b = binds(profile.settings.wasd)
+    if (edge && this.input.pressed.has(b.pause)) {
+      this.togglePause()
+      return
+    }
+    if (p.hitstun > 0) p.hitstun -= dt
+    if (p.invuln > 0) p.invuln -= dt
+    if (p.flash > 0) p.flash -= dt
+    if (p.saTimer > 0) p.saTimer -= dt
+    if (this.buffT > 0) this.buffT -= dt
+    if (this.killHaste > 0) this.killHaste -= dt
+    if (this.chainCd > 0) this.chainCd -= dt
+    if (this.cdrText > 0) this.cdrText -= dt
+    if (this.landT > 0) this.landT -= dt
+    if (this.muzzle > 0) this.muzzle -= dt
+    if (this.jumpBuf > 0) this.jumpBuf -= dt
+    if (this.bufT > 0) {
+      this.bufT -= dt
+      if (this.bufT <= 0) this.buf = ''
+    }
+    if (this.comboTimer > 0) {
+      this.comboTimer -= dt
+      if (this.comboTimer <= 0) this.combo = 0
+    }
+    for (const id of Object.keys(this.cooldowns)) this.cooldowns[id] = Math.max(0, this.cooldowns[id] - dt)
+    this.sinceHurt += dt
+    if (this.sinceHurt > 3.2 && p.hp > 0 && p.hp < p.maxHp) p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.02 * dt)
+    p.mp = Math.min(p.maxMp, p.mp + (8 + p.maxMp * 0.012) * dt)
+
+    if (edge) {
+      if (this.input.pressed.has(b.attack)) this.wantBasic()
+      if (this.input.pressed.has(b.kick)) this.wantKick()
+      if (this.input.pressed.has(b.buff)) this.wantBuff()
+      for (const [id, code] of Object.entries(b.skills)) {
+        if (this.input.pressed.has(code)) this.wantSkill(id)
+      }
+      if (this.input.pressed.has(b.pickup)) this.pickup(false)
+      if (this.input.pressed.has(b.left) && p.y <= 1) {
+        if (this.time - this.tapL < 0.24) this.startDash(-1)
+        this.tapL = this.time
+      }
+      if (this.input.pressed.has(b.right) && p.y <= 1) {
+        if (this.time - this.tapR < 0.24) this.startDash(1)
+        this.tapR = this.time
+      }
+      if (this.input.pressed.has(b.jump)) this.jumpBuf = 0.12
+      if (this.action?.kind === 'charge') {
+        const code = b.skills[this.action.skillId]
+        if (code && this.input.released.has(code) && this.action.t > 0.03) this.releaseCharge()
+      }
+    }
+    if (this.buf && (!this.action || this.action.cancelable)) {
+      const id = this.buf
+      this.buf = ''
+      this.bufT = 0
+      if (id === 'basic') this.wantBasic()
+      else if (id === 'kick') this.wantKick()
+      else this.wantSkill(id)
+    }
+
+    const left = this.input.down.has(b.left)
+    const right = this.input.down.has(b.right)
+    const up = this.input.down.has(b.up)
+    const down = this.input.down.has(b.down)
+    if (!left && !right) this.runHold = false
+    let mx = (left ? -1 : 0) + (right ? 1 : 0)
+    let mz = (up ? -1 : 0) + (down ? 1 : 0)
+    const flame = this.action?.skillId === 'flame' && this.action.kind === 'channel'
+    const locked = !!this.action && !this.action.allowMove && !flame
+    if (p.hitstun > 0) {
+      p.vx *= Math.pow(0.05, dt)
+    } else if (this.dashT > 0) {
+      p.vx = this.dashDir * 780
+      p.vz = mz * 80
+      p.facing = this.dashDir
+      this.dashT -= dt
+      this.ghosts.push({ x: p.x, z: p.z, y: p.y, facing: p.facing, life: 0.16, pose: 'player.dash' })
+    } else if (flame) {
+      const sp = (this.computed.mods.flameFreeMove ? 160 : 58) * this.moveMul()
+      p.vx = p.facing * sp
+      p.vz = mz * 80
+    } else if (!locked && (mx || mz)) {
+      const len = Math.hypot(mx, mz)
+      const running = this.runHold && mx !== 0 && Math.sign(mx) === this.dashDir
+      const sp = 262 * this.moveMul() * (running ? 1.48 : 1) * (p.y > 0 ? 0.74 : 1)
+      p.vx = (mx / len) * sp
+      p.vz = (mz / len) * sp * 0.86
+      if (mx) p.facing = mx > 0 ? 1 : -1
+    } else if (!locked) {
+      p.vx = 0
+      p.vz = 0
+    } else {
+      p.vx = 0
+      p.vz = 0
+    }
+
+    if (this.jumpBuf > 0 && p.y <= 0 && p.hitstun <= 0 && this.canJump()) {
+      p.vy = 660
+      this.jumpBuf = 0
+      this.airUsed = false
+      audio.jump()
+      if (this.action?.allowJump) this.action = null
+    }
+    p.vy -= GRAVITY * dt
+    p.y += p.vy * dt
+    if (p.y <= 0) {
+      if (p.vy < -300) this.landT = 0.08
+      p.y = 0
+      p.vy = 0
+      this.airUsed = false
+    }
+    p.x = clamp(p.x + p.vx * dt, 56, ROOM_W - 56)
+    p.z = clamp(p.z + p.vz * dt, ROOM_Z0 + 10, ROOM_Z1 - 10)
+    if (Math.abs(p.vx) > 220 && p.y <= 0 && Math.random() < 0.35) {
+      this.fx({ x: p.x, z: p.z, y: 2, vx: rand(-20, 20), vy: rand(10, 40), color: '#cbb892', life: 0.25, size: 2, g: 200 })
+    }
+    if (profile.settings.autoPickup) this.pickup(true)
+  }
+
+  private canJump(): boolean {
+    if (this.player.dead) return false
+    if (!this.action) return true
+    return this.action.allowJump || this.action.skillId === 'flame'
+  }
+
+  private startDash(dir: 1 | -1): void {
+    if (this.player.y > 1) return
+    if (this.action && !this.action.cancelable) return
+    this.dashT = 0.18
+    this.dashDir = dir
+    this.runHold = true
+    this.player.facing = dir
+    this.player.saTimer = Math.max(this.player.saTimer, 0.1)
+    if (this.action?.cancelable) this.action = null
+    audio.dash()
+  }
+
+  private wantBasic(): void {
+    if (this.player.hitstun > 0 || this.player.dead) return
+    if (this.player.y > 14) {
+      this.airShot()
+      return
+    }
+    if (this.dashT > 0.02) {
+      this.dashShot()
+      return
+    }
+    if (this.action?.kind === 'basic' && this.action.step < 2) {
+      this.action.queue = true
+      return
+    }
+    if (this.action && !this.action.cancelable) {
+      this.buf = 'basic'
+      this.bufT = 0.28
+      return
+    }
+    this.startBasic(0)
+  }
+
+  private startBasic(step: number): void {
+    const dur = [0.22, 0.22, 0.34][step] / this.atkMul()
+    this.action = {
+      kind: 'basic',
+      skillId: 'basic',
+      t: 0,
+      dur,
+      step,
+      fired: false,
+      queue: false,
+      cancelable: false,
+      allowJump: false,
+      allowMove: false,
+      superArmor: false,
+      shot: 0,
+    }
+  }
+
+  private airShot(): void {
+    if (this.airUsed) return
+    if (this.action && !this.action.cancelable && this.action.kind !== 'basic') return
+    this.airUsed = true
+    this.action = null
+    this.pellet({ coeff: TUNE.air, skillId: 'basic', basic: true, knock: 16, launch: 70, hitstop: 0.02, shake: 0.1 })
+    audio.gun()
+  }
+
+  private dashShot(): void {
+    if (this.action && !this.action.cancelable && this.action.kind !== 'basic') return
+    this.dashT = 0.04
+    this.pellet({
+      coeff: TUNE.dash,
+      skillId: 'basic',
+      basic: true,
+      pierce: 4,
+      knock: 90,
+      hitstop: 0.04,
+      shake: 0.24,
+      life: 0.85,
+      speed: 1080,
+    })
+    audio.gunHeavy()
+    this.action = {
+      kind: 'dashshot',
+      skillId: 'basic',
+      t: 0,
+      dur: 0.18,
+      step: 0,
+      fired: true,
+      queue: false,
+      cancelable: true,
+      allowJump: true,
+      allowMove: false,
+      superArmor: false,
+      shot: 0,
+    }
+  }
+
+  private wantKick(): void {
+    if (this.player.hitstun > 0 || this.player.dead) return
+    if ((this.cooldowns.kick ?? 0) > 0) return
+    if (this.action && !this.action.cancelable) {
+      this.buf = 'kick'
+      this.bufT = 0.28
+      return
+    }
+    if (!this.spend(SKILLS.kick.mp)) return
+    this.startCd('kick', SKILLS.kick.cd)
+    this.action = {
+      kind: 'kick',
+      skillId: 'kick',
+      t: 0,
+      dur: 0.34,
+      step: 0,
+      fired: false,
+      queue: false,
+      cancelable: false,
+      allowJump: false,
+      allowMove: false,
+      superArmor: true,
+      shot: 0,
+    }
+    audio.kick()
+  }
+
+  private wantBuff(): void {
+    if ((this.cooldowns.buff ?? 0) > 0 || this.player.dead) return
+    if (this.action && !this.action.cancelable) return
+    this.buffT = TUNE.buff.dur
+    this.startCd('buff', SKILLS.buff.cd)
+    audio.buff()
+    this.floatText(this.player.x, this.player.z, this.player.y + 64, '潜能爆发', '#ffe08a', 16)
+  }
+
+  private wantSkill(id: string): void {
+    if (this.player.hitstun > 0 || this.player.dead) return
+    const def = SKILLS[id]
+    if (!def) return
+    if (id === 'buff') {
+      this.wantBuff()
+      return
+    }
+    if (this.action && !this.action.cancelable) {
+      this.buf = id
+      this.bufT = 0.28
+      return
+    }
+    if ((this.cooldowns[id] ?? 0) > 0) return
+    if (def.cast === 'charge') {
+      if (this.player.mp < def.mp) {
+        this.noMp()
+        return
+      }
+      audio.setFlame(false)
+      this.action = {
+        kind: 'charge',
+        skillId: id,
+        t: 0,
+        dur: 1.3,
+        step: 0,
+        fired: false,
+        queue: false,
+        cancelable: false,
+        allowJump: false,
+        allowMove: false,
+        superArmor: true,
+        shot: 0,
+      }
+      audio.setCharge(true, 0)
+      return
+    }
+    if (!this.spend(def.mp)) return
+    this.startCd(id, def.cd)
+    audio.setCharge(false, 0)
+    if (id === 'gatling') this.beginGatling()
+    else if (id === 'grenade') this.beginGrenade()
+    else if (id === 'flame') this.beginFlame()
+    else if (id === 'nuke') this.beginNuke()
+    else if (id === 'satellite') this.beginCutin()
+  }
+
+  private beginGatling(): void {
+    this.action = {
+      kind: 'channel',
+      skillId: 'gatling',
+      t: 0,
+      dur: TUNE.gatling.dur,
+      step: 0,
+      fired: false,
+      queue: false,
+      cancelable: false,
+      allowJump: false,
+      allowMove: false,
+      superArmor: true,
+      shot: 0,
+    }
+    this.maybeMissiles()
+  }
+
+  private beginGrenade(): void {
+    const p = this.player
+    for (let i = 0; i < TUNE.grenade.count; i++) {
+      this.bullets.push(
+        this.makeBullet({
+          kind: 'grenade',
+          x: p.x + p.facing * 20,
+          z: p.z,
+          y: 34,
+          vx: p.facing * (300 + i * 36),
+          vz: (i - 1) * 46,
+          vy: 430,
+          life: 2.2,
+          delay: i * 0.09,
+          coeff: TUNE.grenade.coeff,
+          element: 'fire',
+          skillId: 'grenade',
+          heavy: true,
+          explodeR: TUNE.grenade.radius,
+          burn: 3,
+          launch: 460,
+          knock: 30,
+          hitstop: 0.035,
+          shake: 0.28,
+        }),
+      )
+    }
+    this.maybeMissiles()
+    audio.grenade()
+    this.action = {
+      kind: 'recoil',
+      skillId: 'grenade',
+      t: 0,
+      dur: 0.28,
+      step: 0,
+      fired: true,
+      queue: false,
+      cancelable: false,
+      allowJump: false,
+      allowMove: false,
+      superArmor: true,
+      shot: 0,
+    }
+  }
+
+  private beginFlame(): void {
+    this.action = {
+      kind: 'channel',
+      skillId: 'flame',
+      t: 0,
+      dur: TUNE.flame.dur,
+      step: 0,
+      fired: false,
+      queue: false,
+      cancelable: false,
+      allowJump: true,
+      allowMove: true,
+      superArmor: false,
+      shot: 0,
+    }
+    this.maybeMissiles()
+    audio.setFlame(true)
+  }
+
+  private beginNuke(): void {
+    const p = this.player
+    const radius = TUNE.nuke.radius * this.computed.mods.quantumRadius * this.rangeMul()
+    const x = clamp(p.x + p.facing * 220, 120, ROOM_W - 120)
+    const z = p.z
+    this.warn({
+      x,
+      z,
+      rx: radius,
+      rz: radius * 0.62,
+      delay: TUNE.nuke.delay,
+      followPlayer: false,
+      followId: 0,
+      color: '#ffd36a',
+      onFire: () => {
+        this.explode(x, z, radius, {
+          coeff: TUNE.nuke.coeff,
+          element: 'elec',
+          skillId: 'nuke',
+          heavy: true,
+          launch: 540,
+          knock: 36,
+          shock: 6.5,
+          hitstop: 0.12,
+          shake: 0.82,
+          hitstun: 0.45,
+        })
+        this.flash = Math.max(this.flash, 0.45)
+        audio.nuke()
+      },
+    })
+    this.maybeMissiles()
+    this.action = {
+      kind: 'recoil',
+      skillId: 'nuke',
+      t: 0,
+      dur: 0.36,
+      step: 0,
+      fired: true,
+      queue: false,
+      cancelable: false,
+      allowJump: false,
+      allowMove: false,
+      superArmor: true,
+      shot: 0,
+    }
+  }
+
+  private beginCutin(): void {
+    this.cutin = 0.78
+    this.ultQueued = true
+    this.action = null
+    audio.setFlame(false)
+    audio.awaken()
+  }
+
+  private beginSatellite(): void {
+    this.ultQueued = false
+    this.action = {
+      kind: 'channel',
+      skillId: 'satellite',
+      t: 0,
+      dur: TUNE.satellite.dur,
+      step: 0,
+      fired: false,
+      queue: false,
+      cancelable: false,
+      allowJump: false,
+      allowMove: false,
+      superArmor: true,
+      shot: 0,
+    }
+    this.maybeMissiles()
+  }
+
+  private releaseCharge(): void {
+    const a = this.action
+    if (!a || a.kind !== 'charge') return
+    const id = a.skillId
+    const cap = id === 'laser' ? TUNE.laser.charge : TUNE.orb.charge
+    const ratio = clamp(a.t / cap, 0, 1)
+    this.action = null
+    audio.setCharge(false, 0)
+    const def = SKILLS[id]
+    if (!this.spend(def.mp)) return
+    this.startCd(id, def.cd)
+    this.maybeMissiles()
+    if (id === 'laser') this.fireLaser(ratio)
+    else this.fireOrb(ratio)
+    this.action = {
+      kind: 'recoil',
+      skillId: id,
+      t: 0,
+      dur: 0.24,
+      step: 0,
+      fired: true,
+      queue: false,
+      cancelable: false,
+      allowJump: false,
+      allowMove: false,
+      superArmor: false,
+      shot: 0,
+    }
+  }
+
+  private fireLaser(ratio: number): void {
+    const p = this.player
+    const width = (34 + ratio * 30) * this.rangeMul()
+    const coeff = TUNE.laser.min + (TUNE.laser.max - TUNE.laser.min) * ratio
+    for (const e of this.actors) {
+      if (e.dead || e.team !== 'enemy') continue
+      const dx = (e.x - p.x) * p.facing
+      if (dx < 10 || dx > 980) continue
+      if (Math.abs(e.z - p.z) > width * 0.5 + e.radius * 0.35) continue
+      this.hurtEnemy(e, {
+        coeff,
+        element: 'light',
+        skillId: 'laser',
+        heavy: true,
+        knock: 70 + ratio * 90,
+        launch: ratio > 0.85 ? 180 : 0,
+        hitstun: 0.22,
+        hitstop: 0.045 + ratio * 0.08,
+        shake: 0.28 + ratio * 0.45,
+      })
+    }
+    this.beams.push({
+      x: p.x + p.facing * 24,
+      z: p.z,
+      y: p.y + 30,
+      len: 980,
+      dir: p.facing,
+      thick: 8 + ratio * 14,
+      life: 0.28,
+      max: 0.28,
+      color: ratio > 0.8 ? '#fff6d0' : '#9be7ff',
+      tx: 0,
+      tz: 0,
+      vertical: false,
+    })
+    this.flash = Math.max(this.flash, 0.12 + ratio * 0.28)
+    audio.laser(ratio)
+    this.muzzle = 0.08
+  }
+
+  private fireOrb(ratio: number): void {
+    const p = this.player
+    const radius = (72 + ratio * 50) * this.computed.mods.quantumRadius * this.rangeMul()
+    this.bullets.push(
+      this.makeBullet({
+        kind: 'orb',
+        x: p.x + p.facing * 30,
+        z: p.z,
+        y: 36,
+        vx: p.facing * 340,
+        life: 0.95,
+        coeff: TUNE.orb.min + (TUNE.orb.max - TUNE.orb.min) * ratio,
+        element: 'elec',
+        skillId: 'orb',
+        heavy: true,
+        explodeR: radius,
+        pull: TUNE.orb.pull * this.rangeMul(),
+        charge: ratio,
+        shock: 4.5,
+        launch: 380,
+        hitstop: 0.05 + ratio * 0.04,
+        shake: 0.35 + ratio * 0.25,
+      }),
+    )
+    audio.grenade()
+  }
+
+  private updateAction(dt: number): void {
+    const a = this.action
+    if (!a) {
+      if (this.action?.skillId !== 'flame') audio.setFlame(false)
+      return
+    }
+    if (a.kind === 'charge') {
+      const rate = this.computed.mods.affixes.has('charge_boost') ? AFFIX_NUM.chargeSpeed : 1
+      a.t += dt * rate
+      const cap = a.skillId === 'laser' ? TUNE.laser.charge : TUNE.orb.charge
+      audio.setCharge(true, clamp(a.t / cap, 0, 1))
+      if (a.t >= cap + 0.28) this.releaseCharge()
+      return
+    }
+    a.t += dt
+    if (a.kind === 'basic') {
+      if (!a.fired && a.t >= 0.05) {
+        a.fired = true
+        a.allowJump = true
+        const step = a.step
+        this.pellet({
+          coeff: TUNE.basic[step],
+          skillId: 'basic',
+          basic: true,
+          knock: [26, 40, 120][step],
+          launch: step === 2 ? 120 : 0,
+          hitstop: step === 2 ? 0.045 : 0.015,
+          shake: step === 2 ? 0.22 : 0.08,
+          pierce: 1,
+        })
+        if (step === 2) audio.gunHeavy()
+        else audio.gun()
+      }
+      if (a.t > a.dur * 0.58) a.cancelable = true
+      if (a.t >= a.dur) {
+        if (a.queue && a.step < 2) this.startBasic(a.step + 1)
+        else this.action = null
+      }
+      return
+    }
+    if (a.kind === 'kick') {
+      if (!a.fired && a.t >= 0.1) {
+        a.fired = true
+        const p = this.player
+        for (const e of this.actors) {
+          if (e.dead) continue
+          const dx = (e.x - p.x) * p.facing
+          if (dx > -8 && dx < 82 && Math.abs(e.z - p.z) < 48 && e.y < 86) {
+            this.hurtEnemy(e, {
+              coeff: TUNE.kick,
+              element: 'phys',
+              skillId: 'kick',
+              launch: TUNE.kickLaunch,
+              knock: 20,
+              hitstun: 0.5,
+              hitstop: 0.05,
+              shake: 0.3,
+            })
+          }
+        }
+        this.fx({ x: p.x + p.facing * 36, z: p.z, y: 20, color: '#fff', life: 0.12, size: 4, vx: p.facing * 40 })
+      }
+      if (a.t > 0.2) {
+        a.cancelable = true
+        a.allowJump = true
+      }
+      if (a.t >= a.dur) this.action = null
+      return
+    }
+    if (a.skillId === 'gatling' && a.kind === 'channel') {
+      const interval = TUNE.gatling.interval / this.atkMul()
+      while (a.shot < TUNE.gatling.shots && a.t >= (a.shot + 1) * interval) {
+        this.pellet({
+          coeff: TUNE.gatling.coeff,
+          skillId: 'gatling',
+          heavy: true,
+          knock: 28,
+          hitstop: 0,
+          shake: 0.05,
+          spread: rand(-14, 14),
+          speed: 980,
+          life: 0.62,
+        })
+        this.fx({
+          x: this.player.x - this.player.facing * 6,
+          z: this.player.z,
+          y: this.player.y + 30,
+          vx: -this.player.facing * rand(40, 90),
+          vy: rand(70, 150),
+          vz: rand(-30, 30),
+          color: '#e6b15a',
+          life: 0.45,
+          size: 2,
+          g: 980,
+        })
+        audio.gatling()
+        a.shot++
+      }
+      if (a.t >= a.dur) this.action = null
+      return
+    }
+    if (a.skillId === 'flame' && a.kind === 'channel') {
+      audio.setFlame(true)
+      const step = TUNE.flame.dur / TUNE.flame.ticks
+      while (a.shot < TUNE.flame.ticks && a.t >= (a.shot + 1) * step) {
+        this.flameTick()
+        a.shot++
+      }
+      if (a.t >= a.dur) {
+        this.action = null
+        audio.setFlame(false)
+      }
+      return
+    }
+    if (a.skillId === 'satellite' && a.kind === 'channel') {
+      const step = TUNE.satellite.dur / TUNE.satellite.ticks
+      while (a.shot < TUNE.satellite.ticks && a.t >= (a.shot + 1) * step) {
+        const target = this.nearestEnemy()
+        if (target) {
+          this.hurtEnemy(target, {
+            coeff: TUNE.satellite.coeff,
+            element: 'light',
+            skillId: 'satellite',
+            heavy: true,
+            knock: 12,
+            hitstun: 0.12,
+            hitstop: a.shot % 4 === 0 ? 0.04 : 0,
+            shake: a.shot % 4 === 0 ? 0.22 : 0.06,
+            burn: 1.2,
+          })
+          this.beams.push({
+            x: target.x,
+            z: target.z,
+            y: 200,
+            len: 200,
+            dir: 1,
+            thick: 6,
+            life: 0.12,
+            max: 0.12,
+            color: '#ffe7a0',
+            tx: target.x,
+            tz: target.z,
+            vertical: true,
+          })
+        }
+        a.shot++
+      }
+      if (a.t >= a.dur) this.action = null
+      return
+    }
+    if (a.t >= a.dur) {
+      if (a.skillId === 'flame') audio.setFlame(false)
+      this.action = null
+    }
+  }
+
+  private flameTick(): void {
+    const p = this.player
+    const reach = 176
+    for (const e of this.actors) {
+      if (e.dead) continue
+      const dx = (e.x - p.x) * p.facing
+      const dz = Math.abs(e.z - p.z)
+      if (dx > 8 && dx < reach && dz < 38 + dx * 0.12 && e.y < 100) {
+        this.hurtEnemy(e, {
+          coeff: TUNE.flame.coeff,
+          element: 'fire',
+          skillId: 'flame',
+          heavy: true,
+          burn: 3.2,
+          knock: 8,
+          hitstop: 0,
+          shake: 0.04,
+          hitstun: 0.08,
+        })
+      }
+    }
+    for (let i = 0; i < 4; i++) {
+      this.fx({
+        x: p.x + p.facing * rand(20, 150),
+        z: p.z + rand(-18, 18),
+        y: p.y + rand(16, 36),
+        vx: p.facing * rand(20, 80),
+        vy: rand(10, 40),
+        color: Math.random() > 0.4 ? '#ff8a3a' : '#ffd36a',
+        life: rand(0.12, 0.28),
+        size: 3,
+      })
+    }
+  }
+
+  private updateMissiles(dt: number): void {
+    if (!this.missileQ.length) return
+    const left: number[] = []
+    for (const t of this.missileQ) {
+      if (t - dt <= 0) this.spawnMissile()
+      else left.push(t - dt)
+    }
+    this.missileQ = left
+  }
+
+  private maybeMissiles(): void {
+    if (!this.computed.mods.affixes.has('micro_missiles')) return
+    for (let i = 0; i < AFFIX_NUM.missiles; i++) this.missileQ.push(0.1 + i * 0.16)
+  }
+
+  private spawnMissile(): void {
+    const p = this.player
+    this.bullets.push(
+      this.makeBullet({
+        kind: 'missile',
+        x: p.x,
+        z: p.z + rand(-10, 10),
+        y: p.y + 32,
+        vx: p.facing * 180,
+        vz: rand(-40, 40),
+        vy: 40,
+        life: 1.6,
+        coeff: AFFIX_NUM.missileCoeff,
+        element: 'light',
+        skillId: 'missile',
+        heavy: false,
+        proc: false,
+        knock: 16,
+        hitstop: 0.02,
+        shake: 0.08,
+        radius: 8,
+      }),
+    )
+  }
+
+  private updateEnemies(dt: number): void {
+    for (const e of this.actors) {
+      if (e.contactCd > 0) e.contactCd -= dt
+      if (e.flash > 0) e.flash -= dt
+      if (e.shock > 0) e.shock -= dt
+      if (e.burn > 0 && !e.dead) {
+        e.burn -= dt
+        e.burnTick -= dt
+        if (e.burnTick <= 0) {
+          e.burnTick = 0.5
+          const dmg = Math.max(1, Math.round(e.burnDps * 0.5))
+          e.hp -= dmg
+          if (this.session) this.session.dmgDealt += dmg
+          this.floatText(e.x, e.z, e.y + e.height, `${dmg}`, '#ff8a3a', 11)
+          if (this.computed.mods.burnSpread) {
+            for (const o of this.actors) {
+              if (o.dead || o.id === e.id || o.burn > 0) continue
+              if (dist2(o.x, o.z, e.x, e.z) < 80) {
+                o.burn = 1.6
+                o.burnDps = e.burnDps * 0.55
+              }
+            }
+          }
+          if (e.hp <= 0) this.killEnemy(e)
+        }
+      }
+      if (e.dead) {
+        e.deathT -= dt
+        e.vy -= GRAVITY * dt
+        e.y = Math.max(0, e.y + e.vy * dt)
+        e.x += e.vx * dt
+        continue
+      }
+      if (e.broken > 0) {
+        e.broken -= dt
+        e.superArmor = false
+        e.vx *= Math.pow(0.2, dt)
+        e.vz *= Math.pow(0.2, dt)
+      } else if (e.hitstun > 0) {
+        e.hitstun -= dt
+        e.vx *= Math.pow(0.08, dt)
+        e.vz *= Math.pow(0.08, dt)
+      } else {
+        updateEnemyAI(e, this, dt)
+      }
+      e.vy -= GRAVITY * dt
+      e.y += e.vy * dt
+      if (e.y <= 0) {
+        e.y = 0
+        e.vy = 0
+      }
+      e.x = clamp(e.x + e.vx * dt, 80, ROOM_W - 80)
+      e.z = clamp(e.z + e.vz * dt, ROOM_Z0 + 8, ROOM_Z1 - 8)
+    }
+    this.actors = this.actors.filter((e) => !e.dead || e.deathT > 0)
+    this.separate()
+  }
+
+  private separate(): void {
+    const list = this.actors.filter((e) => !e.dead)
+    for (let i = 0; i < list.length; i++) {
+      for (let j = i + 1; j < list.length; j++) {
+        const a = list[i]
+        const b = list[j]
+        const d = dist2(a.x, a.z, b.x, b.z) || 0.001
+        const min = a.radius + b.radius
+        if (d < min) {
+          const push = ((min - d) * 0.5) / d
+          const dx = a.x - b.x
+          const dz = a.z - b.z
+          a.x += dx * push
+          a.z += dz * push
+          b.x -= dx * push
+          b.z -= dz * push
+        }
+      }
+    }
+  }
+
+  private updateBullets(dt: number): void {
+    for (const b of this.bullets) {
+      if (b.delay > 0) {
+        b.delay -= dt
+        continue
+      }
+      b.age += dt
+      b.life -= dt
+      if (b.kind === 'grenade') {
+        b.vy -= GRAVITY * dt
+        b.x += b.vx * dt
+        b.z += b.vz * dt
+        b.y += b.vy * dt
+        if (b.y <= 0 && b.vy < 0) {
+          this.explode(b.x, b.z, b.explodeR, {
+            coeff: b.coeff,
+            element: 'fire',
+            skillId: 'grenade',
+            heavy: true,
+            burn: b.burn,
+            launch: b.launch,
+            knock: b.knock,
+            hitstop: b.hitstop,
+            shake: b.shake,
+            hitstun: 0.35,
+          })
+          audio.explosion(false)
+          b.life = -1
+        }
+        continue
+      }
+      if (b.kind === 'orb') {
+        b.x += b.vx * dt
+        b.vx *= Math.pow(0.18, dt)
+        if (b.age > 0.18) {
+          for (const e of this.actors) {
+            if (e.dead) continue
+            const d = dist2(e.x, e.z, b.x, b.z)
+            if (d < b.pull && d > 4 && (e.broken > 0 || !e.superArmor)) {
+              e.vx = ((b.x - e.x) / d) * 240
+              e.vz = ((b.z - e.z) / d) * 240
+              e.hitstun = Math.max(e.hitstun, 0.06)
+            }
+          }
+        }
+        if (b.life <= 0) {
+          this.explode(b.x, b.z, b.explodeR, {
+            coeff: b.coeff,
+            element: 'elec',
+            skillId: 'orb',
+            heavy: true,
+            shock: b.shock,
+            launch: b.launch,
+            knock: 24,
+            hitstop: b.hitstop,
+            shake: b.shake,
+            hitstun: 0.3,
+          })
+          audio.explosion(false)
+        }
+        continue
+      }
+      if (b.kind === 'missile') this.steer(b, dt)
+      b.x += b.vx * dt
+      b.z += b.vz * dt
+      b.y += b.vy * dt
+      this.touchBullet(b)
+    }
+    if (this.bullets.length > 90) this.bullets.splice(0, this.bullets.length - 90)
+    this.bullets = this.bullets.filter((b) => b.life > 0 && b.x > -80 && b.x < ROOM_W + 80)
+  }
+
+  private steer(b: Bullet, dt: number): void {
+    let best: Actor | null = null
+    let bestD = 460
+    for (const e of this.actors) {
+      if (e.dead) continue
+      const d = dist2(b.x, b.z, e.x, e.z)
+      if (d < bestD) {
+        bestD = d
+        best = e
+      }
+    }
+    if (!best) return
+    const dx = best.x - b.x
+    const dz = best.z - b.z
+    const dy = best.y + 22 - b.y
+    const d = Math.hypot(dx, dz, dy) || 1
+    const sp = 420
+    const k = Math.min(1, dt * 4.5)
+    b.vx += ((dx / d) * sp - b.vx) * k
+    b.vz += ((dz / d) * sp - b.vz) * k
+    b.vy += ((dy / d) * sp - b.vy) * k
+  }
+
+  private touchBullet(b: Bullet): void {
+    if (b.team === 'enemy') {
+      const p = this.player
+      if (Math.abs(b.x - p.x) < 16 && Math.abs(b.z - p.z) < 16 && p.y < 100) {
+        this.hurtPlayer(b.flat, b.x)
+        b.life = -1
+      }
+      return
+    }
+    for (const e of this.actors) {
+      if (e.dead || b.hits.includes(e.id)) continue
+      if (Math.abs(b.x - e.x) > b.radius + e.radius) continue
+      if (Math.abs(b.z - e.z) > 18 + e.radius * 0.3) continue
+      if (e.y > 168) continue
+      b.hits.push(e.id)
+      b.pierce -= 1
+      this.hurtEnemy(e, {
+        coeff: b.coeff,
+        element: b.element,
+        skillId: b.skillId,
+        basic: b.basic,
+        heavy: b.heavy,
+        proc: b.proc,
+        knock: b.knock,
+        launch: b.launch,
+        hitstun: b.hitstun,
+        hitstop: b.hitstop,
+        shake: b.shake,
+        burn: b.burn,
+        shock: b.shock,
+      })
+      this.fx({ x: e.x, z: e.z, y: e.y + 24, color: '#fff', life: 0.08, size: 3, vx: rand(-20, 20), vy: 20 })
+      if (b.pierce <= 0) {
+        b.life = -1
+        break
+      }
+    }
+  }
+
+  private explode(x: number, z: number, radius: number, spec: HitSpec): void {
+    for (const e of this.actors) {
+      if (e.dead) continue
+      const d = Math.hypot(e.x - x, (e.z - z) * 1.15)
+      if (d <= radius + e.radius * 0.25 && e.y < 140) {
+        const fall = 1 - (d / Math.max(1, radius)) * 0.28
+        if (spec.flat) {
+          this.hurtEnemy(e, { ...spec, flat: Math.max(1, Math.round(spec.flat * fall)) })
+        } else {
+          this.hurtEnemy(e, { ...spec, coeff: (spec.coeff ?? 1) * fall })
+        }
+      }
+    }
+    this.booms.push({ x, z, r: radius, life: 0.32, max: 0.32, color: spec.element === 'elec' ? '#d7c2ff' : '#ffb15a' })
+    for (let i = 0; i < 10; i++) {
+      this.fx({
+        x,
+        z,
+        y: rand(4, 30),
+        vx: rand(-80, 80),
+        vz: rand(-80, 80),
+        vy: rand(40, 160),
+        color: spec.element === 'elec' ? '#d7c2ff' : '#ff9a3c',
+        life: rand(0.2, 0.45),
+        size: 3,
+        g: 500,
+      })
+    }
+    this.addHitstop(spec.hitstop ?? 0)
+    this.addShake(spec.shake ?? 0.2)
+  }
+
+  private updateWarnings(dt: number): void {
+    for (const w of this.warnings) {
+      w.t += dt
+      if (w.followPlayer && w.t < w.delay * 0.58) {
+        w.x = this.player.x
+        w.z = this.player.z
+      }
+      if (w.followId) {
+        const a = this.actors.find((x) => x.id === w.followId)
+        if (a && w.t < w.delay) {
+          w.x = a.x
+          w.z = a.z
+        }
+      }
+      if (!w.fired && w.t >= w.delay) {
+        w.fired = true
+        w.onFire()
+      }
+    }
+    this.warnings = this.warnings.filter((w) => w.t < w.delay + 0.25)
+  }
+
+  private updateLoots(dt: number): void {
+    for (const l of this.loots) {
+      l.age += dt
+      l.vy -= GRAVITY * dt
+      l.y += l.vy * dt
+      if (l.y <= 0) {
+        l.y = 0
+        l.vy = 0
+      }
+      if ((l.item.rarity === 'epic' || l.item.rarity === 'unique') && Math.random() < 0.35) {
+        this.fx({
+          x: l.x + rand(-6, 6),
+          z: l.z,
+          y: rand(8, l.item.rarity === 'epic' ? 120 : 70),
+          vy: rand(10, 40),
+          color: l.item.rarity === 'epic' ? '#ffd36a' : '#ff8ad8',
+          life: 0.35,
+          size: 2,
+        })
+      }
+    }
+  }
+
+  private updateRoom(dt: number): void {
+    if (this.phase !== 'dungeon' || this.player.dead) return
+    const alive = this.actors.some((a) => a.team === 'enemy' && !a.dead)
+    if (!alive) {
+      if (this.bossRoom) {
+        if (!this.victoryStarted) this.startVictory()
+      } else if (!this.portalOn) {
+        this.portalOn = true
+        this.gateArm = 0.45
+        this.player.hp = Math.min(this.player.maxHp, this.player.hp + this.player.maxHp * 0.08)
+        this.player.mp = Math.min(this.player.maxMp, this.player.mp + this.player.maxMp * 0.22)
+        this.say('房间清除，传送门已开启')
+        audio.room()
+      }
+    }
+    if (this.victoryStarted && this.victoryT > 0) {
+      this.victoryT -= dt
+      if (Math.random() < 0.5) {
+        this.fx({
+          x: this.player.x + rand(-80, 80),
+          z: this.player.z + rand(-30, 30),
+          y: rand(10, 80),
+          vy: rand(20, 80),
+          color: '#ffd36a',
+          life: 0.5,
+          size: 3,
+        })
+      }
+      if (this.victoryT <= 0) {
+        this.phase = 'reward'
+        this.onChange()
+      }
+    }
+    if (this.portalOn && !this.bossRoom) {
+      const near = this.player.x > ROOM_W - 180 && Math.abs(this.player.z - 155) < 80
+      if (near) {
+        this.gateArm -= dt
+        if (this.gateArm <= 0) this.enterRoom(this.roomIndex + 1)
+      } else this.gateArm = Math.max(this.gateArm, 0.2)
+    }
+  }
+
+  private updateCamera(dt: number): void {
+    const target = clamp(this.player.x - 390, 0, Math.max(0, ROOM_W - VIEW_W))
+    this.cam = lerp(this.cam, target, 1 - Math.pow(0.0012, dt))
+  }
+
+  private decayFx(dt: number): void {
+    for (const p of this.particles) {
+      p.life -= dt
+      p.vy -= p.g * dt
+      p.x += p.vx * dt
+      p.z += p.vz * dt
+      p.y += p.vy * dt
+    }
+    this.particles = this.particles.filter((p) => p.life > 0)
+    for (const t of this.texts) {
+      t.life -= dt
+      t.y += t.vy * dt
+      t.vy -= 20 * dt
+    }
+    this.texts = this.texts.filter((t) => t.life > 0)
+    for (const a of this.arcs) a.life -= dt
+    this.arcs = this.arcs.filter((a) => a.life > 0)
+    for (const b of this.beams) b.life -= dt
+    this.beams = this.beams.filter((b) => b.life > 0)
+    for (const b of this.booms) b.life -= dt
+    this.booms = this.booms.filter((b) => b.life > 0)
+    for (const g of this.ghosts) g.life -= dt
+    this.ghosts = this.ghosts.filter((g) => g.life > 0)
+  }
+
+  private enterRoom(index: number): void {
+    const dungeon = getDungeon(this.dungeonId)
+    const room = dungeon.rooms[index]
+    if (!room) return
+    this.roomIndex = index
+    this.roomName = room.name
+    this.bossRoom = !!room.boss
+    this.portalOn = false
+    this.roomTime = 0
+    this.bullets = []
+    this.warnings = []
+    this.actors = []
+    this.loots = []
+    this.particles = []
+    this.texts = []
+    this.booms = []
+    this.arcs = []
+    this.ghosts = []
+    this.beams = []
+    this.missileQ = []
+    this.action = null
+    audio.setFlame(false)
+    audio.setCharge(false, 0)
+    this.player.x = 230
+    this.player.z = 150
+    this.player.y = 0
+    this.player.vx = 0
+    this.player.vz = 0
+    this.player.vy = 0
+    this.player.hitstun = 0
+    this.fade = 1
+    this.cam = clamp(this.player.x - 390, 0, ROOM_W - VIEW_W)
+    for (const s of room.spawns) this.spawnEnemy(s.id, s.x, s.z)
+    if (!room.boss && this.diff.id !== 'normal') {
+      const extra = room.spawns[0]
+      if (extra) this.spawnEnemy(extra.id, 1540, 160)
+    }
+    if (index > 0) {
+      this.player.hp = Math.min(this.player.maxHp, this.player.hp + this.player.maxHp * 0.08)
+      this.player.mp = Math.min(this.player.maxMp, this.player.mp + this.player.maxMp * 0.2)
+    }
+  }
+
+  private spawnEnemy(id: string, x: number, z: number): void {
+    const def = getEnemy(id)
+    const hpMul = (this.diff?.hp ?? 1) * (def.boss ? 1 : 1 + this.roomIndex * 0.08)
+    const atkMul = this.diff?.atk ?? 1
+    const actor: Actor = {
+      id: this.nid++,
+      team: 'enemy',
+      defId: def.id,
+      name: def.name,
+      x,
+      z,
+      y: 70,
+      vx: 0,
+      vz: 0,
+      vy: 0,
+      facing: -1,
+      hp: Math.round(def.hp * hpMul),
+      maxHp: Math.round(def.hp * hpMul),
+      mp: 0,
+      maxMp: 0,
+      defense: def.defense,
+      atk: Math.round(def.atk * atkMul),
+      speed: def.speed,
+      radius: def.radius,
+      height: def.height,
+      hitstun: 0,
+      invuln: 0,
+      flash: 0,
+      dead: false,
+      deathT: 0,
+      burn: 0,
+      burnDps: 0,
+      burnTick: 0.4,
+      shock: 0,
+      telegraph: 0,
+      attackT: 0,
+      swung: false,
+      superArmor: false,
+      saTimer: 0,
+      boss: !!def.boss,
+      elite: !!def.elite,
+      breakGauge: 0,
+      breakMax: def.breakMax ?? 0,
+      broken: 0,
+      ai: def.ai,
+      sprite: def.sprite,
+      scale: def.scale,
+      cd: 0.4 + Math.random() * 0.4,
+      pattern: 0,
+      patternT: def.ai === 'boss_goblin' ? 1.45 : def.ai === 'boss_mech' ? 1.55 : 0,
+      patternAge: 0,
+      mode: 'chase',
+      fuse: false,
+      contactCd: 0,
+    }
+    this.actors.push(actor)
+  }
+
+  private startVictory(): void {
+    this.victoryStarted = true
+    this.victoryT = 1.2
+    const session = this.session!
+    const rank = this.calcRank()
+    const mult = RANK_MULT[rank] ?? 1
+    const clearGold = Math.round((this.dungeonId === 'factory' ? 1680 : this.diff.id === 'hard' ? 1080 : 760) * mult)
+    const clearExp = Math.round((this.dungeonId === 'factory' ? 340 : this.diff.id === 'hard' ? 220 : 150) * mult)
+    const exp = session.exp + clearExp
+    profile.addGold(clearGold)
+    const leveled = profile.gainExp(exp)
+    if (leveled) audio.level()
+    const luck = this.diff.luck
+    const items = [
+      createRandomItem({ level: profile.level, luck, boss: true }),
+      createRandomItem({ level: profile.level, luck, boss: true }),
+    ]
+    if (luck >= 1 || Math.random() < 0.45) items.push(createRandomItem({ level: profile.level, luck, boss: luck > 0 }))
+    const shown = []
+    for (const item of items) {
+      if (!profile.addItem(item)) {
+        profile.gold += 240
+        profile.stones += 2
+        profile.touch()
+        this.say('背包已满，部分奖励折成材料')
+      }
+      shown.push(item)
+      if (item.rarity === 'epic') audio.epic()
+      else if (item.rarity === 'unique') audio.unique()
+      this.loots.push({
+        uid: this.nid++,
+        item,
+        x: this.player.x + rand(-40, 90),
+        z: this.player.z + rand(-24, 24),
+        y: 50,
+        vy: 260,
+        age: 0,
+        secured: true,
+      })
+    }
+    profile.noteRank(`${this.dungeonId}|${this.diff.id}`, rank)
+    this.reward = {
+      rank,
+      score: this.rankScore(),
+      gold: session.gold,
+      bonusGold: clearGold,
+      exp,
+      items: shown,
+      time: session.time,
+      maxCombo: session.maxCombo,
+      kills: session.kills,
+      dungeonName: this.dungeonName,
+      diffName: this.diffName,
+      leveled,
+    }
+    audio.fanfare()
+  }
+
+  private rankScore(): number {
+    const s = this.session
+    if (!s) return 0
+    const timeScore = clamp(30 - (s.time - 35) * 0.22, -12, 30)
+    const comboScore = Math.min(42, s.maxCombo * 1.15)
+    const tank = (s.dmgTaken / Math.max(1, this.player.maxHp)) * 24
+    const noHit = s.dmgTaken <= 0 ? 10 : 0
+    return Math.round(58 + comboScore + timeScore + Math.min(12, s.kills * 0.35) + noHit - tank)
+  }
+
+  private calcRank(): string {
+    const score = this.rankScore()
+    if (score >= 118) return 'SSS'
+    if (score >= 102) return 'SS'
+    if (score >= 88) return 'S'
+    if (score >= 74) return 'A'
+    if (score >= 60) return 'B'
+    return 'C'
+  }
+
+  private hurtEnemy(e: Actor, spec: HitSpec): void {
+    if (e.dead || e.hp <= 0) return
+    const s = this.computed.stats
+    const mods = this.computed.mods
+    let crit = false
+    let counter = false
+    let amount: number
+    if (spec.flat) {
+      amount = Math.max(1, Math.round(spec.flat))
+    } else {
+      let dmg = attackPower(s) * (spec.coeff ?? 1)
+      if (!spec.basic) {
+        let skill = s.skillAtk + (spec.heavy ? mods.heavySkill : 0)
+        if (this.buffT > 0) skill += TUNE.buff.skillAtk
+        dmg *= 1 + skill
+        if (spec.skillId === 'gatling') dmg *= mods.gatlingMul
+        if (spec.heavy && this.buffT > 0 && mods.affixes.has('overcharge')) dmg *= 1 + AFFIX_NUM.overcharge
+      }
+      if ((e.burn > 0 || e.shock > 0) && mods.affixes.has('dot_amp')) dmg *= 1 + AFFIX_NUM.dotAmp
+      if (e.shock > 0) dmg *= 1.12 + mods.shockBonus
+      if (!spec.noCrit) {
+        const chance = clamp(s.critRate + (this.buffT > 0 && !spec.basic ? TUNE.buff.crit : 0), 0, 0.9)
+        if (Math.random() < chance) {
+          crit = true
+          dmg *= 1.5 + s.critDmg
+        }
+      }
+      if (e.telegraph > 0 && !(e.superArmor && e.broken <= 0)) {
+        counter = true
+        dmg *= 1.5
+      }
+      dmg *= 100 / (100 + e.defense)
+      if (e.broken > 0) dmg *= 1.5
+      amount = Math.max(1, Math.round(dmg))
+    }
+    e.hp -= amount
+    if (this.session) this.session.dmgDealt += amount
+    const label = counter && crit ? '破招暴击 ' : counter ? '破招 ' : crit ? '暴击 ' : ''
+    const color = counter ? '#ffe14a' : crit ? '#ffd15a' : spec.element === 'fire' ? '#ff8a3a' : spec.element === 'elec' ? '#7ee7ff' : spec.element === 'light' ? '#fff3bf' : '#fff6ea'
+    this.floatText(e.x + rand(-6, 6), e.z, e.y + e.height + 8, `${label}${amount}`, color, crit || counter ? 18 : 14)
+    if (spec.burn) {
+      let dur = spec.burn
+      let dps = attackPower(s) * 0.22 * mods.burnMul
+      if (mods.affixes.has('burn_master')) {
+        dur *= AFFIX_NUM.burnDur
+        dps *= AFFIX_NUM.burnDmg
+      }
+      e.burn = Math.max(e.burn, dur)
+      e.burnDps = Math.max(e.burnDps, dps)
+    }
+    if (spec.shock) e.shock = Math.max(e.shock, spec.shock)
+    const sa = (e.superArmor || e.saTimer > 0) && e.broken <= 0
+    if (!sa) {
+      e.hitstun = Math.max(e.hitstun, spec.hitstun ?? 0.16)
+      const dir = Math.sign(e.x - this.player.x || this.player.facing)
+      e.vx += dir * (spec.knock ?? 0)
+      if ((spec.launch ?? 0) > 0) e.vy = Math.max(e.vy, e.y > 10 ? (spec.launch ?? 0) * 0.62 : spec.launch ?? 0)
+      else if (spec.basic && e.y > 8) {
+        e.vy = Math.max(e.vy, 240)
+        e.hitstun = Math.max(e.hitstun, 0.28)
+      }
+      e.telegraph = 0
+    }
+    e.flash = 0.07
+    this.addHitstop(spec.hitstop ?? 0)
+    this.addShake(spec.shake ?? 0)
+    if ((spec.hitstop ?? 0) > 0.02 || crit || counter) audio.hit()
+    this.combo++
+    this.comboTimer = 1.65
+    this.maxCombo = Math.max(this.maxCombo, this.combo)
+    if (this.session) this.session.maxCombo = this.maxCombo
+    if (spec.proc !== false && crit && mods.affixes.has('crit_cdr')) this.reduceCds()
+    if (spec.proc !== false && mods.affixes.has('chain_lightning') && this.chainCd <= 0 && Math.random() < AFFIX_NUM.chainChance) {
+      this.chainFrom(e, amount)
+    }
+    if (
+      spec.proc !== false &&
+      !spec.basic &&
+      spec.skillId !== 'missile' &&
+      mods.affixes.has('skill_explosion') &&
+      Math.random() < AFFIX_NUM.explodeChance
+    ) {
+      this.explode(e.x, e.z, AFFIX_NUM.explodeRadius, {
+        flat: Math.max(1, Math.round(amount * AFFIX_NUM.explodeRatio)),
+        element: 'fire',
+        skillId: 'proc',
+        proc: false,
+        noCrit: true,
+        knock: 24,
+        launch: 120,
+        hitstop: 0.02,
+        shake: 0.14,
+      })
+    }
+    if (e.boss && e.broken <= 0 && e.breakMax > 0) {
+      e.breakGauge += amount * 0.055
+      if (e.breakGauge >= e.breakMax) {
+        e.breakGauge = 0
+        e.broken = 4.6
+        e.superArmor = false
+        e.hitstun = 0.45
+        this.floatText(e.x, e.z, e.y + e.height + 28, '虚弱', '#9ad7ff', 20)
+        audio.break()
+        this.addHitstop(0.07)
+        this.addShake(0.5)
+      }
+    }
+    if (e.hp <= 0) this.killEnemy(e)
+  }
+
+  private chainFrom(from: Actor, amount: number): void {
+    this.chainCd = 0.16
+    const jumped: Actor[] = []
+    let origin = from
+    for (let i = 0; i < AFFIX_NUM.chainJumps; i++) {
+      let best: Actor | null = null
+      let bestD = 170
+      for (const e of this.actors) {
+        if (e.dead || e.id === origin.id || jumped.includes(e)) continue
+        const d = dist2(e.x, e.z, origin.x, origin.z)
+        if (d < bestD) {
+          bestD = d
+          best = e
+        }
+      }
+      if (!best) break
+      jumped.push(best)
+      origin = best
+    }
+    if (!jumped.length) return
+    this.arcs.push({
+      points: [{ x: from.x, z: from.z, y: from.y + 28 }, ...jumped.map((v) => ({ x: v.x, z: v.z, y: v.y + 28 }))],
+      life: 0.16,
+      max: 0.16,
+    })
+    audio.spark()
+    for (const v of jumped) {
+      this.hurtEnemy(v, {
+        flat: Math.max(1, Math.round(amount * AFFIX_NUM.chainRatio)),
+        element: 'elec',
+        skillId: 'chain',
+        proc: false,
+        noCrit: true,
+        knock: 10,
+        hitstun: 0.12,
+        hitstop: 0.02,
+        shake: 0.08,
+      })
+    }
+  }
+
+  private killEnemy(e: Actor): void {
+    if (e.dead) return
+    e.dead = true
+    e.hp = 0
+    e.deathT = 0.55
+    e.vy = 200
+    e.vx = this.player.facing * 80
+    if (this.session) {
+      this.session.kills++
+      this.session.exp += e.boss ? 36 : e.elite ? 14 : 6
+    }
+    if (!e.boss) {
+      const gold = Math.round((10 + e.maxHp * 0.01) * (e.elite ? 1.45 : 1))
+      profile.addGold(gold)
+      if (this.session) this.session.gold += gold
+      this.floatText(e.x, e.z, e.y + 36, `+${gold} 金币`, '#ffd56a', 12)
+    }
+    if (this.computed.mods.affixes.has('kill_heal') && this.player.hp > 0) {
+      this.player.hp = Math.min(this.player.maxHp, this.player.hp + this.player.maxHp * AFFIX_NUM.killHeal)
+      this.killHaste = AFFIX_NUM.killHasteDur
+      this.floatText(this.player.x, this.player.z, this.player.y + 52, '生命回复', '#8dff9a', 13)
+    }
+    const chance = e.boss ? 1 : e.elite ? 0.5 : 0.32
+    if (Math.random() < chance) this.dropItem(e.x + rand(-8, 8), e.z, !!e.boss)
+  }
+
+  private dropItem(x: number, z: number, boss: boolean): void {
+    const item = createRandomItem({
+      level: Math.max(1, profile.level),
+      luck: this.diff?.luck ?? 0,
+      boss,
+    })
+    this.loots.push({ uid: this.nid++, item, x, z, y: 42, vy: 250, age: 0 })
+    if (item.rarity === 'epic') {
+      audio.epic()
+      this.say(`史诗掉落：${item.name}`)
+    } else if (item.rarity === 'unique') audio.unique()
+  }
+
+  private pickup(auto: boolean): void {
+    const p = this.player
+    for (const l of [...this.loots]) {
+      const d = dist2(l.x, l.z, p.x, p.z)
+      if (l.secured) continue
+      if (d > (auto ? 40 : 76)) continue
+      if (auto && l.item.rarity === 'epic' && l.age < 1.25) continue
+      if (auto && l.item.rarity === 'unique' && l.age < 0.5) continue
+      if (!auto && d > 76) continue
+      if (profile.addItem(l.item)) {
+        this.loots = this.loots.filter((x) => x !== l)
+        audio.pickup()
+        this.say(`获得 ${l.item.name}`)
+        if (auto) continue
+        return
+      }
+      return
+    }
+  }
+
+  private pellet(o: {
+    coeff: number
+    skillId: string
+    basic?: boolean
+    heavy?: boolean
+    pierce?: number
+    knock?: number
+    launch?: number
+    hitstop?: number
+    shake?: number
+    spread?: number
+    speed?: number
+    life?: number
+    burn?: number
+    element?: Element
+  }): void {
+    const p = this.player
+    this.bullets.push(
+      this.makeBullet({
+        kind: 'pellet',
+        x: p.x + p.facing * 30,
+        z: p.z + (o.spread ?? 0),
+        y: p.y + 30,
+        vx: p.facing * (o.speed ?? 940),
+        life: o.life ?? 0.7,
+        coeff: o.coeff,
+        pierce: o.pierce ?? 1,
+        element: o.element ?? 'phys',
+        skillId: o.skillId,
+        basic: !!o.basic,
+        heavy: !!o.heavy,
+        knock: o.knock ?? 24,
+        launch: o.launch ?? 0,
+        hitstop: o.hitstop ?? 0,
+        shake: o.shake ?? 0.08,
+        burn: o.burn ?? 0,
+        radius: 12,
+      }),
+    )
+    this.muzzle = 0.05
+  }
+
+  private makeBullet(p: Partial<Bullet> & { x: number; z: number; y: number }): Bullet {
+    return {
+      id: this.nid++,
+      team: p.team ?? 'player',
+      kind: p.kind ?? 'pellet',
+      x: p.x,
+      z: p.z,
+      y: p.y,
+      vx: p.vx ?? 0,
+      vz: p.vz ?? 0,
+      vy: p.vy ?? 0,
+      life: p.life ?? 1,
+      age: 0,
+      delay: p.delay ?? 0,
+      radius: p.radius ?? 10,
+      coeff: p.coeff ?? 0,
+      flat: p.flat ?? 0,
+      pierce: p.pierce ?? 1,
+      hits: [],
+      element: p.element ?? 'phys',
+      skillId: p.skillId ?? '',
+      basic: p.basic ?? false,
+      heavy: p.heavy ?? false,
+      proc: p.proc ?? true,
+      knock: p.knock ?? 0,
+      launch: p.launch ?? 0,
+      hitstun: p.hitstun ?? 0.16,
+      hitstop: p.hitstop ?? 0,
+      shake: p.shake ?? 0,
+      burn: p.burn ?? 0,
+      shock: p.shock ?? 0,
+      explodeR: p.explodeR ?? 0,
+      pull: p.pull ?? 0,
+      charge: p.charge ?? 0,
+    }
+  }
+
+  private makePlayer(computed: Computed): Actor {
+    const s = computed.stats
+    return {
+      id: 1,
+      team: 'player',
+      defId: 'launcher',
+      name: '枪炮师',
+      x: 230,
+      z: 150,
+      y: 0,
+      vx: 0,
+      vz: 0,
+      vy: 0,
+      facing: 1,
+      hp: s.hp,
+      maxHp: s.hp,
+      mp: s.mp,
+      maxMp: s.mp,
+      defense: s.defense,
+      atk: s.patk,
+      speed: 260,
+      radius: 16,
+      height: 52,
+      hitstun: 0,
+      invuln: 0,
+      flash: 0,
+      dead: false,
+      deathT: 0,
+      burn: 0,
+      burnDps: 0,
+      burnTick: 0,
+      shock: 0,
+      telegraph: 0,
+      attackT: 0,
+      swung: false,
+      superArmor: false,
+      saTimer: 0,
+      boss: false,
+      elite: false,
+      breakGauge: 0,
+      breakMax: 0,
+      broken: 0,
+      ai: 'player',
+      sprite: 'player.idle',
+      scale: 2.05,
+      cd: 0,
+      pattern: 0,
+      patternT: 0,
+      patternAge: 0,
+      mode: '',
+      fuse: false,
+      contactCd: 0,
+    }
+  }
+
+  private spend(mp: number): boolean {
+    if (mp <= 0) return true
+    if (this.player.mp < mp) {
+      this.noMp()
+      return false
+    }
+    this.player.mp -= mp
+    return true
+  }
+
+  private noMp(): void {
+    if (this.noticeT > 1.2 && this.notice === '魔力不足') return
+    this.say('魔力不足')
+    audio.deny()
+  }
+
+  private startCd(id: string, base: number): void {
+    let cd = base * (1 - this.computed.stats.cdr)
+    if (id === 'nuke' || id === 'orb') cd *= this.computed.mods.quantumCd
+    this.cooldowns[id] = cd
+    this.cdMax[id] = cd
+  }
+
+  private reduceCds(): void {
+    for (const id of Object.keys(this.cooldowns)) this.cooldowns[id] = Math.max(0, this.cooldowns[id] - AFFIX_NUM.critCdr)
+    if (this.cdrText <= 0) {
+      this.floatText(this.player.x, this.player.z, this.player.y + 70, '冷却缩减', '#9ad7ff', 12)
+      this.cdrText = 0.4
+    }
+  }
+
+  private nearestEnemy(): Actor | null {
+    let best: Actor | null = null
+    let bestD = 1200
+    for (const e of this.actors) {
+      if (e.dead) continue
+      const dx = (e.x - this.player.x) * this.player.facing
+      const d = dist2(e.x, e.z, this.player.x, this.player.z) + (dx < 0 ? 240 : 0)
+      if (d < bestD) {
+        bestD = d
+        best = e
+      }
+    }
+    return best
+  }
+
+  private say(text: string): void {
+    this.notice = text
+    this.noticeT = 2.1
+  }
+
+  private addHitstop(s: number): void {
+    if (s <= 0) return
+    this.hitstop = Math.max(this.hitstop, Math.min(0.14, s))
+  }
+
+  private addShake(v: number): void {
+    if (!profile.settings.shake || v <= 0) return
+    this.shake = Math.min(1, Math.max(this.shake, v))
+  }
+
+  private fx(p: Partial<Particle> & { x: number; z: number; y: number; color: string }): void {
+    const life = p.life ?? 0.35
+    this.particles.push({
+      x: p.x,
+      z: p.z,
+      y: p.y,
+      vx: p.vx ?? 0,
+      vz: p.vz ?? 0,
+      vy: p.vy ?? 0,
+      life,
+      max: life,
+      color: p.color,
+      size: p.size ?? 2,
+      g: p.g ?? 0,
+    })
+    if (this.particles.length > 360) this.particles.splice(0, this.particles.length - 360)
+  }
+
+  private floatText(x: number, z: number, y: number, text: string, color: string, size: number): void {
+    this.texts.push({ x, z, y, vy: 28, text, color, life: 0.7, max: 0.7, size })
+    if (this.texts.length > 48) this.texts.splice(0, this.texts.length - 48)
+  }
+
+  private atkMul(): number {
+    return clamp(1 + this.computed.stats.atkSpeed + (this.buffT > 0 ? 0.08 : 0), 0.75, 1.85)
+  }
+
+  private moveMul(): number {
+    return clamp(1 + this.computed.stats.moveSpeed + (this.killHaste > 0 ? AFFIX_NUM.killHaste : 0), 0.7, 1.7)
+  }
+
+  private rangeMul(): number {
+    return this.computed.mods.affixes.has('charge_boost') ? AFFIX_NUM.chargeRange : 1
+  }
+}
+
+declare global {
+  interface Window {
+    __LAUNCHER__?: Game
+  }
+}
