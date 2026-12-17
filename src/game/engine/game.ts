@@ -144,6 +144,8 @@ export class Game implements AiCtx {
   player: Actor
   action: ActionState | null = null
   muzzle = 0
+  muzzleColor = '#fff6c8'
+  muzzleLen = 12
   cutin = 0
   landT = 0
   dashT = 0
@@ -670,11 +672,17 @@ export class Game implements AiCtx {
       this.airUsed = false
       audio.jump()
       if (this.action?.allowJump) this.action = null
+      this.dust(p.x, p.z, 6)
     }
     p.vy -= GRAVITY * dt
+    const falling = p.vy
     p.y += p.vy * dt
     if (p.y <= 0) {
-      if (p.vy < -300) this.landT = 0.08
+      if (falling < -300) {
+        this.landT = 0.08
+        this.booms.push({ x: p.x, z: p.z, r: 34, life: 0.16, max: 0.16, color: '#e6d3a8' })
+        this.dust(p.x, p.z, 5)
+      }
       p.y = 0
       p.vy = 0
       this.airUsed = false
@@ -702,6 +710,7 @@ export class Game implements AiCtx {
     this.player.facing = dir
     this.player.saTimer = Math.max(this.player.saTimer, 0.1)
     if (this.action?.cancelable) this.action = null
+    this.dust(this.player.x, this.player.z, 8)
     audio.dash()
   }
 
@@ -1076,23 +1085,46 @@ export class Game implements AiCtx {
         shake: 0.28 + ratio * 0.45,
       })
     }
+    const beamColor = ratio > 0.8 ? '#fff6d0' : '#9be7ff'
     this.beams.push({
       x: p.x + p.facing * 24,
       z: p.z,
       y: p.y + 30,
       len: 980,
       dir: p.facing,
-      thick: 8 + ratio * 14,
-      life: 0.28,
-      max: 0.28,
-      color: ratio > 0.8 ? '#fff6d0' : '#9be7ff',
+      thick: 10 + ratio * 18,
+      life: 0.32,
+      max: 0.32,
+      color: beamColor,
       tx: 0,
       tz: 0,
       vertical: false,
     })
+    for (let i = 0; i < 12; i++) {
+      this.fx({
+        x: p.x + p.facing * (36 + i * 72),
+        z: p.z + rand(-width * 0.25, width * 0.25),
+        y: p.y + 30 + rand(-8, 8),
+        vx: p.facing * rand(20, 80),
+        vy: rand(-30, 50),
+        color: i % 2 ? '#ffffff' : beamColor,
+        life: rand(0.12, 0.28),
+        size: 3,
+      })
+    }
+    this.booms.push({
+      x: p.x + p.facing * (180 + ratio * 220),
+      z: p.z,
+      r: 40 + ratio * 30,
+      life: 0.22,
+      max: 0.22,
+      color: beamColor,
+    })
     this.flash = Math.max(this.flash, 0.12 + ratio * 0.28)
     audio.laser(ratio)
-    this.muzzle = 0.08
+    this.muzzle = 0.12
+    this.muzzleColor = beamColor
+    this.muzzleLen = 22 + ratio * 16
   }
 
   private fireOrb(ratio: number): void {
@@ -1132,7 +1164,21 @@ export class Game implements AiCtx {
       const rate = this.computed.mods.affixes.has('charge_boost') ? AFFIX_NUM.chargeSpeed : 1
       a.t += dt * rate
       const cap = a.skillId === 'laser' ? TUNE.laser.charge : TUNE.orb.charge
-      audio.setCharge(true, clamp(a.t / cap, 0, 1))
+      const ratio = clamp(a.t / cap, 0, 1)
+      audio.setCharge(true, ratio)
+      if (Math.random() < 0.55 + ratio * 0.4) {
+        const p = this.player
+        this.fx({
+          x: p.x + p.facing * rand(10, 28 + ratio * 24),
+          z: p.z + rand(-14, 14),
+          y: p.y + rand(16, 42),
+          vx: -p.facing * rand(30, 90),
+          vy: rand(-20, 30),
+          color: a.skillId === 'laser' ? (Math.random() > 0.4 ? '#9be7ff' : '#fff') : Math.random() > 0.4 ? '#d7b0ff' : '#fff',
+          life: 0.16 + ratio * 0.1,
+          size: 2,
+        })
+      }
       if (a.t >= cap + 0.28) this.releaseCharge()
       return
     }
@@ -1183,6 +1229,21 @@ export class Game implements AiCtx {
           }
         }
         this.fx({ x: p.x + p.facing * 36, z: p.z, y: 20, color: '#fff', life: 0.12, size: 4, vx: p.facing * 40 })
+        for (let i = 0; i < 7; i++) {
+          const ang = -0.9 + i * 0.28
+          this.fx({
+            x: p.x + p.facing * (18 + Math.cos(ang) * 26),
+            z: p.z + rand(-6, 6),
+            y: 14 + Math.sin(ang) * 24,
+            vx: p.facing * rand(60, 140),
+            vy: rand(-10, 40),
+            color: i % 2 ? '#fff6e0' : '#ffd36a',
+            life: 0.18,
+            size: 3,
+          })
+        }
+        this.booms.push({ x: p.x + p.facing * 42, z: p.z, r: 40, life: 0.18, max: 0.18, color: '#fff6e0' })
+        this.dust(p.x + p.facing * 20, p.z, 4)
       }
       if (a.t > 0.2) {
         a.cancelable = true
@@ -1218,6 +1279,7 @@ export class Game implements AiCtx {
           g: 980,
         })
         audio.gatling()
+        if (a.shot % 3 === 0) this.dust(this.player.x + this.player.facing * 18, this.player.z, 2)
         a.shot++
       }
       if (a.t >= a.dur) this.action = null
@@ -1255,17 +1317,29 @@ export class Game implements AiCtx {
           this.beams.push({
             x: target.x,
             z: target.z,
-            y: 200,
-            len: 200,
+            y: 220,
+            len: 220,
             dir: 1,
-            thick: 6,
-            life: 0.12,
-            max: 0.12,
+            thick: 14,
+            life: 0.16,
+            max: 0.16,
             color: '#ffe7a0',
             tx: target.x,
             tz: target.z,
             vertical: true,
           })
+          this.fx({
+            x: target.x + rand(-8, 8),
+            z: target.z,
+            y: rand(8, 70),
+            vy: rand(20, 80),
+            color: Math.random() > 0.5 ? '#fff6c0' : '#ffb13b',
+            life: 0.22,
+            size: 3,
+          })
+          if (a.shot % 3 === 0) {
+            this.booms.push({ x: target.x, z: target.z, r: 28, life: 0.16, max: 0.16, color: '#ffe7a0' })
+          }
         }
         a.shot++
       }
@@ -1299,16 +1373,18 @@ export class Game implements AiCtx {
         })
       }
     }
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 7; i++) {
       this.fx({
-        x: p.x + p.facing * rand(20, 150),
-        z: p.z + rand(-18, 18),
-        y: p.y + rand(16, 36),
-        vx: p.facing * rand(20, 80),
-        vy: rand(10, 40),
-        color: Math.random() > 0.4 ? '#ff8a3a' : '#ffd36a',
-        life: rand(0.12, 0.28),
-        size: 3,
+        x: p.x + p.facing * rand(16, 160),
+        z: p.z + rand(-22, 22),
+        y: p.y + rand(8, 40),
+        vx: p.facing * rand(30, 120),
+        vy: rand(8, 70),
+        vz: rand(-20, 20),
+        color: Math.random() > 0.55 ? '#ff8a3a' : Math.random() > 0.4 ? '#ffd36a' : '#fff2c0',
+        life: rand(0.12, 0.32),
+        size: Math.random() > 0.7 ? 4 : 2,
+        g: -40,
       })
     }
   }
@@ -1445,6 +1521,19 @@ export class Game implements AiCtx {
         b.x += b.vx * dt
         b.z += b.vz * dt
         b.y += b.vy * dt
+        if (Math.random() < 0.65) {
+          this.fx({
+            x: b.x,
+            z: b.z,
+            y: Math.max(2, b.y),
+            vx: -b.vx * 0.04,
+            vy: rand(10, 36),
+            color: Math.random() > 0.5 ? '#d9d3c6' : '#8a8f86',
+            life: 0.32,
+            size: 3,
+            g: -20,
+          })
+        }
         if (b.y <= 0 && b.vy < 0) {
           this.explode(b.x, b.z, b.explodeR, {
             coeff: b.coeff,
@@ -1466,6 +1555,17 @@ export class Game implements AiCtx {
       if (b.kind === 'orb') {
         b.x += b.vx * dt
         b.vx *= Math.pow(0.18, dt)
+        if (Math.random() < 0.75) {
+          const ang = this.time * 10 + b.id
+          this.fx({
+            x: b.x + Math.cos(ang) * (16 + b.charge * 10),
+            z: b.z + Math.sin(ang) * 8,
+            y: b.y + Math.sin(ang * 2) * 10,
+            color: Math.random() > 0.5 ? '#e6d0ff' : '#fff',
+            life: 0.18,
+            size: 2,
+          })
+        }
         if (b.age > 0.18) {
           for (const e of this.actors) {
             if (e.dead) continue
@@ -1579,18 +1679,40 @@ export class Game implements AiCtx {
         }
       }
     }
-    this.booms.push({ x, z, r: radius, life: 0.32, max: 0.32, color: spec.element === 'elec' ? '#d7c2ff' : '#ffb15a' })
-    for (let i = 0; i < 10; i++) {
+    const boomColor = spec.element === 'elec' ? '#d7c2ff' : spec.element === 'light' ? '#fff3bf' : '#ffb15a'
+    const nuke = spec.skillId === 'nuke'
+    this.booms.push({ x, z, r: radius, life: nuke ? 0.48 : 0.32, max: nuke ? 0.48 : 0.32, color: boomColor })
+    if (nuke || radius > 70) {
+      this.booms.push({ x, z, r: radius * 0.55, life: 0.22, max: 0.22, color: '#fff6d0' })
+    }
+    if (nuke) {
+      this.beams.push({
+        x,
+        z,
+        y: 0,
+        len: 240,
+        dir: 1,
+        thick: 18,
+        life: 0.42,
+        max: 0.42,
+        color: '#fff6c0',
+        tx: x,
+        tz: z,
+        vertical: true,
+      })
+    }
+    const bits = nuke ? 22 : 12
+    for (let i = 0; i < bits; i++) {
       this.fx({
         x,
         z,
-        y: rand(4, 30),
-        vx: rand(-80, 80),
-        vz: rand(-80, 80),
-        vy: rand(40, 160),
-        color: spec.element === 'elec' ? '#d7c2ff' : '#ff9a3c',
-        life: rand(0.2, 0.45),
-        size: 3,
+        y: rand(4, nuke ? 50 : 30),
+        vx: rand(-120, 120),
+        vz: rand(-120, 120),
+        vy: rand(40, nuke ? 260 : 160),
+        color: spec.element === 'elec' ? '#d7c2ff' : spec.element === 'light' ? '#fff3bf' : '#ff9a3c',
+        life: rand(0.2, nuke ? 0.6 : 0.45),
+        size: nuke && i % 4 === 0 ? 4 : 3,
         g: 500,
       })
     }
@@ -1958,6 +2080,7 @@ export class Game implements AiCtx {
       e.telegraph = 0
     }
     e.flash = 0.07
+    this.impactSparks(e, spec.element, !!(crit || counter), spec.skillId)
     this.addHitstop(spec.hitstop ?? 0)
     this.addShake(spec.shake ?? 0)
     if ((spec.hitstop ?? 0) > 0.02 || crit || counter) audio.hit()
@@ -2143,7 +2266,10 @@ export class Game implements AiCtx {
         radius: 12,
       }),
     )
-    this.muzzle = 0.05
+    this.muzzle = o.skillId === 'gatling' ? 0.04 : 0.08
+    this.muzzleColor = o.skillId === 'gatling' ? '#ffe7a0' : o.skillId === 'basic' ? '#fff6c8' : '#fff'
+    this.muzzleLen = o.skillId === 'gatling' ? 16 : (o.shake ?? 0.1) > 0.15 ? 22 : 12
+    this.brass(p.x + p.facing * 8, p.z, p.y + 28, p.facing)
   }
 
   private makeBullet(p: Partial<Bullet> & { x: number; z: number; y: number }): Bullet {
@@ -2314,7 +2440,60 @@ export class Game implements AiCtx {
       size: p.size ?? 2,
       g: p.g ?? 0,
     })
-    if (this.particles.length > 360) this.particles.splice(0, this.particles.length - 360)
+    if (this.particles.length > 520) this.particles.splice(0, this.particles.length - 520)
+  }
+
+  private dust(x: number, z: number, n: number): void {
+    for (let i = 0; i < n; i++) {
+      this.fx({
+        x: x + rand(-8, 8),
+        z,
+        y: rand(1, 6),
+        vx: rand(-50, 50),
+        vz: rand(-20, 20),
+        vy: rand(16, 50),
+        color: '#cbb892',
+        life: rand(0.16, 0.32),
+        size: 2,
+        g: 180,
+      })
+    }
+  }
+
+  private brass(x: number, z: number, y: number, facing: number): void {
+    this.fx({
+      x,
+      z: z + rand(-4, 4),
+      y,
+      vx: -facing * rand(50, 130),
+      vz: rand(-30, 30),
+      vy: rand(80, 170),
+      color: Math.random() > 0.35 ? '#e6b15a' : '#f4e2b0',
+      life: 0.42,
+      size: 2,
+      g: 980,
+    })
+  }
+
+  private impactSparks(e: Actor, element: Element, heavy: boolean, skillId: string): void {
+    if ((skillId === 'gatling' || skillId === 'flame') && Math.random() > 0.28) return
+    const color = element === 'fire' ? '#ff8a3a' : element === 'elec' ? '#9be7ff' : element === 'light' ? '#fff3bf' : '#fff6ea'
+    const n = heavy ? 6 : 3
+    const dir = Math.sign(e.x - this.player.x || this.player.facing)
+    for (let i = 0; i < n; i++) {
+      this.fx({
+        x: e.x,
+        z: e.z,
+        y: e.y + e.height * 0.55,
+        vx: dir * rand(40, 160),
+        vz: rand(-40, 40),
+        vy: rand(20, 120),
+        color: i === 0 ? '#fff' : color,
+        life: 0.16,
+        size: heavy ? 3 : 2,
+        g: 420,
+      })
+    }
   }
 
   private floatText(x: number, z: number, y: number, text: string, color: string, size: number): void {

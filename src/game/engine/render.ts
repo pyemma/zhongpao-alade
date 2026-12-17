@@ -111,7 +111,8 @@ export function renderGame(canvas: HTMLCanvasElement, g: Game): void {
   drawables.sort((a, b) => a.z - b.z)
   for (const d of drawables) d.draw()
 
-  for (const beam of g.beams) drawBeamFx(ctx, beam, cam)
+  drawCastFx(ctx, g, cam)
+  for (const beam of g.beams) drawBeamFx(ctx, beam, cam, g.time)
   for (const boom of g.booms) drawBoom(ctx, boom, cam)
   for (const arc of g.arcs) drawArc(ctx, arc, cam, g.time)
   for (const p of g.particles) {
@@ -373,6 +374,11 @@ function drawPlayer(ctx: CanvasRenderingContext2D, g: Game, cam: number): void {
     ctx.lineWidth = 2
     ctx.stroke()
     ctx.restore()
+    for (let i = 0; i < 6; i++) {
+      const ang = g.time * 5 + i * 1.05
+      ctx.fillStyle = i % 2 === 0 ? '#ffe7a0' : '#fff'
+      ctx.fillRect(p.sx + Math.cos(ang) * 18, p.sy - 26 + Math.sin(ang) * 12, 3, 3)
+    }
   }
   const blink = a.invuln > 0 && Math.floor(g.time * 16) % 2 === 0
   ctx.save()
@@ -384,12 +390,17 @@ function drawPlayer(ctx: CanvasRenderingContext2D, g: Game, cam: number): void {
   blitKey(ctx, pose, p.sx, p.gy, scale, a.facing < 0, outline)
   ctx.restore()
   if (g.muzzle > 0) {
-    ctx.fillStyle = '#fff2c0'
-    const mx = p.sx + a.facing * 34 * p.depth
+    const mx = p.sx + a.facing * 32 * p.depth
     const my = p.sy - 22 * p.depth
-    ctx.fillRect(mx, my, a.facing * 10, 4)
+    const len = g.muzzleLen * p.depth
+    ctx.fillStyle = g.muzzleColor
+    ctx.globalAlpha = clamp(g.muzzle / 0.08, 0.4, 1)
+    ctx.fillRect(mx, my, a.facing * len, 4)
+    ctx.fillStyle = '#fff'
+    ctx.fillRect(mx, my + 1, a.facing * len * 0.45, 2)
     ctx.fillStyle = '#ffb13b'
-    ctx.fillRect(mx + a.facing * 8, my - 1, a.facing * 6, 6)
+    ctx.fillRect(mx + a.facing * len * 0.7, my - 2, a.facing * 6, 8)
+    ctx.globalAlpha = 1
   }
   if (g.action?.kind === 'charge') {
     const ratio = clamp(g.action.t / (g.action.skillId === 'laser' ? 0.86 : 0.8), 0, 1)
@@ -416,14 +427,22 @@ function drawBullet(ctx: CanvasRenderingContext2D, b: Bullet, cam: number, time:
   const p = project(b.x, b.z, b.y, cam)
   shadow(ctx, project(b.x, b.z, 0, cam).sx, project(b.x, b.z, 0, cam).gy, 5)
   if (b.kind === 'grenade') {
+    ctx.fillStyle = 'rgba(180,176,160,0.55)'
+    ctx.fillRect(p.sx - b.vx * 0.01, p.sy + 4, 4, 4)
     ctx.fillStyle = '#6aaa45'
     ctx.fillRect(p.sx - 4, p.sy - 4, 8, 8)
-    ctx.fillStyle = '#d7dde4'
+    ctx.fillStyle = Math.floor(time * 16) % 2 === 0 ? '#ffd36a' : '#ff8a3a'
     ctx.fillRect(p.sx - 2, p.sy - 7, 4, 3)
     return
   }
   if (b.kind === 'orb') {
     const r = 8 + b.charge * 8 + Math.sin(time * 20) * 1.5
+    ctx.strokeStyle = '#e4ccff'
+    ctx.globalAlpha = 0.7
+    ctx.beginPath()
+    ctx.arc(p.sx, p.sy, r + 6, 0, Math.PI * 2)
+    ctx.stroke()
+    ctx.globalAlpha = 1
     ctx.fillStyle = '#c9a0ff'
     ctx.beginPath()
     ctx.arc(p.sx, p.sy, r, 0, Math.PI * 2)
@@ -432,24 +451,41 @@ function drawBullet(ctx: CanvasRenderingContext2D, b: Bullet, cam: number, time:
     ctx.beginPath()
     ctx.arc(p.sx, p.sy, r * 0.4, 0, Math.PI * 2)
     ctx.fill()
+    for (let i = 0; i < 3; i++) {
+      const ang = time * 8 + i * 2.1 + b.id
+      ctx.fillStyle = '#fff'
+      ctx.fillRect(p.sx + Math.cos(ang) * (r + 4) - 1, p.sy + Math.sin(ang) * (r + 4) * 0.6 - 1, 3, 3)
+    }
     return
   }
   if (b.kind === 'missile') {
+    const trail = Math.sign(b.vx || 1)
+    ctx.fillStyle = '#ff9a3c'
+    ctx.fillRect(p.sx - trail * 10, p.sy - 1, trail * 8, 3)
+    ctx.fillStyle = '#fff2c0'
+    ctx.fillRect(p.sx - trail * 6, p.sy, trail * 3, 2)
     ctx.fillStyle = '#e8eef6'
     ctx.fillRect(p.sx - 5, p.sy - 2, 10, 4)
-    ctx.fillStyle = '#ff9a3c'
-    ctx.fillRect(p.sx - b.vx * 0.01 - 6, p.sy - 1, 4, 2)
+    ctx.fillStyle = '#ff5a3c'
+    ctx.fillRect(p.sx + trail * 4, p.sy - 1, 3, 2)
     return
   }
   if (b.team === 'enemy') {
     ctx.fillStyle = '#ff5a4a'
     ctx.fillRect(p.sx - 4, p.sy - 2, 8, 4)
+    ctx.fillStyle = '#ffd0c8'
+    ctx.fillRect(p.sx - Math.sign(b.vx || 1) * 8, p.sy - 1, 6, 2)
     return
   }
+  const dir = Math.sign(b.vx || 1)
+  ctx.fillStyle = b.skillId === 'gatling' ? '#ffe08a' : '#fff3bf'
+  ctx.globalAlpha = 0.55
+  ctx.fillRect(p.sx - dir * 14, p.sy - 1, dir * 12, 2)
+  ctx.globalAlpha = 1
   ctx.fillStyle = '#ffe08a'
   ctx.fillRect(p.sx - 6, p.sy - 2, 12, 3)
   ctx.fillStyle = '#fff'
-  ctx.fillRect(p.sx + 4, p.sy - 1, 4, 2)
+  ctx.fillRect(p.sx + dir * 4, p.sy - 1, 4, 2)
 }
 
 function drawLoot(ctx: CanvasRenderingContext2D, x: number, z: number, y: number, cam: number, rarity: string): void {
@@ -468,27 +504,48 @@ function drawBeamFx(
   ctx: CanvasRenderingContext2D,
   b: { x: number; z: number; y: number; len: number; dir: number; thick: number; life: number; max: number; color: string; tx: number; tz: number; vertical: boolean },
   cam: number,
+  time: number,
 ): void {
-  ctx.globalAlpha = clamp(b.life / b.max, 0, 1)
+  const alpha = clamp(b.life / b.max, 0, 1)
+  ctx.globalAlpha = alpha
   if (b.vertical) {
     const p = project(b.tx, b.tz, 0, cam)
-    const top = project(b.tx, b.tz, 220, cam)
+    const top = project(b.tx, b.tz, 240, cam)
+    ctx.fillStyle = b.color
+    ctx.globalAlpha = alpha * 0.35
+    ctx.fillRect(p.sx - b.thick, top.sy, b.thick * 2, p.gy - top.sy)
+    ctx.globalAlpha = alpha
+    ctx.fillRect(p.sx - b.thick * 0.35, top.sy, b.thick * 0.7, p.gy - top.sy)
+    ctx.fillStyle = '#fff'
+    ctx.fillRect(p.sx - 1, top.sy, 3, p.gy - top.sy)
+    ctx.save()
+    ctx.translate(p.sx, p.gy)
+    ctx.scale(1, 0.5)
     ctx.strokeStyle = b.color
-    ctx.lineWidth = 4
+    ctx.lineWidth = 2
     ctx.beginPath()
-    ctx.moveTo(top.sx, top.sy)
-    ctx.lineTo(p.sx, p.gy)
+    ctx.ellipse(0, 0, b.thick + 6, b.thick * 0.6, 0, 0, Math.PI * 2)
     ctx.stroke()
-    ctx.lineWidth = 1
-    ctx.strokeStyle = '#fff'
-    ctx.stroke()
+    ctx.restore()
   } else {
     const p = project(b.x, b.z, b.y, cam)
-    ctx.fillStyle = b.color
     const w = b.len * b.dir
-    ctx.fillRect(b.dir > 0 ? p.sx : p.sx + w, p.sy - b.thick / 2, Math.abs(w), b.thick)
+    const left = b.dir > 0 ? p.sx : p.sx + w
+    const width = Math.abs(w)
+    ctx.fillStyle = b.color
+    ctx.globalAlpha = alpha * 0.28
+    ctx.fillRect(left, p.sy - b.thick, width, b.thick * 2)
+    ctx.globalAlpha = alpha * 0.85
+    ctx.fillRect(left, p.sy - b.thick / 2, width, b.thick)
+    ctx.globalAlpha = alpha
     ctx.fillStyle = '#ffffff'
-    ctx.fillRect(b.dir > 0 ? p.sx : p.sx + w, p.sy - 1, Math.abs(w), 2)
+    ctx.fillRect(left, p.sy - 1, width, 3)
+    ctx.fillStyle = b.color
+    for (let i = 0; i < 10; i++) {
+      const t = (i / 10 + time * 0.8) % 1
+      const yj = Math.sin(time * 24 + i) * b.thick * 0.35
+      ctx.fillRect(left + width * t, p.sy + yj, 3, 3)
+    }
   }
   ctx.globalAlpha = 1
 }
@@ -499,14 +556,91 @@ function drawBoom(ctx: CanvasRenderingContext2D, b: { x: number; z: number; r: n
   ctx.save()
   ctx.translate(p.sx, p.gy)
   ctx.scale(1, 0.55)
-  ctx.beginPath()
-  ctx.arc(0, 0, b.r * (0.4 + k), 0, Math.PI * 2)
+  if (k < 0.4) {
+    ctx.fillStyle = '#fff6d0'
+    ctx.globalAlpha = (1 - k / 0.4) * 0.65
+    ctx.beginPath()
+    ctx.arc(0, 0, b.r * (0.2 + k), 0, Math.PI * 2)
+    ctx.fill()
+  }
   ctx.strokeStyle = b.color
   ctx.globalAlpha = 1 - k
   ctx.lineWidth = 3
+  ctx.beginPath()
+  ctx.arc(0, 0, b.r * (0.35 + k * 0.7), 0, Math.PI * 2)
+  ctx.stroke()
+  ctx.lineWidth = 1
+  ctx.beginPath()
+  ctx.arc(0, 0, b.r * (0.15 + k * 0.45), 0, Math.PI * 2)
   ctx.stroke()
   ctx.restore()
   ctx.globalAlpha = 1
+}
+
+function drawCastFx(ctx: CanvasRenderingContext2D, g: Game, cam: number): void {
+  const a = g.player
+  if (!a || g.phase === 'town') return
+  const p = project(a.x, a.z, a.y, cam)
+  const act = g.action
+  if (g.dashT > 0) {
+    ctx.globalAlpha = 0.7
+    ctx.fillStyle = '#efe7d6'
+    for (let i = 0; i < 4; i++) ctx.fillRect(p.sx - a.facing * (16 + i * 9), p.sy - 14 - i * 3, 7, 2)
+    ctx.globalAlpha = 1
+  }
+  if (act?.skillId === 'kick' && act.t > 0.08 && act.t < 0.26) {
+    ctx.save()
+    ctx.translate(p.sx + a.facing * 26 * p.depth, p.sy - 18 * p.depth)
+    ctx.strokeStyle = '#fff6e0'
+    ctx.lineWidth = 3
+    ctx.globalAlpha = 0.9
+    ctx.beginPath()
+    const start = a.facing > 0 ? -1.15 : Math.PI - 1.15
+    ctx.arc(0, 0, 16 + act.t * 20, start, start + 2.3)
+    ctx.stroke()
+    ctx.restore()
+    ctx.globalAlpha = 1
+  }
+  if (act?.skillId === 'gatling' && act.kind === 'channel') {
+    const spin = Math.floor(g.time * 36) % 3
+    ctx.fillStyle = '#ffe7a0'
+    ctx.globalAlpha = 0.85
+    ctx.fillRect(p.sx + a.facing * 30 * p.depth, p.sy - 24 * p.depth - spin, a.facing * (12 + spin * 5), 2 + spin)
+    ctx.fillStyle = '#fff'
+    ctx.fillRect(p.sx + a.facing * 34 * p.depth, p.sy - 23 * p.depth, a.facing * 4, 2)
+    ctx.globalAlpha = 1
+  }
+  if (act?.skillId === 'flame' && act.kind === 'channel') {
+    for (let i = 0; i < 9; i++) {
+      const reach = (16 + i * 15) * p.depth
+      const h = 8 + (i % 3) * 5
+      const wobble = Math.sin(g.time * 28 + i) * 3
+      const sx = p.sx + a.facing * reach
+      const sy = p.sy - 20 * p.depth + wobble
+      ctx.globalAlpha = 0.45 + (i % 3) * 0.15
+      ctx.fillStyle = i % 2 === 0 ? '#ff8a3a' : '#ffd36a'
+      ctx.fillRect(sx, sy, a.facing * (12 + (8 - i)), h)
+      ctx.fillStyle = '#fff2c0'
+      ctx.fillRect(sx, sy + 2, a.facing * 5, 2)
+    }
+    ctx.globalAlpha = 1
+  }
+  if (act?.kind === 'charge') {
+    const cap = act.skillId === 'laser' ? 0.86 : 0.8
+    const ratio = clamp(act.t / cap, 0, 1)
+    const col = act.skillId === 'laser' ? '#9be7ff' : '#d7b0ff'
+    const r = 4 + ratio * 10
+    const cx = p.sx + a.facing * 34 * p.depth
+    const cy = p.sy - 22 * p.depth
+    ctx.fillStyle = col
+    ctx.globalAlpha = 0.3 + ratio * 0.5
+    ctx.beginPath()
+    ctx.arc(cx, cy, r, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.globalAlpha = 1
+    ctx.fillStyle = '#fff'
+    ctx.fillRect(cx - 1, cy - 1, 3, 3)
+  }
 }
 
 function drawArc(ctx: CanvasRenderingContext2D, arc: { points: { x: number; z: number; y: number }[]; life: number; max: number }, cam: number, time: number): void {
