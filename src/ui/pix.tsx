@@ -31,9 +31,9 @@ export function HeroStage() {
         drawPortrait(ctx, canvas.width, canvas.height, t)
         const pose = ['player.idle', 'player.idle', 'player.run1', 'player.run2'][Math.floor(t / 180) % 4]
         const spr = assets.get(pose)
-        const sc = 2.35
+        const sc = 1.65
         ctx.save()
-        ctx.translate(canvas.width / 2 + 6, canvas.height - 6)
+        ctx.translate(canvas.width / 2 - 16, canvas.height - 8)
         ctx.scale(sc, sc)
         ctx.drawImage(spr.image, -spr.ax, -spr.ay)
         ctx.restore()

@@ -1,4 +1,4 @@
-import { box, rect, sprite, type SpriteSink } from './pixel'
+import { art, box, plate, rect, sprite, type SpriteSink } from './pixel'
 
 const P = {
   skin: '#f3c6a6',
@@ -41,239 +41,269 @@ const P = {
 type Pose = 'idle' | 'run1' | 'run2' | 'jump' | 'fire' | 'kick' | 'hurt' | 'channel' | 'dash' | 'down'
 
 function drawGunner(pose: Pose) {
-  return sprite(68, 54, 24, 52, (ctx) => {
+  return art(92, 66, 28, 58, (ctx) => {
     if (pose === 'down') {
-      box(ctx, 8, 28, 30, 12, P.coat)
-      box(ctx, 36, 26, 14, 10, P.skin)
-      box(ctx, 6, 34, 20, 6, P.metal2)
-      rect(ctx, 40, 29, 8, 3, P.goggle)
+      plate(ctx, 8, 36, 34, 12, P.coat, P.coat3, P.coat2)
+      plate(ctx, 40, 34, 14, 10, P.skin, '#f7d3b8', P.skin2)
+      plate(ctx, 6, 40, 28, 8, P.metal2, P.metal, P.metal3)
+      rect(ctx, 44, 37, 8, 3, P.goggle)
+      rect(ctx, 46, 38, 4, 1, P.glow)
       return
     }
     const bob = pose === 'run2' ? 1 : 0
-    const fire = pose === 'fire' || pose === 'channel' || pose === 'dash'
-    const kick = pose === 'kick'
-    const jump = pose === 'jump'
+    const fire = pose === 'fire' || pose === 'dash'
     const hurt = pose === 'hurt'
-    const lean = hurt ? -3 : fire ? 1 : 0
-    const y = bob
+    const lean = hurt ? -4 : pose === 'dash' ? 3 : fire ? 1 : 0
+    const y = bob + (pose === 'jump' ? -2 : 0)
 
-    box(ctx, 7 + lean, 30 + y, 12, 14, P.coat2)
-    if (jump) {
-      box(ctx, 15 + lean, 36 + y, 10, 8, P.pants)
-      box(ctx, 13 + lean, 42 + y, 12, 6, P.boot)
-      rect(ctx, 13 + lean, 46 + y, 12, 2, P.boot2)
-    } else if (kick) {
-      box(ctx, 15 + lean, 34 + y, 7, 12, P.pants)
-      box(ctx, 14 + lean, 44 + y, 8, 6, P.boot)
-      box(ctx, 26, 38, 18, 6, P.pants)
-      box(ctx, 42, 36, 8, 8, P.boot)
-      rect(ctx, 42, 42, 8, 2, P.boot2)
+    if (pose === 'jump') {
+      plate(ctx, 16 + lean, 38 + y, 12, 8, P.pants, '#3a4258', '#1c2230')
+      plate(ctx, 14 + lean, 44 + y, 16, 7, P.boot, '#8a6248', P.boot2)
+    } else if (pose === 'kick') {
+      plate(ctx, 14 + lean, 36 + y, 8, 14, P.pants, '#3a4258', '#1c2230')
+      plate(ctx, 12 + lean, 48 + y, 10, 8, P.boot, '#8a6248', P.boot2)
+      plate(ctx, 24, 40, 20, 6, P.pants, '#3a4258', '#1c2230')
+      plate(ctx, 42, 36, 10, 9, P.boot, '#8a6248', P.boot2)
+      rect(ctx, 48, 38, 4, 2, P.white)
     } else if (pose === 'run1') {
-      box(ctx, 14 + lean, 33 + y, 7, 14, P.pants)
-      box(ctx, 12 + lean, 45 + y, 8, 6, P.boot)
-      box(ctx, 24 + lean, 35 + y, 7, 12, P.pants)
-      box(ctx, 24 + lean, 45 + y, 8, 6, P.boot)
+      plate(ctx, 12 + lean, 36 + y, 8, 14, P.pants, '#3a4258', '#1c2230')
+      plate(ctx, 10 + lean, 48 + y, 10, 8, P.boot, '#8a6248', P.boot2)
+      plate(ctx, 26 + lean, 34 + y, 8, 16, P.pants, '#3a4258', '#1c2230')
+      plate(ctx, 26 + lean, 48 + y, 10, 8, P.boot, '#8a6248', P.boot2)
     } else if (pose === 'run2') {
-      box(ctx, 22 + lean, 33 + y, 7, 14, P.pants)
-      box(ctx, 22 + lean, 45 + y, 8, 6, P.boot)
-      box(ctx, 14 + lean, 36 + y, 7, 10, P.pants)
-      box(ctx, 12 + lean, 44 + y, 8, 6, P.boot)
+      plate(ctx, 24 + lean, 36 + y, 8, 14, P.pants, '#3a4258', '#1c2230')
+      plate(ctx, 24 + lean, 48 + y, 10, 8, P.boot, '#8a6248', P.boot2)
+      plate(ctx, 14 + lean, 38 + y, 8, 12, P.pants, '#3a4258', '#1c2230')
+      plate(ctx, 12 + lean, 48 + y, 10, 8, P.boot, '#8a6248', P.boot2)
     } else {
-      box(ctx, 14 + lean, 34 + y, 8, 12, P.pants)
-      box(ctx, 13 + lean, 44 + y, 9, 7, P.boot)
-      rect(ctx, 13 + lean, 49 + y, 9, 2, P.boot2)
-      box(ctx, 24 + lean, 34 + y, 8, 12, P.pants)
-      box(ctx, 24 + lean, 44 + y, 9, 7, P.boot)
-      rect(ctx, 24 + lean, 49 + y, 9, 2, P.boot2)
+      plate(ctx, 14 + lean, 36 + y, 9, 14, P.pants, '#3a4258', '#1c2230')
+      plate(ctx, 13 + lean, 48 + y, 11, 9, P.boot, '#8a6248', P.boot2)
+      rect(ctx, 15 + lean, 50 + y, 3, 2, '#c4a06a')
+      plate(ctx, 25 + lean, 36 + y, 9, 14, P.pants, '#3a4258', '#1c2230')
+      plate(ctx, 25 + lean, 48 + y, 11, 9, P.boot, '#8a6248', P.boot2)
+      rect(ctx, 27 + lean, 50 + y, 3, 2, '#c4a06a')
     }
 
-    box(ctx, 12 + lean, 22 + y, 20, 16, P.coat)
-    rect(ctx, 13 + lean, 23 + y, 4, 13, P.coat3)
-    rect(ctx, 12 + lean, 34 + y, 20, 3, P.brass)
-    rect(ctx, 20 + lean, 34 + y, 4, 3, P.brass2)
-    box(ctx, 5 + lean, 24 + y, 8, 11, P.coat2)
-    rect(ctx, 6 + lean, 26 + y, 6, 2, P.brass)
+    plate(ctx, 12 + lean, 22 + y, 24, 18, P.coat, P.coat3, P.coat2)
+    rect(ctx, 14 + lean, 24 + y, 4, 12, '#9eb6dc')
+    rect(ctx, 22 + lean, 26 + y, 8, 8, '#314872')
+    rect(ctx, 12 + lean, 36 + y, 24, 4, P.brass)
+    rect(ctx, 21 + lean, 36 + y, 5, 4, P.brass2)
+    rect(ctx, 22 + lean, 37 + y, 3, 2, P.gold)
+    rect(ctx, 11 + lean, 38 + y, 6, 7, P.coat2)
+    rect(ctx, 31 + lean, 38 + y, 6, 7, P.coat)
+    rect(ctx, 12 + lean, 42 + y, 4, 3, '#1c2c4c')
+    rect(ctx, 32 + lean, 42 + y, 4, 3, '#243656')
+    plate(ctx, 4 + lean, 24 + y, 9, 12, P.coat2, P.coat, '#1c2c4c')
+    rect(ctx, 5 + lean, 26 + y, 7, 2, P.brass)
     rect(ctx, 6 + lean, 30 + y, 6, 2, P.metal)
 
-    box(ctx, 16 + lean, 6 + y, 14, 14, P.skin)
-    rect(ctx, 15 + lean, 4 + y, 16, 5, P.hair)
-    rect(ctx, 14 + lean, 8 + y, 4, 8, P.hair2)
-    rect(ctx, 17 + lean, 11 + y, 12, 4, P.goggle)
-    rect(ctx, 18 + lean, 12 + y, 5, 2, P.glow)
-    rect(ctx, 25 + lean, 12 + y, 3, 2, P.glow)
-    rect(ctx, 26 + lean, 16 + y, 3, 2, P.skin2)
-    rect(ctx, 18 + lean, 18 + y, 10, 3, P.red)
+    plate(ctx, 16 + lean, 6 + y, 16, 16, P.skin, '#f7d3b8', P.skin2)
+    rect(ctx, 15 + lean, 3 + y, 18, 6, P.hair)
+    rect(ctx, 14 + lean, 7 + y, 5, 10, P.hair2)
+    rect(ctx, 28 + lean, 5 + y, 6, 4, P.hair2)
+    rect(ctx, 17 + lean, 11 + y, 14, 5, P.goggle)
+    rect(ctx, 18 + lean, 12 + y, 6, 3, P.glow)
+    rect(ctx, 25 + lean, 12 + y, 5, 3, '#d7f6ff')
+    rect(ctx, 19 + lean, 13 + y, 2, 1, P.white)
+    rect(ctx, 26 + lean, 13 + y, 2, 1, P.white)
+    rect(ctx, 27 + lean, 17 + y, 3, 2, P.skin2)
+    rect(ctx, 17 + lean, 19 + y, 13, 3, P.red)
 
-    box(ctx, 26 + lean, 24 + y, 8, 6, P.coat)
-    rect(ctx, 31 + lean, 26 + y, 4, 4, P.skin)
+    plate(ctx, 30 + lean, 24 + y, 8, 7, P.coat, P.coat3, P.coat2)
+    rect(ctx, 35 + lean, 26 + y, 4, 4, P.skin)
 
-    const gx = (fire ? 24 : 26) + lean
-    const gy = 21 + y + (pose === 'channel' ? 2 : 0)
-    box(ctx, gx - 6, gy + 2, 8, 8, P.coat2)
-    box(ctx, gx, gy, 28, 11, P.metal2)
-    rect(ctx, gx + 2, gy + 2, 18, 3, P.metal)
-    rect(ctx, gx + 8, gy + 6, 12, 3, P.metal3)
-    rect(ctx, gx + 6, gy + 5, 3, 3, P.glow)
-    box(ctx, gx + 24, gy, 8, 11, P.brass)
-    rect(ctx, gx + 30, gy + 3, 4, 5, '#1a120c')
-    rect(ctx, gx + 22, gy - 3, 6, 3, P.metal)
-    if (pose === 'channel') box(ctx, gx + 2, gy + 9, 22, 4, P.metal3)
+    const gx = (pose === 'dash' ? 30 : fire ? 28 : 26) + lean
+    const gy = 20 + y + (pose === 'channel' ? 3 : pose === 'kick' ? -1 : 0)
+    plate(ctx, gx - 4, gy + 2, 10, 9, P.coat2, P.coat, '#1c2c4c')
+    plate(ctx, gx + 4, gy, 36, 13, P.metal2, P.metal, P.metal3)
+    rect(ctx, gx + 8, gy + 2, 22, 3, '#eef3f8')
+    rect(ctx, gx + 10, gy + 7, 16, 3, P.metal3)
+    rect(ctx, gx + 14, gy - 4, 10, 4, P.metal)
+    rect(ctx, gx + 16, gy - 3, 6, 2, P.glow)
+    rect(ctx, gx + 6, gy + 5, 4, 4, '#7aa0c8')
+    plate(ctx, gx + 34, gy - 1, 10, 15, P.brass, '#f6d48a', P.brass2)
+    rect(ctx, gx + 40, gy + 3, 6, 7, '#1a120c')
+    rect(ctx, gx + 41, gy + 5, 3, 3, '#3a2a18')
+    if (pose === 'channel') plate(ctx, gx + 6, gy + 11, 26, 5, P.metal3, P.metal2, '#2c343c')
     if (fire) {
-      rect(ctx, gx + 34, gy + 2, 7, 2, P.white)
-      rect(ctx, gx + 34, gy + 5, 10, 2, P.brass)
-      rect(ctx, gx + 40, gy + 3, 5, 3, P.gold)
+      rect(ctx, gx + 46, gy + 3, 8, 2, P.white)
+      rect(ctx, gx + 46, gy + 6, 12, 2, P.gold)
+      rect(ctx, gx + 52, gy + 4, 6, 4, '#fff6c8')
     }
   })
 }
 
 function goblin(kind: 'spear' | 'gun') {
-  return sprite(40, 40, 16, 38, (ctx) => {
-    box(ctx, 6, 24, 8, 10, P.green3)
-    box(ctx, 16, 24, 8, 10, P.green3)
-    box(ctx, 7, 32, 7, 5, P.boot2)
-    box(ctx, 16, 32, 7, 5, P.boot2)
-    box(ctx, 8, 14, 16, 14, P.green)
-    rect(ctx, 9, 15, 4, 10, P.green2)
-    rect(ctx, 10, 24, 12, 3, P.brass2)
-    box(ctx, 10, 4, 14, 12, P.green)
-    rect(ctx, 4, 8, 6, 4, P.ear)
-    rect(ctx, 24, 8, 6, 4, P.ear)
-    rect(ctx, 13, 8, 3, 3, P.white)
-    rect(ctx, 19, 8, 3, 3, P.white)
-    rect(ctx, 14, 9, 2, 2, '#1a120c')
-    rect(ctx, 20, 9, 2, 2, '#1a120c')
-    rect(ctx, 15, 13, 6, 2, P.red)
+  return art(46, 44, 18, 42, (ctx) => {
+    plate(ctx, 8, 26, 8, 10, P.green3, P.green2, '#1e3a16')
+    plate(ctx, 18, 26, 8, 10, P.green3, P.green2, '#1e3a16')
+    plate(ctx, 8, 34, 8, 6, P.boot2, '#6a4030', '#2a1810')
+    plate(ctx, 18, 34, 8, 6, P.boot2, '#6a4030', '#2a1810')
+    plate(ctx, 8, 14, 18, 14, P.green, '#8ed26a', P.green2)
+    rect(ctx, 10, 16, 4, 8, P.green3)
+    rect(ctx, 10, 24, 14, 3, P.brass2)
+    plate(ctx, 10, 3, 16, 13, P.green, '#8ed26a', P.green2)
+    rect(ctx, 2, 8, 8, 5, P.ear)
+    rect(ctx, 26, 8, 8, 5, P.ear)
+    rect(ctx, 4, 9, 4, 2, '#b6e89a')
+    rect(ctx, 13, 7, 4, 4, P.white)
+    rect(ctx, 20, 7, 4, 4, P.white)
+    rect(ctx, 14, 8, 2, 2, '#1a120c')
+    rect(ctx, 21, 8, 2, 2, '#1a120c')
+    rect(ctx, 16, 13, 6, 2, P.red)
+    rect(ctx, 15, 12, 2, 1, P.white)
     if (kind === 'spear') {
-      box(ctx, 24, 16, 4, 16, '#8a6a42')
-      rect(ctx, 22, 8, 8, 4, P.metal)
-      rect(ctx, 24, 4, 4, 5, P.metal2)
+      rect(ctx, 28, 6, 3, 28, '#6a4a2c')
+      rect(ctx, 29, 8, 1, 22, '#c4a06a')
+      plate(ctx, 25, 4, 9, 6, P.metal, '#eef3f8', P.metal2)
+      rect(ctx, 28, 1, 3, 4, P.metal2)
     } else {
-      box(ctx, 22, 16, 14, 6, P.metal2)
-      rect(ctx, 32, 17, 5, 4, P.brass)
-      rect(ctx, 24, 18, 6, 2, P.metal)
+      plate(ctx, 26, 16, 16, 7, P.metal2, P.metal, P.metal3)
+      rect(ctx, 38, 17, 6, 5, P.brass)
+      rect(ctx, 42, 19, 3, 2, '#1a120c')
+      rect(ctx, 28, 18, 8, 2, '#eef3f8')
     }
   })
 }
 
 function minotaur() {
-  return sprite(48, 56, 22, 54, (ctx) => {
-    box(ctx, 12, 34, 9, 14, P.fur2)
-    box(ctx, 24, 34, 9, 14, P.fur2)
-    box(ctx, 11, 46, 10, 7, P.boot)
-    box(ctx, 24, 46, 10, 7, P.boot)
-    box(ctx, 10, 20, 24, 18, P.fur)
-    rect(ctx, 11, 21, 6, 14, P.fur2)
-    rect(ctx, 14, 32, 16, 4, P.brass2)
-    box(ctx, 14, 8, 16, 14, P.fur)
-    rect(ctx, 16, 4, 4, 8, P.horn)
-    rect(ctx, 26, 4, 4, 8, P.horn)
-    rect(ctx, 18, 2, 3, 4, P.horn)
-    rect(ctx, 27, 2, 3, 4, P.horn)
-    rect(ctx, 18, 12, 3, 3, P.white)
-    rect(ctx, 25, 12, 3, 3, P.red)
-    box(ctx, 20, 16, 8, 6, P.snout)
-    rect(ctx, 22, 18, 2, 2, '#1a120c')
-    rect(ctx, 26, 18, 2, 2, '#1a120c')
-    box(ctx, 30, 22, 8, 8, P.fur2)
-    box(ctx, 36, 10, 8, 16, '#9aa4b0')
-    rect(ctx, 38, 6, 4, 6, P.metal)
-    rect(ctx, 34, 24, 12, 3, '#6a5030')
+  return art(56, 60, 24, 58, (ctx) => {
+    plate(ctx, 12, 36, 10, 14, P.fur2, P.fur, '#3a2416')
+    plate(ctx, 26, 36, 10, 14, P.fur2, P.fur, '#3a2416')
+    plate(ctx, 11, 48, 12, 8, P.boot, '#8a6248', P.boot2)
+    plate(ctx, 26, 48, 12, 8, P.boot, '#8a6248', P.boot2)
+    plate(ctx, 8, 20, 28, 18, P.fur, '#b88458', P.fur2)
+    rect(ctx, 10, 22, 6, 12, P.fur2)
+    rect(ctx, 14, 32, 18, 4, P.brass)
+    rect(ctx, 20, 33, 4, 2, P.gold)
+    plate(ctx, 14, 8, 18, 14, P.fur, '#b88458', P.fur2)
+    rect(ctx, 16, 2, 4, 10, P.horn)
+    rect(ctx, 28, 2, 4, 10, P.horn)
+    rect(ctx, 17, 0, 3, 4, '#fff6e4')
+    rect(ctx, 29, 0, 3, 4, '#fff6e4')
+    rect(ctx, 18, 12, 4, 4, P.white)
+    rect(ctx, 26, 12, 4, 4, '#ffd0c8')
+    rect(ctx, 19, 13, 2, 2, '#1a120c')
+    rect(ctx, 27, 13, 2, 2, '#6a1010')
+    plate(ctx, 18, 17, 12, 6, P.snout, '#e0b08a', '#8a5a3c')
+    rect(ctx, 21, 19, 2, 2, '#1a120c')
+    rect(ctx, 26, 19, 2, 2, '#1a120c')
+    plate(ctx, 34, 22, 8, 10, P.fur2, P.fur, '#3a2416')
+    plate(ctx, 38, 8, 12, 20, '#9aa4b0', '#d5dde6', '#5c6774')
+    rect(ctx, 42, 4, 4, 6, P.metal)
+    rect(ctx, 36, 26, 14, 3, '#6a5030')
   })
 }
 
 function suicide() {
-  return sprite(32, 32, 16, 30, (ctx) => {
-    box(ctx, 8, 22, 6, 6, P.mech3)
-    box(ctx, 18, 22, 6, 6, P.mech3)
-    box(ctx, 6, 8, 20, 16, P.mech)
-    rect(ctx, 7, 14, 18, 4, '#d6b13a')
-    rect(ctx, 7, 18, 18, 3, '#2a2a2a')
-    rect(ctx, 12, 10, 8, 4, P.led)
+  return art(36, 36, 17, 34, (ctx) => {
+    plate(ctx, 8, 24, 7, 7, P.mech3, P.mech2, '#22282e')
+    plate(ctx, 20, 24, 7, 7, P.mech3, P.mech2, '#22282e')
+    plate(ctx, 5, 8, 24, 18, P.mech, '#c5d0dc', P.mech2)
+    rect(ctx, 7, 16, 20, 4, '#e6b15a')
+    rect(ctx, 7, 20, 20, 3, '#1c1c1c')
+    rect(ctx, 12, 10, 10, 5, P.led)
     rect(ctx, 14, 11, 4, 2, P.white)
-    rect(ctx, 10, 4, 4, 5, P.mech2)
-    rect(ctx, 18, 4, 4, 5, P.mech2)
+    rect(ctx, 10, 3, 4, 6, P.mech2)
+    rect(ctx, 20, 3, 4, 6, P.mech2)
+    rect(ctx, 11, 2, 2, 2, P.cyan)
+    rect(ctx, 21, 2, 2, 2, P.led)
   })
 }
 
 function sentry() {
-  return sprite(40, 36, 18, 34, (ctx) => {
-    box(ctx, 4, 22, 30, 8, P.mech3)
-    rect(ctx, 6, 28, 6, 4, P.mech2)
-    rect(ctx, 16, 28, 6, 4, P.mech2)
-    rect(ctx, 26, 28, 6, 4, P.mech2)
-    box(ctx, 10, 10, 16, 14, P.mech)
-    rect(ctx, 12, 14, 10, 4, P.cyan)
-    rect(ctx, 22, 12, 14, 5, P.mech2)
-    rect(ctx, 34, 13, 4, 3, P.led)
-    rect(ctx, 8, 6, 4, 6, P.mech2)
+  return art(48, 40, 20, 38, (ctx) => {
+    plate(ctx, 4, 24, 36, 8, P.mech3, P.mech2, '#22282e')
+    rect(ctx, 6, 30, 6, 5, P.mech2)
+    rect(ctx, 18, 30, 6, 5, P.mech2)
+    rect(ctx, 30, 30, 6, 5, P.mech2)
+    plate(ctx, 12, 10, 18, 16, P.mech, '#c5d0dc', P.mech2)
+    rect(ctx, 15, 14, 12, 5, P.cyan)
+    rect(ctx, 17, 15, 4, 2, P.white)
+    plate(ctx, 26, 12, 16, 6, P.mech2, P.mech, P.mech3)
+    rect(ctx, 40, 13, 5, 4, P.led)
+    rect(ctx, 8, 6, 5, 8, P.mech2)
+    rect(ctx, 9, 5, 3, 2, P.gold)
   })
 }
 
 function guard() {
-  return sprite(46, 52, 20, 50, (ctx) => {
-    box(ctx, 10, 32, 8, 12, P.mech3)
-    box(ctx, 22, 32, 8, 12, P.mech3)
-    box(ctx, 9, 42, 10, 7, P.mech2)
-    box(ctx, 22, 42, 10, 7, P.mech2)
-    box(ctx, 8, 16, 24, 18, P.mech)
-    rect(ctx, 10, 18, 6, 12, P.mech2)
-    rect(ctx, 12, 28, 16, 4, P.brass)
-    box(ctx, 14, 6, 14, 12, P.mech2)
-    rect(ctx, 16, 10, 10, 3, P.led)
-    box(ctx, 4, 16, 6, 10, P.mech3)
-    box(ctx, 30, 16, 8, 10, P.mech3)
-    box(ctx, 32, 20, 12, 5, P.metal2)
+  return art(54, 56, 22, 54, (ctx) => {
+    plate(ctx, 12, 34, 9, 12, P.mech3, P.mech2, '#22282e')
+    plate(ctx, 26, 34, 9, 12, P.mech3, P.mech2, '#22282e')
+    plate(ctx, 10, 44, 12, 8, P.mech2, P.mech, P.mech3)
+    plate(ctx, 25, 44, 12, 8, P.mech2, P.mech, P.mech3)
+    rect(ctx, 11, 48, 10, 2, '#d6b13a')
+    rect(ctx, 26, 48, 10, 2, '#d6b13a')
+    plate(ctx, 8, 16, 28, 20, P.mech, '#c5d0dc', P.mech2)
+    rect(ctx, 12, 18, 6, 12, P.mech3)
+    rect(ctx, 14, 30, 18, 4, P.brass)
+    plate(ctx, 16, 5, 16, 13, P.mech2, P.mech, P.mech3)
+    rect(ctx, 18, 10, 12, 4, P.led)
+    rect(ctx, 20, 11, 4, 2, P.white)
+    plate(ctx, 2, 18, 8, 12, P.mech3, P.mech2, '#22282e')
+    plate(ctx, 34, 16, 10, 12, P.mech3, P.mech2, '#22282e')
+    plate(ctx, 38, 20, 14, 6, P.metal2, P.metal, P.metal3)
+    rect(ctx, 48, 21, 4, 4, P.led)
   })
 }
 
 function bossGoblin() {
-  return sprite(72, 68, 30, 66, (ctx) => {
-    box(ctx, 16, 44, 12, 16, P.green3)
-    box(ctx, 34, 44, 12, 16, P.green3)
-    box(ctx, 14, 58, 14, 7, P.boot)
-    box(ctx, 34, 58, 14, 7, P.boot)
-    box(ctx, 12, 26, 36, 22, P.green)
-    rect(ctx, 14, 28, 8, 16, P.green2)
-    rect(ctx, 18, 40, 24, 5, P.brass)
-    box(ctx, 8, 30, 8, 18, P.red)
-    box(ctx, 20, 8, 22, 18, P.green)
-    rect(ctx, 16, 12, 6, 6, P.ear)
-    rect(ctx, 40, 12, 6, 6, P.ear)
-    rect(ctx, 24, 14, 4, 4, P.white)
-    rect(ctx, 34, 14, 4, 4, P.red)
-    rect(ctx, 26, 20, 10, 3, P.gold)
-    box(ctx, 22, 2, 18, 6, P.gold)
-    rect(ctx, 26, 0, 4, 4, P.brass)
-    rect(ctx, 34, 0, 4, 4, P.red)
-    box(ctx, 40, 30, 26, 12, P.metal2)
-    rect(ctx, 46, 32, 14, 4, P.metal)
-    box(ctx, 62, 28, 8, 14, P.brass)
-    rect(ctx, 68, 32, 4, 6, '#1a120c')
+  return art(80, 72, 32, 70, (ctx) => {
+    plate(ctx, 16, 46, 14, 16, P.green3, P.green2, '#1e3a16')
+    plate(ctx, 36, 46, 14, 16, P.green3, P.green2, '#1e3a16')
+    plate(ctx, 14, 60, 16, 8, P.boot, '#8a6248', P.boot2)
+    plate(ctx, 36, 60, 16, 8, P.boot, '#8a6248', P.boot2)
+    plate(ctx, 12, 26, 40, 22, P.green, '#8ed26a', P.green2)
+    rect(ctx, 16, 28, 8, 14, P.green3)
+    rect(ctx, 18, 42, 28, 5, P.brass)
+    rect(ctx, 28, 43, 6, 3, P.gold)
+    plate(ctx, 6, 30, 10, 16, P.red, '#f09090', '#8a2424')
+    plate(ctx, 22, 8, 24, 18, P.green, '#8ed26a', P.green2)
+    rect(ctx, 16, 12, 8, 7, P.ear)
+    rect(ctx, 44, 12, 8, 7, P.ear)
+    rect(ctx, 26, 14, 5, 5, P.white)
+    rect(ctx, 36, 14, 5, 5, '#ffd0c8')
+    rect(ctx, 27, 15, 2, 3, '#1a120c')
+    rect(ctx, 37, 15, 2, 3, '#6a1010')
+    rect(ctx, 28, 22, 12, 3, P.gold)
+    plate(ctx, 24, 1, 20, 8, P.gold, '#fff0b0', P.brass2)
+    rect(ctx, 28, 0, 4, 3, P.red)
+    rect(ctx, 36, 0, 4, 3, P.red)
+    plate(ctx, 44, 30, 28, 12, P.metal2, P.metal, P.metal3)
+    rect(ctx, 50, 32, 16, 3, '#eef3f8')
+    plate(ctx, 68, 28, 10, 16, P.brass, '#f6d48a', P.brass2)
+    rect(ctx, 74, 32, 5, 8, '#1a120c')
   })
 }
 
 function bossMech() {
-  return sprite(88, 72, 40, 70, (ctx) => {
-    box(ctx, 16, 46, 14, 16, P.mech3)
-    box(ctx, 48, 46, 14, 16, P.mech3)
-    box(ctx, 14, 60, 18, 8, P.mech2)
-    box(ctx, 46, 60, 18, 8, P.mech2)
-    rect(ctx, 14, 64, 18, 3, '#d6b13a')
-    rect(ctx, 46, 64, 18, 3, '#d6b13a')
-    box(ctx, 18, 24, 42, 26, P.mech)
-    rect(ctx, 22, 28, 10, 16, P.mech2)
-    rect(ctx, 24, 42, 30, 5, P.brass)
-    box(ctx, 28, 10, 24, 16, P.mech2)
-    rect(ctx, 32, 16, 16, 5, P.led)
-    rect(ctx, 34, 17, 6, 3, P.white)
-    box(ctx, 6, 20, 16, 14, P.mech3)
-    box(ctx, 58, 20, 16, 14, P.mech3)
-    box(ctx, 4, 24, 22, 7, P.metal2)
-    box(ctx, 58, 24, 24, 7, P.metal2)
-    rect(ctx, 2, 25, 6, 5, P.led)
-    rect(ctx, 80, 25, 6, 5, P.cyan)
-    rect(ctx, 30, 6, 6, 6, P.cyan)
-    rect(ctx, 44, 4, 6, 8, P.gold)
+  return art(96, 78, 42, 76, (ctx) => {
+    plate(ctx, 18, 48, 16, 16, P.mech3, P.mech2, '#22282e')
+    plate(ctx, 52, 48, 16, 16, P.mech3, P.mech2, '#22282e')
+    plate(ctx, 14, 62, 22, 10, P.mech2, P.mech, P.mech3)
+    plate(ctx, 50, 62, 22, 10, P.mech2, P.mech, P.mech3)
+    rect(ctx, 16, 68, 18, 3, '#e6b15a')
+    rect(ctx, 52, 68, 18, 3, '#e6b15a')
+    plate(ctx, 18, 24, 48, 28, P.mech, '#c5d0dc', P.mech2)
+    rect(ctx, 24, 28, 12, 16, P.mech3)
+    rect(ctx, 26, 44, 34, 5, P.brass)
+    rect(ctx, 38, 45, 8, 3, P.gold)
+    plate(ctx, 30, 8, 28, 18, P.mech2, P.mech, P.mech3)
+    rect(ctx, 34, 14, 20, 6, P.led)
+    rect(ctx, 36, 15, 8, 3, P.white)
+    rect(ctx, 48, 16, 4, 2, '#ffd0c8')
+    plate(ctx, 4, 20, 18, 16, P.mech3, P.mech2, '#22282e')
+    plate(ctx, 64, 18, 18, 16, P.mech3, P.mech2, '#22282e')
+    plate(ctx, 2, 26, 26, 8, P.metal2, P.metal, P.metal3)
+    plate(ctx, 62, 24, 28, 8, P.metal2, P.metal, P.metal3)
+    rect(ctx, 0, 27, 6, 6, P.led)
+    rect(ctx, 86, 25, 8, 6, P.cyan)
+    rect(ctx, 88, 26, 4, 3, P.white)
+    rect(ctx, 34, 2, 8, 8, P.cyan)
+    rect(ctx, 48, 0, 8, 10, P.gold)
+    rect(ctx, 50, 2, 4, 4, P.white)
   })
 }
 
@@ -414,21 +444,42 @@ export function registerSprites(sink: SpriteSink): void {
 
 export function drawPortrait(ctx: CanvasRenderingContext2D, w: number, h: number, time: number): void {
   const g = ctx.createLinearGradient(0, 0, 0, h)
-  g.addColorStop(0, '#243044')
-  g.addColorStop(0.55, '#1a2830')
+  g.addColorStop(0, '#141c30')
+  g.addColorStop(0.42, '#2a3c58')
+  g.addColorStop(0.7, '#5a6248')
   g.addColorStop(1, '#2a241c')
   ctx.fillStyle = g
   ctx.fillRect(0, 0, w, h)
-  ctx.fillStyle = '#132018'
-  for (let i = 0; i < 5; i++) {
-    const x = 8 + ((i * 18 + time * 0.004) % (w + 10)) - 10
-    ctx.fillRect(x, 18 + (i % 2) * 6, 10, h * 0.45)
+  ctx.fillStyle = '#f4ecd4'
+  ctx.beginPath()
+  ctx.arc(w * 0.78, 22, 8, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.fillStyle = '#141c30'
+  ctx.beginPath()
+  ctx.arc(w * 0.78 + 4, 20, 7, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.fillStyle = '#1a2a22'
+  for (let i = 0; i < 6; i++) {
+    const x = ((i * 42 - time * 0.01) % (w + 50)) - 20
+    ctx.beginPath()
+    ctx.moveTo(x, h * 0.72)
+    ctx.lineTo(x + 10, h * 0.38)
+    ctx.lineTo(x + 20, h * 0.72)
+    ctx.fill()
   }
-  ctx.fillStyle = '#3d3428'
-  ctx.fillRect(0, h * 0.72, w, h * 0.28)
-  ctx.fillStyle = '#4d6a3a'
-  ctx.fillRect(0, h * 0.72, w, 3)
-  const flicker = 0.45 + Math.sin(time / 160) * 0.25
-  ctx.fillStyle = `rgba(255, 186, 90, ${flicker})`
-  ctx.fillRect(w - 16, h * 0.62, 3, 6)
+  const ground = h * 0.72
+  ctx.fillStyle = '#3a342c'
+  ctx.fillRect(0, ground, w, h - ground)
+  ctx.fillStyle = '#4e6240'
+  ctx.fillRect(0, ground, w, 3)
+  for (let i = 0; i < 5; i++) {
+    ctx.fillStyle = i % 2 ? '#322c26' : '#443c34'
+    ctx.fillRect(i * (w / 5), ground + 8, w / 5 - 1, h - ground - 8)
+  }
+  const flicker = 0.35 + Math.sin(time / 160) * 0.2
+  const lamp = ctx.createRadialGradient(w - 18, ground - 4, 1, w - 18, ground - 4, 28)
+  lamp.addColorStop(0, `rgba(255, 196, 110, ${flicker})`)
+  lamp.addColorStop(1, 'rgba(255, 196, 110, 0)')
+  ctx.fillStyle = lamp
+  ctx.fillRect(w - 48, ground - 30, 48, 40)
 }

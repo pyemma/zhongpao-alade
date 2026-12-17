@@ -45,6 +45,61 @@ export function sprite(w: number, h: number, ax: number, ay: number, draw: (ctx:
   return { image: canvas, ax, ay }
 }
 
+/** Fill, then trace a single dark silhouette. Padding keeps the outline from clipping. */
+export function art(w: number, h: number, ax: number, ay: number, draw: (ctx: CanvasRenderingContext2D) => void): SpriteAsset {
+  const pad = 2
+  const spr = sprite(w + pad * 2, h + pad * 2, ax + pad, ay + pad, (ctx) => {
+    ctx.translate(pad, pad)
+    draw(ctx)
+  })
+  const ctx = spr.image.getContext('2d')
+  if (ctx) outline(ctx, spr.image.width, spr.image.height)
+  return spr
+}
+
+export function plate(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  mid: string,
+  hi: string,
+  lo: string,
+): void {
+  rect(ctx, x, y, w, h, mid)
+  if (h > 3) rect(ctx, x, y, w, Math.max(1, (h / 3) | 0), hi)
+  if (w > 3) rect(ctx, x, y, 1, h, hi)
+  rect(ctx, x, y + h - Math.max(1, (h / 4) | 0), w, Math.max(1, (h / 4) | 0), lo)
+}
+
+export function outline(ctx: CanvasRenderingContext2D, w: number, h: number, color = INK): void {
+  const img = ctx.getImageData(0, 0, w, h)
+  const src = img.data
+  const out = new Uint8ClampedArray(src)
+  const n = parseInt(color.slice(1), 16)
+  const R = (n >> 16) & 255
+  const G = (n >> 8) & 255
+  const B = n & 255
+  const solid = (x: number, y: number) => {
+    if (x < 0 || y < 0 || x >= w || y >= h) return false
+    return src[((y * w + x) << 2) + 3] > 24
+  }
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (solid(x, y)) continue
+      if (!(solid(x + 1, y) || solid(x - 1, y) || solid(x, y + 1) || solid(x, y - 1))) continue
+      const i = (y * w + x) << 2
+      out[i] = R
+      out[i + 1] = G
+      out[i + 2] = B
+      out[i + 3] = 255
+    }
+  }
+  img.data.set(out)
+  ctx.putImageData(img, 0, 0)
+}
+
 export function tintSprite(src: SpriteAsset, hex: string): SpriteAsset {
   const c = document.createElement('canvas')
   c.width = src.image.width

@@ -17,9 +17,12 @@ import type { Game } from './game'
 
 export function project(x: number, z: number, y: number, cam: number): { sx: number; sy: number; gy: number; depth: number } {
   const t = clamp((z - ROOM_Z0) / (ROOM_Z1 - ROOM_Z0), 0, 1)
-  const gy = GROUND_FAR + (GROUND_NEAR - GROUND_FAR) * t
-  const depth = 0.82 + t * 0.4
-  return { sx: x - cam, sy: gy - y * depth, gy, depth }
+  const u = t * (0.62 + 0.38 * t)
+  const gy = GROUND_FAR + (GROUND_NEAR - GROUND_FAR) * u
+  const depth = 0.78 + u * 0.46
+  const spread = 0.78 + u * 0.44
+  const sx = VIEW_W / 2 + (x - cam - VIEW_W / 2) * spread
+  return { sx, sy: gy - y * depth, gy, depth }
 }
 
 function blit(ctx: CanvasRenderingContext2D, spr: SpriteAsset, sx: number, feet: number, scale: number, flip: boolean): void {
@@ -78,7 +81,7 @@ export function renderGame(canvas: HTMLCanvasElement, g: Game): void {
       draw: () => {
         const p = project(ghost.x, ghost.z, ghost.y, cam)
         ctx.globalAlpha = clamp(ghost.life / 0.16, 0, 0.45)
-        blitKey(ctx, ghost.pose, p.sx, p.gy - ghost.y * p.depth, 2.05 * p.depth, ghost.facing < 0)
+        blitKey(ctx, ghost.pose, p.sx, p.sy, 2.05 * p.depth, ghost.facing < 0)
         ctx.globalAlpha = 1
       },
     })
@@ -163,94 +166,243 @@ export function renderGame(canvas: HTMLCanvasElement, g: Game): void {
 }
 
 function drawBackdrop(ctx: CanvasRenderingContext2D, theme: 'forest' | 'factory', cam: number, time: number, room: number): void {
-  const sky = ctx.createLinearGradient(0, 0, 0, GROUND_FAR)
+  const sky = ctx.createLinearGradient(0, 0, 0, GROUND_FAR + 30)
   if (theme === 'forest') {
-    sky.addColorStop(0, '#1a2438')
-    sky.addColorStop(1, '#314838')
+    sky.addColorStop(0, '#12182c')
+    sky.addColorStop(0.45, '#24344c')
+    sky.addColorStop(0.78, '#4a5a48')
+    sky.addColorStop(1, '#6a6848')
   } else {
-    sky.addColorStop(0, '#12151c')
-    sky.addColorStop(1, '#2a241f')
+    sky.addColorStop(0, '#0c1018')
+    sky.addColorStop(0.55, '#1a2030')
+    sky.addColorStop(1, '#3a2a24')
   }
   ctx.fillStyle = sky
   ctx.fillRect(0, 0, VIEW_W, VIEW_H)
 
-  if (theme === 'forest') {
-    ctx.fillStyle = '#d8d2c4'
-    const moon = 140 + Math.sin(time * 0.15) * 4
-    ctx.beginPath()
-    ctx.arc(moon, 48, 14, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.fillStyle = '#1a2438'
-    ctx.beginPath()
-    ctx.arc(moon + 6, 46, 12, 0, Math.PI * 2)
-    ctx.fill()
-    const ox = -((cam * 0.25 + room * 40) % 180)
-    ctx.fillStyle = '#15261c'
-    for (let i = -1; i < 8; i++) {
-      const x = ox + i * 180
-      ctx.fillRect(x, 78, 26, GROUND_FAR - 70)
-      ctx.beginPath()
-      ctx.arc(x + 13, 78, 28, Math.PI, 0)
-      ctx.fill()
-    }
-    const ox2 = -((cam * 0.45) % 120)
-    ctx.fillStyle = '#1c3326'
-    for (let i = -1; i < 12; i++) {
-      const x = ox2 + i * 120 + (room % 2) * 20
-      ctx.fillRect(x, 110, 16, GROUND_FAR - 100)
-      ctx.fillRect(x - 10, 124, 36, 8)
-    }
-  } else {
-    const ox = -((cam * 0.3) % 140)
-    for (let i = -1; i < 10; i++) {
-      const x = ox + i * 140
-      ctx.fillStyle = '#232833'
-      ctx.fillRect(x, 36, 70, GROUND_FAR - 40)
-      ctx.fillStyle = i % 2 === 0 ? '#ffb15a' : '#7ec8ff'
-      ctx.globalAlpha = 0.35 + Math.sin(time * 3 + i) * 0.15
-      ctx.fillRect(x + 10, 52, 16, 22)
-      ctx.fillRect(x + 36, 70, 16, 18)
-      ctx.globalAlpha = 1
-      ctx.fillStyle = '#3a414c'
-      ctx.fillRect(x + 78, 20, 10, GROUND_FAR - 16)
-    }
-    ctx.fillStyle = '#5a4636'
-    ctx.fillRect(0, GROUND_FAR - 18, VIEW_W, 10)
+  if (theme === 'forest') drawForestSky(ctx, cam, time, room)
+  else drawFactorySky(ctx, cam, time, room)
+}
+
+function drawForestSky(ctx: CanvasRenderingContext2D, cam: number, time: number, room: number): void {
+  for (let i = 0; i < 48; i++) {
+    const x = (i * 137 + room * 20) % VIEW_W
+    const y = (i * 47) % 78
+    ctx.fillStyle = i % 6 === 0 ? '#fff6e0' : '#c5d0e4'
+    ctx.globalAlpha = 0.35 + (i % 4) * 0.12 + Math.sin(time * 1.6 + i) * 0.08
+    ctx.fillRect(x, y, i % 9 === 0 ? 2 : 1, 1)
   }
+  ctx.globalAlpha = 1
+  const moon = 720 - room * 30
+  const glow = ctx.createRadialGradient(moon, 46, 4, moon, 46, 46)
+  glow.addColorStop(0, 'rgba(255, 236, 196, 0.55)')
+  glow.addColorStop(1, 'rgba(255, 236, 196, 0)')
+  ctx.fillStyle = glow
+  ctx.fillRect(moon - 50, 0, 100, 100)
+  ctx.fillStyle = '#f4ecd4'
+  ctx.beginPath()
+  ctx.arc(moon, 46, 16, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.fillStyle = '#d9d0b4'
+  ctx.beginPath()
+  ctx.arc(moon - 4, 42, 3, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.fillStyle = '#12182c'
+  ctx.beginPath()
+  ctx.arc(moon + 7, 44, 13, 0, Math.PI * 2)
+  ctx.fill()
+
+  const ridge = -((cam * 0.12) % 220)
+  ctx.fillStyle = '#1a2838'
+  ctx.beginPath()
+  ctx.moveTo(0, GROUND_FAR - 8)
+  for (let x = 0; x <= VIEW_W + 40; x += 40) {
+    const h = 36 + Math.sin((x + ridge) * 0.02) * 18 + ((x / 40 + room) % 3) * 8
+    ctx.lineTo(x, GROUND_FAR - 28 - h)
+  }
+  ctx.lineTo(VIEW_W, GROUND_FAR - 8)
+  ctx.fill()
+
+  const far = -((cam * 0.28 + room * 50) % 200)
+  ctx.fillStyle = '#15261c'
+  for (let i = -1; i < 8; i++) {
+    const x = far + i * 200
+    pine(ctx, x + 20, GROUND_FAR - 6, 34, 78)
+    pine(ctx, x + 70, GROUND_FAR - 2, 22, 56)
+    ctx.fillStyle = '#243428'
+    ctx.fillRect(x + 120, GROUND_FAR - 52, 18, 52)
+    ctx.beginPath()
+    ctx.moveTo(x + 110, GROUND_FAR - 48)
+    ctx.lineTo(x + 129, GROUND_FAR - 78)
+    ctx.lineTo(x + 148, GROUND_FAR - 48)
+    ctx.fill()
+    ctx.fillStyle = '#15261c'
+  }
+
+  const mid = -((cam * 0.55) % 160)
+  for (let i = -1; i < 9; i++) {
+    const x = mid + i * 160 + (room % 2) * 24
+    ruin(ctx, x, GROUND_FAR)
+    pine(ctx, x + 90, GROUND_FAR + 4, 18, 48)
+  }
+  ctx.fillStyle = 'rgba(180, 190, 160, 0.18)'
+  ctx.fillRect(0, GROUND_FAR - 16, VIEW_W, 22)
+}
+
+function pine(ctx: CanvasRenderingContext2D, x: number, ground: number, w: number, h: number): void {
+  ctx.fillStyle = '#101c16'
+  ctx.fillRect(x + w * 0.4, ground - h * 0.35, Math.max(2, w * 0.16), h * 0.35)
+  ctx.fillStyle = '#1c3326'
+  ctx.beginPath()
+  ctx.moveTo(x, ground - h * 0.35)
+  ctx.lineTo(x + w / 2, ground - h)
+  ctx.lineTo(x + w, ground - h * 0.35)
+  ctx.fill()
+  ctx.fillStyle = '#243e2e'
+  ctx.beginPath()
+  ctx.moveTo(x + w * 0.12, ground - h * 0.55)
+  ctx.lineTo(x + w / 2, ground - h * 0.95)
+  ctx.lineTo(x + w * 0.88, ground - h * 0.55)
+  ctx.fill()
+}
+
+function ruin(ctx: CanvasRenderingContext2D, x: number, ground: number): void {
+  ctx.fillStyle = '#3a4038'
+  ctx.fillRect(x, ground - 46, 10, 46)
+  ctx.fillRect(x + 34, ground - 38, 10, 38)
+  ctx.fillRect(x + 4, ground - 48, 36, 8)
+  ctx.fillStyle = '#4a5648'
+  ctx.fillRect(x + 2, ground - 44, 3, 20)
+  ctx.fillStyle = '#2a3228'
+  ctx.beginPath()
+  ctx.arc(x + 22, ground - 28, 12, Math.PI, 0)
+  ctx.fill()
+  ctx.fillStyle = '#1a221c'
+  ctx.fillRect(x + 14, ground - 28, 16, 28)
+  ctx.fillStyle = '#3d6a32'
+  ctx.fillRect(x + 8, ground - 18, 3, 12)
+  ctx.fillRect(x + 30, ground - 24, 2, 16)
+}
+
+function drawFactorySky(ctx: CanvasRenderingContext2D, cam: number, time: number, room: number): void {
+  const glow = ctx.createRadialGradient(180 + room * 40, GROUND_FAR, 10, 220, GROUND_FAR - 20, 180)
+  glow.addColorStop(0, 'rgba(255, 120, 40, 0.28)')
+  glow.addColorStop(1, 'rgba(255, 120, 40, 0)')
+  ctx.fillStyle = glow
+  ctx.fillRect(0, 40, 420, GROUND_FAR)
+  const ox = -((cam * 0.35) % 180)
+  for (let i = -1; i < 8; i++) {
+    const x = ox + i * 180
+    ctx.fillStyle = '#1a2030'
+    ctx.fillRect(x, 28, 150, GROUND_FAR - 28)
+    ctx.fillStyle = '#242c3c'
+    ctx.fillRect(x + 6, 36, 138, GROUND_FAR - 44)
+    for (let r = 0; r < 3; r++) {
+      for (let c = 0; c < 3; c++) {
+        const wx = x + 18 + c * 42
+        const wy = 48 + r * 28
+        ctx.fillStyle = '#0e1218'
+        ctx.fillRect(wx, wy, 26, 16)
+        const lit = (i + c + r + room) % 3 !== 0
+        ctx.fillStyle = lit ? (c === 1 ? 'rgba(255,170,70,0.55)' : 'rgba(120,190,255,0.35)') : '#1a2230'
+        ctx.globalAlpha = lit ? 0.45 + Math.sin(time * 2 + i + c) * 0.15 : 1
+        ctx.fillRect(wx + 2, wy + 2, 22, 12)
+        ctx.globalAlpha = 1
+      }
+    }
+    ctx.fillStyle = '#3a4454'
+    ctx.fillRect(x + 148, 8, 14, GROUND_FAR - 8)
+    ctx.fillStyle = '#5a4634'
+    ctx.fillRect(x + 160, GROUND_FAR - 36, 8, 8)
+    ctx.fillRect(x + 168, GROUND_FAR - 28, 8, 8)
+  }
+  ctx.strokeStyle = '#4a4038'
+  ctx.lineWidth = 4
+  const py = -((cam * 0.5) % 90)
+  for (let i = -1; i < 14; i++) {
+    const x = py + i * 90
+    ctx.beginPath()
+    ctx.moveTo(x, 18)
+    ctx.lineTo(x + 40, 18)
+    ctx.lineTo(x + 40, 34)
+    ctx.stroke()
+  }
+  ctx.fillStyle = '#2a241c'
+  ctx.fillRect(0, GROUND_FAR - 14, VIEW_W, 16)
+  ctx.fillStyle = '#6a5438'
+  ctx.fillRect(0, GROUND_FAR - 14, VIEW_W, 3)
 }
 
 function drawFloorGrid(ctx: CanvasRenderingContext2D, cam: number, theme: 'forest' | 'factory'): void {
   const far = project(0, ROOM_Z0, 0, cam)
   const near = project(0, ROOM_Z1, 0, cam)
-  ctx.fillStyle = theme === 'forest' ? '#2a261f' : '#2a303a'
-  ctx.fillRect(0, far.gy, VIEW_W, VIEW_H - far.gy)
-  const grad = ctx.createLinearGradient(0, far.gy, 0, near.gy)
-  grad.addColorStop(0, 'rgba(0,0,0,0.25)')
-  grad.addColorStop(1, 'rgba(0,0,0,0)')
-  ctx.fillStyle = grad
-  ctx.fillRect(0, far.gy, VIEW_W, near.gy - far.gy)
-  ctx.strokeStyle = 'rgba(255,255,255,0.05)'
-  ctx.lineWidth = 1
-  for (let z = ROOM_Z0; z <= ROOM_Z1; z += 32) {
-    const a = project(0, z, 0, cam)
-    ctx.beginPath()
-    ctx.moveTo(0, Math.round(a.gy) + 0.5)
-    ctx.lineTo(VIEW_W, Math.round(a.gy) + 0.5)
-    ctx.stroke()
+  ctx.fillStyle = theme === 'forest' ? '#241f1a' : '#1c2028'
+  ctx.fillRect(0, far.gy - 2, VIEW_W, VIEW_H - far.gy + 2)
+  const bands = 11
+  const tile = 84
+  const x0 = Math.floor((cam - 280) / tile) * tile
+  const x1 = cam + VIEW_W + 280
+  for (let i = 0; i < bands; i++) {
+    const z0 = ROOM_Z0 + ((ROOM_Z1 - ROOM_Z0) * i) / bands
+    const z1 = ROOM_Z0 + ((ROOM_Z1 - ROOM_Z0) * (i + 1)) / bands
+    for (let x = x0; x < x1; x += tile) {
+      const a = project(x, z0, 0, cam)
+      const b = project(x + tile, z0, 0, cam)
+      const c = project(x + tile, z1, 0, cam)
+      const d = project(x, z1, 0, cam)
+      const alt = (Math.floor(x / tile) + i) % 2 === 0
+      if (theme === 'forest') ctx.fillStyle = alt ? '#3c342b' : '#312b25'
+      else ctx.fillStyle = alt ? '#353b48' : '#2a303a'
+      ctx.beginPath()
+      ctx.moveTo(a.sx, a.gy)
+      ctx.lineTo(b.sx, b.gy)
+      ctx.lineTo(c.sx, c.gy)
+      ctx.lineTo(d.sx, d.gy)
+      ctx.closePath()
+      ctx.fill()
+      ctx.strokeStyle = theme === 'forest' ? 'rgba(16,12,8,0.28)' : 'rgba(8,10,14,0.32)'
+      ctx.lineWidth = 1
+      ctx.stroke()
+      ctx.strokeStyle = alt ? 'rgba(255,244,220,0.07)' : 'rgba(0,0,0,0.25)'
+      ctx.beginPath()
+      ctx.moveTo(a.sx, a.gy + 1)
+      ctx.lineTo(b.sx, b.gy + 1)
+      ctx.stroke()
+      const specks = 2 + ((i + Math.floor(x / tile)) % 2)
+      for (let s = 0; s < specks; s++) {
+        const fx = x + 8 + ((i * 19 + s * 31 + Math.floor(x / tile) * 7) % (tile - 16))
+        const fz = z0 + 2 + ((s * 5 + i * 3) % Math.max(3, z1 - z0 - 3))
+        const p = project(fx, fz, 0, cam)
+        ctx.fillStyle = theme === 'forest' ? 'rgba(20,16,12,0.35)' : 'rgba(180,190,210,0.08)'
+        ctx.fillRect(p.sx | 0, p.gy | 0, s === 0 ? 3 : 2, 1)
+      }
+    }
   }
-  for (let x = Math.floor(cam / 64) * 64; x < cam + VIEW_W + 64; x += 64) {
-    const a = project(x, ROOM_Z0, 0, cam)
-    const b = project(x, ROOM_Z1, 0, cam)
-    ctx.beginPath()
-    ctx.moveTo(Math.round(a.sx), Math.round(a.gy))
-    ctx.lineTo(Math.round(b.sx), Math.round(b.gy))
-    ctx.stroke()
-  }
-  ctx.fillStyle = theme === 'forest' ? '#6a8f4e' : '#c4553a'
-  ctx.fillRect(0, far.gy, VIEW_W, 3)
+  ctx.fillStyle = theme === 'forest' ? '#4a6238' : '#6a4634'
+  ctx.fillRect(0, far.gy - 3, VIEW_W, 4)
+  ctx.fillStyle = theme === 'forest' ? '#2e3a28' : '#3a2c28'
+  ctx.fillRect(0, far.gy + 1, VIEW_W, 2)
+  const fog = ctx.createLinearGradient(0, near.gy - 24, 0, VIEW_H)
+  fog.addColorStop(0, 'rgba(0,0,0,0)')
+  fog.addColorStop(1, 'rgba(0,0,0,0.28)')
+  ctx.fillStyle = fog
+  ctx.fillRect(0, near.gy - 8, VIEW_W, VIEW_H - near.gy + 8)
   if (theme === 'factory') {
-    ctx.fillStyle = '#d6b13a'
-    for (let x = -((cam * 1) % 48); x < VIEW_W; x += 48) ctx.fillRect(x, near.gy - 16, 24, 6)
+    const z = ROOM_Z1 - 26
+    const start = Math.floor((cam - 200) / 96) * 96
+    ctx.fillStyle = '#e2c15a'
+    for (let x = start; x < cam + VIEW_W + 200; x += 96) {
+      const a = project(x, z, 0, cam)
+      const b = project(x + 40, z, 0, cam)
+      const c = project(x + 40, z + 7, 0, cam)
+      const d = project(x, z + 7, 0, cam)
+      ctx.beginPath()
+      ctx.moveTo(a.sx, a.gy)
+      ctx.lineTo(b.sx, b.gy)
+      ctx.lineTo(c.sx, c.gy)
+      ctx.lineTo(d.sx, d.gy)
+      ctx.fill()
+    }
   }
 }
 
@@ -332,11 +484,11 @@ function drawActor(ctx: CanvasRenderingContext2D, a: Actor, cam: number, time: n
   if (a.broken > 0) outline = '#9ad7ff'
   if (a.flash > 0) outline = '#ffffff'
   const bob = a.dead ? 0 : Math.sin(time * 10 + a.id) * (Math.abs(a.vx) > 20 ? 1 : 0)
-  blitKey(ctx, a.sprite, p.sx, p.gy - bob, scale, a.facing < 0, outline)
+  blitKey(ctx, a.sprite, p.sx, p.sy - bob, scale, a.facing < 0, outline)
   if (!a.dead) {
     const w = a.boss ? 64 : 36
     const pct = clamp(a.hp / a.maxHp, 0, 1)
-    const by = p.gy - a.height * p.depth - 8
+    const by = p.sy - a.height * p.depth - 8
     ctx.fillStyle = '#000a'
     ctx.fillRect(p.sx - w / 2, by, w, 4)
     ctx.fillStyle = a.boss ? '#ff5a5a' : a.elite ? '#ffb13b' : '#e24b4b'
@@ -387,12 +539,13 @@ function drawPlayer(ctx: CanvasRenderingContext2D, g: Game, cam: number): void {
   if (g.playerSuper()) outline = Math.floor(g.time * 12) % 2 === 0 ? '#ffd35a' : '#ff4455'
   if (a.flash > 0) outline = '#ffffff'
   const pose = g.poseKey()
-  blitKey(ctx, pose, p.sx, p.gy, scale, a.facing < 0, outline)
+  blitKey(ctx, pose, p.sx, p.sy, scale, a.facing < 0, outline)
   ctx.restore()
   if (g.muzzle > 0) {
-    const mx = p.sx + a.facing * 32 * p.depth
-    const my = p.sy - 22 * p.depth
-    const len = g.muzzleLen * p.depth
+    const tip = barrelTip(p.sx, p.sy, a.facing, scale)
+    const mx = tip.x
+    const my = tip.y
+    const len = g.muzzleLen * scale * 0.55
     ctx.fillStyle = g.muzzleColor
     ctx.globalAlpha = clamp(g.muzzle / 0.08, 0.4, 1)
     ctx.fillRect(mx, my, a.facing * len, 4)
@@ -405,10 +558,14 @@ function drawPlayer(ctx: CanvasRenderingContext2D, g: Game, cam: number): void {
   if (g.action?.kind === 'charge') {
     const ratio = clamp(g.action.t / (g.action.skillId === 'laser' ? 0.86 : 0.8), 0, 1)
     ctx.fillStyle = '#000a'
-    ctx.fillRect(p.sx - 16, p.gy - 62 * p.depth, 32, 4)
+    ctx.fillRect(p.sx - 18, p.sy - 66 * scale, 36, 4)
     ctx.fillStyle = g.action.skillId === 'laser' ? '#9be7ff' : '#d7b0ff'
-    ctx.fillRect(p.sx - 16, p.gy - 62 * p.depth, 32 * ratio, 4)
+    ctx.fillRect(p.sx - 18, p.sy - 66 * scale, 36 * ratio, 4)
   }
+}
+
+function barrelTip(sx: number, feet: number, facing: number, scale: number): { x: number; y: number } {
+  return { x: sx + facing * 46 * scale, y: feet - 32 * scale }
 }
 
 function shadow(ctx: CanvasRenderingContext2D, sx: number, gy: number, rx: number): void {
@@ -582,15 +739,18 @@ function drawCastFx(ctx: CanvasRenderingContext2D, g: Game, cam: number): void {
   if (!a || g.phase === 'town') return
   const p = project(a.x, a.z, a.y, cam)
   const act = g.action
+  const body = 2.05 * p.depth
+  const feet = p.sy
+  const tip = barrelTip(p.sx, feet, a.facing, body)
   if (g.dashT > 0) {
     ctx.globalAlpha = 0.7
     ctx.fillStyle = '#efe7d6'
-    for (let i = 0; i < 4; i++) ctx.fillRect(p.sx - a.facing * (16 + i * 9), p.sy - 14 - i * 3, 7, 2)
+    for (let i = 0; i < 4; i++) ctx.fillRect(p.sx - a.facing * (18 + i * 12) * (body / 2), feet - 28 * body - i * 3, 8, 2)
     ctx.globalAlpha = 1
   }
   if (act?.skillId === 'kick' && act.t > 0.08 && act.t < 0.26) {
     ctx.save()
-    ctx.translate(p.sx + a.facing * 26 * p.depth, p.sy - 18 * p.depth)
+    ctx.translate(p.sx + a.facing * 22 * body, feet - 14 * body)
     ctx.strokeStyle = '#fff6e0'
     ctx.lineWidth = 3
     ctx.globalAlpha = 0.9
@@ -605,33 +765,40 @@ function drawCastFx(ctx: CanvasRenderingContext2D, g: Game, cam: number): void {
     const spin = Math.floor(g.time * 36) % 3
     ctx.fillStyle = '#ffe7a0'
     ctx.globalAlpha = 0.85
-    ctx.fillRect(p.sx + a.facing * 30 * p.depth, p.sy - 24 * p.depth - spin, a.facing * (12 + spin * 5), 2 + spin)
+    ctx.fillRect(tip.x, tip.y - spin, a.facing * (14 + spin * 8), 3 + spin)
     ctx.fillStyle = '#fff'
-    ctx.fillRect(p.sx + a.facing * 34 * p.depth, p.sy - 23 * p.depth, a.facing * 4, 2)
+    ctx.fillRect(tip.x, tip.y + 1, a.facing * 8, 2)
     ctx.globalAlpha = 1
   }
   if (act?.skillId === 'flame' && act.kind === 'channel') {
-    for (let i = 0; i < 9; i++) {
-      const reach = (16 + i * 15) * p.depth
-      const h = 8 + (i % 3) * 5
-      const wobble = Math.sin(g.time * 28 + i) * 3
-      const sx = p.sx + a.facing * reach
-      const sy = p.sy - 20 * p.depth + wobble
-      ctx.globalAlpha = 0.45 + (i % 3) * 0.15
-      ctx.fillStyle = i % 2 === 0 ? '#ff8a3a' : '#ffd36a'
-      ctx.fillRect(sx, sy, a.facing * (12 + (8 - i)), h)
-      ctx.fillStyle = '#fff2c0'
-      ctx.fillRect(sx, sy + 2, a.facing * 5, 2)
+    const dir = a.facing
+    for (let i = 8; i >= 0; i--) {
+      const t = i / 8
+      const reach = (8 + i * 18) * body * 0.48
+      const fat = Math.sin(t * Math.PI) * 0.85 + 0.4
+      const rx = Math.max(5, 22 * fat * (body / 2))
+      const ry = Math.max(4, 14 * fat * (body / 2))
+      const wobble = Math.sin(g.time * 28 + i * 1.3) * (2 + i * 0.8)
+      ctx.globalAlpha = 0.2 + (8 - i) * 0.07
+      ctx.fillStyle = i > 6 ? '#ff3c18' : i > 3 ? '#ff9228' : '#ffe7a4'
+      ctx.beginPath()
+      ctx.ellipse(tip.x + dir * reach, tip.y + wobble, rx, ry, 0, 0, Math.PI * 2)
+      ctx.fill()
     }
+    ctx.globalAlpha = 0.95
+    ctx.fillStyle = '#fff8e4'
+    ctx.beginPath()
+    ctx.ellipse(tip.x + dir * 10, tip.y, 8, 5, 0, 0, Math.PI * 2)
+    ctx.fill()
     ctx.globalAlpha = 1
   }
   if (act?.kind === 'charge') {
     const cap = act.skillId === 'laser' ? 0.86 : 0.8
     const ratio = clamp(act.t / cap, 0, 1)
     const col = act.skillId === 'laser' ? '#9be7ff' : '#d7b0ff'
-    const r = 4 + ratio * 10
-    const cx = p.sx + a.facing * 34 * p.depth
-    const cy = p.sy - 22 * p.depth
+    const r = (5 + ratio * 12) * (body / 2)
+    const cx = tip.x
+    const cy = tip.y
     ctx.fillStyle = col
     ctx.globalAlpha = 0.3 + ratio * 0.5
     ctx.beginPath()
