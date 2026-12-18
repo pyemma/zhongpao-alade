@@ -1,4 +1,5 @@
 import { ENEMIES } from '../data/enemies'
+import { profile } from '../profile'
 import { assets } from './AssetRegistry'
 import type { SpriteAsset } from './pixel'
 import { LAUNCHER } from './sprites'
@@ -25,6 +26,7 @@ async function load(): Promise<void> {
   const goblin = await loadImage('/assets/goblin.png')
   installGoblins(goblin)
   const hero = await installHero()
+  await installPriest()
   if (hero) return
   installGunner(await loadImage('/assets/gunner.png'))
 }
@@ -41,7 +43,7 @@ async function installHero(): Promise<boolean> {
     return false
   }
   const [idle, run, jump, fall, hit, death, kick, bare] = sheets.map((img, i) =>
-    strip(img, names[i] === 'bare' ? 1 : img.width / HERO),
+    strip(img, HERO, names[i] === 'bare' ? 1 : img.width / HERO),
   )
   registerRow('player.idle', idle)
   registerRow('player.run', run)
@@ -81,15 +83,86 @@ async function installHero(): Promise<boolean> {
   return true
 }
 
-function strip(img: HTMLImageElement, count: number): Measured[] {
+const KNIGHT = 180
+
+/** On-screen size for the priest knight. The launcher keeps LAUNCHER. */
+export const PRIEST = {
+  scale: 1.6,
+  crown: 52,
+}
+
+/** LuizMelo's Hero Knight strips. Missing sheets leave the priest on the launcher body. */
+async function installPriest(): Promise<void> {
+  const names = ['idle', 'run', 'jump', 'fall', 'hit', 'death', 'attack', 'strike'] as const
+  let sheets: HTMLImageElement[]
+  try {
+    sheets = await Promise.all(names.map((name) => loadImage(`/assets/priest/${name}.png`)))
+  } catch {
+    return
+  }
+  const [idle, run, jump, fall, hit, death, attack, strike] = sheets.map((img) =>
+    strip(img, KNIGHT, img.width / KNIGHT),
+  )
+  registerRow('priest.idle', idle)
+  registerRow('priest.run', run)
+  registerRow('priest.jump', jump)
+  registerRow('priest.fall', fall)
+  registerRow('priest.hurt', hit)
+  registerRow('priest.down', death)
+  assets.register('priest.down', death[death.length - 1])
+  registerRow('priest.kick', attack)
+  registerRow('priest.strike', strike)
+  assets.register('priest.run1', run[0])
+  assets.register('priest.run2', run[Math.min(2, run.length - 1)])
+  assets.register('priest.fire', idle[0])
+  assets.register('priest.channel', idle[0])
+  assets.register('priest.dash', run[0])
+
+  const crown = Math.max(1, idle[0].ay - idle[0].top)
+  PRIEST.scale = 148 / crown
+  PRIEST.crown = crown
+
+  LOOPS['priest.idle'] = { key: 'priest.idle', n: idle.length, fps: 8 }
+  LOOPS['priest.run1'] = { key: 'priest.run', n: run.length, fps: 12 }
+  LOOPS['priest.run2'] = { key: 'priest.run', n: run.length, fps: 12 }
+  LOOPS['priest.dash'] = { key: 'priest.run', n: run.length, fps: 16 }
+  LOOPS['priest.fire'] = { key: 'priest.idle', n: idle.length, fps: 8 }
+  LOOPS['priest.channel'] = { key: 'priest.idle', n: idle.length, fps: 8 }
+  LOOPS['priest.jump'] = { key: 'priest.jump', n: jump.length, fps: 8 }
+  LOOPS['priest.fall'] = { key: 'priest.fall', n: fall.length, fps: 8 }
+  LOOPS['priest.hurt'] = { key: 'priest.hurt', n: hit.length, fps: 14 }
+}
+
+/** True when the priest is selected and the knight sheets loaded. */
+export function priestArt(): boolean {
+  return profile.classId === 'priest' && assets.has('priest.idle.0')
+}
+
+/** Launcher poses stay on player.*. The priest reads the matching knight sheet. */
+export function bodyPose(base: string): string {
+  if (!priestArt() || !base.startsWith('player.')) return base
+  return `priest.${base.slice('player.'.length)}`
+}
+
+export function bodyScale(): number {
+  return priestArt() ? PRIEST.scale : LAUNCHER.scale
+}
+
+export function rowLen(key: string): number {
+  let n = 0
+  while (assets.has(`${key}.${n}`)) n++
+  return n
+}
+
+function strip(img: HTMLImageElement, frame: number, count: number): Measured[] {
   const frames: Measured[] = []
   for (let i = 0; i < count; i++) {
     const canvas = document.createElement('canvas')
-    canvas.width = HERO
-    canvas.height = HERO
+    canvas.width = frame
+    canvas.height = frame
     const ctx = canvas.getContext('2d')!
     ctx.imageSmoothingEnabled = false
-    ctx.drawImage(img, i * HERO, 0, HERO, HERO, 0, 0, HERO, HERO)
+    ctx.drawImage(img, i * frame, 0, frame, frame, 0, 0, frame, frame)
     frames.push(measure(canvas))
   }
   return frames
@@ -323,8 +396,9 @@ function stripPistol(frame: Measured): Measured {
 
 /** Pick a sheet frame when the CC0 rows are loaded. Otherwise keep the drawn sprite. */
 export function frameKey(base: string, time: number): string {
-  const loop = LOOPS[base]
-  if (!loop || !assets.has(`${loop.key}.0`)) return base
+  const key = bodyPose(base)
+  const loop = LOOPS[key]
+  if (!loop || !assets.has(`${loop.key}.0`)) return key
   return `${loop.key}.${Math.floor(time * loop.fps) % loop.n}`
 }
 

@@ -15,7 +15,7 @@ export function Hud({ snap }: { snap: GameSnap }) {
       <div className="vignette" />
       <header className="top">
         <div className="plate">
-          <PixIcon id="player.idle" size={36} />
+          <PixIcon id={priest ? 'priest.idle' : 'player.idle'} size={36} />
           <div className="bars">
             <div className="who">
               <b>{job.name}</b>

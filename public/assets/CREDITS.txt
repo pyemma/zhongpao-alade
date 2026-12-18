@@ -3,6 +3,8 @@ These sprites replace the drawn player and goblins. Both are CC0.
 Player
 Martial Hero by LuizMelo (CC0). Idle, run, jump, fall, strike, hit and death.
 https://luizmelo.itch.io/martial-hero
+Hero Knight by LuizMelo (CC0). The priest uses this silver knight: idle, run, jump, fall, two sword attacks, hit and death.
+https://luizmelo.itch.io/hero-knight
 The sword and the slash flashes are left out so the launcher's own guns sit in the hand.
 The pistol is the sidearm from the pixel character with gun, original character by thekingphoenix (CC0), spritesheets by Bonsaiheldin.
 https://opengameart.org/content/pixel-character-with-gun

@@ -1,4 +1,5 @@
 import { assets } from '../assets/AssetRegistry'
+import { priestArt, rowLen } from '../assets/cc0'
 import { applyAssetOverrides } from '../assets/overrides'
 import { audio } from '../audio/Synth'
 import {
@@ -344,21 +345,27 @@ export class Game implements AiCtx {
 
   poseKey(): string {
     const p = this.player
+    const body = priestArt() ? 'priest' : 'player'
     if (!p || p.dead || this.phase === 'dead') {
-      if (assets.has('player.down.1')) {
-        const i = Math.min(5, Math.floor(this.deadT * 12))
-        return `player.down.${i}`
+      const down = `${body}.down`
+      const n = rowLen(down)
+      if (n > 1) {
+        const i = Math.min(n - 1, Math.floor(this.deadT * 12))
+        return `${down}.${i}`
       }
-      return 'player.down'
+      return down
     }
-    if (p.hitstun > 0) return 'player.hurt'
+    if (p.hitstun > 0) return `${body}.hurt`
     const a = this.action
     if (a?.skillId === 'kick' || a?.skillId === 'hstrike' || a?.skillId === 'hbasic' || a?.skillId === 'hpillar') {
-      if (assets.has('player.kick.1')) {
-        const i = Math.min(5, Math.floor((a.t / Math.max(0.01, a.dur)) * 6))
-        return `player.kick.${i}`
+      const heavy = body === 'priest' && (a.skillId === 'hstrike' || a.skillId === 'hpillar') && assets.has('priest.strike.1')
+      const swing = heavy ? 'priest.strike' : `${body}.kick`
+      const n = rowLen(swing)
+      if (n > 1) {
+        const i = Math.min(n - 1, Math.floor((a.t / Math.max(0.01, a.dur)) * n))
+        return `${swing}.${i}`
       }
-      return 'player.kick'
+      return swing
     }
     if (this.heavyArm()) return a?.kind === 'charge' ? 'player.bare0' : 'player.bare'
     if (a?.kind === 'charge') return 'player.channel'
@@ -366,13 +373,13 @@ export class Game implements AiCtx {
     if (a?.skillId === 'cannon' || a?.skillId === 'flame' || a?.skillId === 'gatling') return 'player.fire'
     if (a && (a.kind === 'basic' || a.kind === 'air' || a.kind === 'dashshot' || this.muzzle > 0.01)) return 'player.fire'
     if (p.y > 6) {
-      if (p.vy > 40 && assets.has('player.jump.0')) return 'player.jump'
-      if (assets.has('player.fall.0')) return 'player.fall'
-      return 'player.jump'
+      if (p.vy > 40 && assets.has(`${body}.jump.0`)) return `${body}.jump`
+      if (assets.has(`${body}.fall.0`)) return `${body}.fall`
+      return `${body}.jump`
     }
-    if (this.dashT > 0) return 'player.dash'
-    if (Math.abs(p.vx) > 40) return Math.floor(this.time * 10) % 2 === 0 ? 'player.run1' : 'player.run2'
-    return 'player.idle'
+    if (this.dashT > 0) return `${body}.dash`
+    if (Math.abs(p.vx) > 40) return Math.floor(this.time * 10) % 2 === 0 ? `${body}.run1` : `${body}.run2`
+    return `${body}.idle`
   }
 
   /** Heavy weapons replace the baked-in pistol for the whole pose. */

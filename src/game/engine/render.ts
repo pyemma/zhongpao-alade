@@ -13,7 +13,7 @@ import {
 } from '../consts'
 import { RARITY_COLOR } from '../types'
 import type { Actor, Bullet } from '../types'
-import { enemyFrame, frameKey, handOf } from '../assets/cc0'
+import { bodyScale, enemyFrame, frameKey, handOf, priestArt } from '../assets/cc0'
 import { LAUNCHER } from '../assets/sprites'
 import { profile } from '../profile'
 import { drawVfx, vfxCount } from '../assets/vfx'
@@ -87,7 +87,7 @@ export function renderGame(canvas: HTMLCanvasElement, g: Game): void {
       draw: () => {
         const p = project(ghost.x, ghost.z, ghost.y, cam)
         ctx.globalAlpha = clamp(ghost.life / 0.16, 0, 0.45)
-        blitKey(ctx, frameKey(ghost.pose, g.time), p.sx, p.sy, LAUNCHER.scale * p.depth, ghost.facing < 0)
+        blitKey(ctx, frameKey(ghost.pose, g.time), p.sx, p.sy, bodyScale() * p.depth, ghost.facing < 0)
         ctx.globalAlpha = 1
       },
     })
@@ -618,7 +618,7 @@ function drawActor(ctx: CanvasRenderingContext2D, a: Actor, cam: number, time: n
 function drawPlayer(ctx: CanvasRenderingContext2D, g: Game, cam: number): void {
   const a = g.player
   const p = project(a.x, a.z, a.y, cam)
-  const scale = LAUNCHER.scale * p.depth * (g.landT > 0 ? 0.92 : 1)
+  const scale = bodyScale() * p.depth * (g.landT > 0 ? 0.92 : 1)
   shadow(ctx, p.sx, p.gy, 16 * p.depth)
   if (g.buffT > 0) {
     ctx.save()
@@ -659,7 +659,9 @@ function drawPlayer(ctx: CanvasRenderingContext2D, g: Game, cam: number): void {
     ctx.restore()
   }
   blitKey(ctx, pose, p.sx - kick, p.sy, scale, a.facing < 0, outline)
-  if (profile.classId === 'priest') drawCross(ctx, barrelTip(p.sx - kick, p.sy, a.facing, scale), a.facing)
+  if (profile.classId === 'priest' && !priestArt()) {
+    drawCross(ctx, barrelTip(p.sx - kick, p.sy, a.facing, scale), a.facing)
+  }
   ctx.restore()
   if (profile.classId === 'priest') drawHolyRings(ctx, p.sx, p.gy, g)
   if (g.muzzle > 0) {
@@ -962,7 +964,7 @@ function drawCastFx(ctx: CanvasRenderingContext2D, g: Game, cam: number): void {
   if (!a || g.phase === 'town') return
   const p = project(a.x, a.z, a.y, cam)
   const act = g.action
-  const body = LAUNCHER.scale * p.depth
+  const body = bodyScale() * p.depth
   const feet = p.sy
   const kick = a.facing * g.recoilVis * 48
   const pose = frameKey(g.poseKey(), g.time)
