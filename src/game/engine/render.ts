@@ -717,25 +717,18 @@ function drawBullet(ctx: CanvasRenderingContext2D, b: Bullet, cam: number, time:
     return
   }
   if (b.kind === 'orb') {
-    const r = 8 + b.charge * 8 + Math.sin(time * 20) * 1.5
-    ctx.strokeStyle = '#e4ccff'
-    ctx.globalAlpha = 0.7
-    ctx.beginPath()
-    ctx.arc(p.sx, p.sy, r + 6, 0, Math.PI * 2)
-    ctx.stroke()
-    ctx.globalAlpha = 1
-    ctx.fillStyle = '#c9a0ff'
-    ctx.beginPath()
-    ctx.arc(p.sx, p.sy, r, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.fillStyle = '#f4e8ff'
-    ctx.beginPath()
-    ctx.arc(p.sx, p.sy, r * 0.4, 0, Math.PI * 2)
-    ctx.fill()
-    for (let i = 0; i < 3; i++) {
-      const ang = time * 8 + i * 2.1 + b.id
-      ctx.fillStyle = '#fff'
-      ctx.fillRect(p.sx + Math.cos(ang) * (r + 4) - 1, p.sy + Math.sin(ang) * (r + 4) * 0.6 - 1, 3, 3)
+    const scale = 0.85 + b.charge * 0.45
+    if (!drawVfx(ctx, 'black-hole', time * 10, p.sx, p.sy, scale, 1, 1, false)) {
+      const r = 28 + b.charge * 22
+      ctx.fillStyle = '#120818'
+      ctx.beginPath()
+      ctx.arc(p.sx, p.sy, r * 0.42, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.strokeStyle = '#c9a0ff'
+      ctx.lineWidth = 3
+      ctx.beginPath()
+      ctx.ellipse(p.sx, p.sy, r, r * 0.36, time * 2, 0, Math.PI * 2)
+      ctx.stroke()
     }
     return
   }
@@ -888,7 +881,8 @@ function drawBoom(ctx: CanvasRenderingContext2D, b: { x: number; z: number; r: n
     return
   }
   if (b.style === 'sun') {
-    drawSun(ctx, p.sx, p.gy, b.r, k)
+    const hole = (b.r * (0.7 + k * 0.45)) / 78
+    if (!drawVfx(ctx, 'black-hole', k * 16, p.sx, p.gy - b.r * 0.2, hole, 1, 1 - k * 0.2, false)) drawSun(ctx, p.sx, p.gy, b.r, k)
     drawBurst(ctx, p.sx, p.gy - b.r * 0.16, b.r, k, 'explosion-large', false)
     drawHalo(ctx, p.sx, p.gy, b.r, k)
     return
@@ -1416,6 +1410,8 @@ function drawStar(ctx: CanvasRenderingContext2D, x: number, y: number, facing: n
 }
 
 function drawFlame(ctx: CanvasRenderingContext2D, x: number, y: number, dir: number, time: number, plasma: boolean): void {
+  const jet = plasma ? 'flame-jet-ion' : 'flame-jet'
+  if (vfxCount(jet) && drawVfx(ctx, jet, time * 12, x, y, 1.72, dir, 1, false)) return
   const len = 268
   const wobble = Math.sin(time * 34) * 3
   const far = x + dir * len
@@ -1473,6 +1469,7 @@ function drawExtruder(ctx: CanvasRenderingContext2D, x: number, y: number, facin
     const core = assets.get(`gear.core.${frame}`)
     blit(ctx, core, x + facing * 60, y, 0.82, false)
   }
+  if (vfxCount('black-hole')) return
   const mouth = x + facing * (real ? (gun.image.width - gun.ax) * scale : 150)
   ctx.save()
   ctx.translate(mouth, y)
@@ -1500,6 +1497,11 @@ function drawCharge(ctx: CanvasRenderingContext2D, x: number, y: number, id: str
   ctx.translate(x, y)
   ctx.lineWidth = 2
   ctx.globalAlpha = 0.4 + ratio * 0.5
+  if (id === 'orb' && vfxCount('black-hole')) {
+    drawVfx(ctx, 'black-hole', time * 10, 0, 0, 0.22 + ratio * 0.32, 1, 0.95, false)
+    ctx.restore()
+    return
+  }
   if (laser) {
     const charged = vfxCount('charged')
     if (charged) drawVfx(ctx, 'charged', Math.floor(time * 16), 0, 0, 1.5 + ratio * 1.3, 1, 0.95, true)

@@ -1188,9 +1188,9 @@ export class Game implements AiCtx {
     this.bullets.push(
       this.makeBullet({
         kind: 'orb',
-        x: p.x + p.facing * 30,
+        x: p.x + p.facing * 128,
         z: p.z,
-        y: 36,
+        y: 64,
         vx: p.facing * 340,
         life: 0.95,
         coeff: TUNE.orb.min + (TUNE.orb.max - TUNE.orb.min) * ratio,
