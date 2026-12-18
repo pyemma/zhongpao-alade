@@ -323,6 +323,20 @@ export interface DecalFx {
   color: string
 }
 
+/** One-shot pixel VFX. `clip` is optional art; a missing sheet draws nothing. */
+export interface SpriteFx {
+  clip: string
+  x: number
+  z: number
+  y: number
+  life: number
+  max: number
+  scale: number
+  facing: 1 | -1
+  additive: boolean
+  spin: number
+}
+
 export interface Ghost {
   x: number
   z: number

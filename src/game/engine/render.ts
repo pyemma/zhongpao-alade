@@ -15,6 +15,7 @@ import { RARITY_COLOR } from '../types'
 import type { Actor, Bullet } from '../types'
 import { enemyFrame, frameKey } from '../assets/cc0'
 import { LAUNCHER } from '../assets/sprites'
+import { drawVfx, vfxCount } from '../assets/vfx'
 import type { Game } from './game'
 
 export function project(x: number, z: number, y: number, cam: number): { sx: number; sy: number; gy: number; depth: number } {
@@ -128,6 +129,11 @@ export function renderGame(canvas: HTMLCanvasElement, g: Game): void {
   drawCastFx(ctx, g, cam)
   for (const beam of g.beams) drawBeamFx(ctx, beam, cam, g.time)
   for (const boom of g.booms) drawBoom(ctx, boom, cam)
+  for (const fx of g.spriteFx) {
+    const pr = project(fx.x, fx.z, fx.y, cam)
+    const k = 1 - fx.life / fx.max
+    drawVfx(ctx, fx.clip, k * vfxCount(fx.clip), pr.sx, pr.sy, fx.scale * pr.depth, fx.facing, clamp(fx.life / fx.max, 0, 1), fx.additive, fx.spin)
+  }
   for (const arc of g.arcs) drawArc(ctx, arc, cam, g.time)
   for (const p of g.particles) {
     const pr = project(p.x, p.z, p.y, cam)
@@ -651,7 +657,9 @@ function drawPlayer(ctx: CanvasRenderingContext2D, g: Game, cam: number): void {
   }
   blitKey(ctx, pose, p.sx - kick, p.sy, scale, a.facing < 0, outline)
   ctx.restore()
-  if (g.muzzle > 0) drawMuzzle(ctx, barrelTip(p.sx - kick, p.sy, a.facing, scale), a.facing, g.muzzle, g.muzzleColor, g.muzzleLen)
+  if (g.muzzle > 0) {
+    drawMuzzle(ctx, barrelTip(p.sx - kick, p.sy, a.facing, scale), a.facing, g.muzzle, g.muzzleColor, g.muzzleLen, g.time, g.buffT > 0)
+  }
   if (g.action?.kind === 'charge') {
     const ratio = clamp(g.action.t / (g.action.skillId === 'laser' ? 0.86 : 0.8), 0, 1)
     const barY = p.sy - LAUNCHER.crown * scale
@@ -822,15 +830,21 @@ function drawBoom(ctx: CanvasRenderingContext2D, b: { x: number; z: number; r: n
   const p = project(b.x, b.z, 0, cam)
   const k = 1 - b.life / b.max
   if (b.style === 'fire') {
-    drawFireball(ctx, p.sx, p.gy, b.r, k)
+    if (!drawBurst(ctx, p.sx, p.gy - b.r * 0.12, b.r, k, b.r >= 48 ? 'sv-explosion' : 'explosion-medium', false)) {
+      drawFireball(ctx, p.sx, p.gy, b.r, k)
+    }
     return
   }
   if (b.style === 'dome') {
     drawDome(ctx, p.sx, p.gy, b.r, k)
+    drawBurst(ctx, p.sx, p.gy - b.r * 0.2, b.r, k, 'explosion-large', false)
+    drawHalo(ctx, p.sx, p.gy, b.r, k)
     return
   }
   if (b.style === 'sun') {
     drawSun(ctx, p.sx, p.gy, b.r, k)
+    drawBurst(ctx, p.sx, p.gy - b.r * 0.16, b.r, k, 'explosion-large', false)
+    drawHalo(ctx, p.sx, p.gy, b.r, k)
     return
   }
   ctx.save()
@@ -872,20 +886,31 @@ function drawCastFx(ctx: CanvasRenderingContext2D, g: Game, cam: number): void {
     ctx.globalAlpha = 1
   }
   if (act?.skillId === 'kick' && act.t > 0.08 && act.t < 0.26) {
-    ctx.save()
-    ctx.translate(p.sx + a.facing * 28 * body, feet - 12 * body)
-    ctx.strokeStyle = '#fff6e0'
-    ctx.lineWidth = 3
-    ctx.globalAlpha = 0.9
-    ctx.beginPath()
-    const start = a.facing > 0 ? -1.15 : Math.PI - 1.15
-    ctx.arc(0, 0, 28 + act.t * 40, start, start + 2.3)
-    ctx.stroke()
-    ctx.restore()
-    ctx.globalAlpha = 1
+    const slashN = vfxCount('slash')
+    const slashFrame = Math.min(Math.max(slashN - 1, 0), Math.floor(((act.t - 0.08) / 0.18) * slashN))
+    const drewSlash = slashN > 0 && drawVfx(ctx, 'slash', slashFrame, p.sx + a.facing * 34, feet - 36, 1.7, a.facing, 0.95, true)
+    if (!drewSlash) {
+      ctx.save()
+      ctx.translate(p.sx + a.facing * 28 * body, feet - 12 * body)
+      ctx.strokeStyle = '#fff6e0'
+      ctx.lineWidth = 3
+      ctx.globalAlpha = 0.9
+      ctx.beginPath()
+      const start = a.facing > 0 ? -1.15 : Math.PI - 1.15
+      ctx.arc(0, 0, 28 + act.t * 40, start, start + 2.3)
+      ctx.stroke()
+      ctx.restore()
+      ctx.globalAlpha = 1
+    }
   }
-  if (g.bbq > 0) drawBbq(ctx, tip.x, tip.y, a.facing, g.bbq)
-  if (act?.skillId === 'gatling' && act.kind === 'channel') drawStar(ctx, tip.x, tip.y, a.facing, 0.9)
+  if (g.bbq > 0) drawBbq(ctx, tip.x, tip.y, a.facing, g.bbq, g.buffT > 0)
+  if (act?.skillId === 'gatling' && act.kind === 'channel') {
+    const clip = g.buffT > 0 ? 'muzzle-ion' : 'muzzle-fire'
+    const n = vfxCount(clip)
+    if (!n || !drawVfx(ctx, clip, Math.floor(g.time * 22), tip.x, tip.y, 1.9, a.facing, 1, true)) {
+      drawStar(ctx, tip.x, tip.y, a.facing, 0.9)
+    }
+  }
   if (act?.skillId === 'flame' && act.kind === 'channel') drawFlame(ctx, tip.x, tip.y, a.facing, g.time, g.buffT > 0)
   if (act?.kind === 'charge') drawCharge(ctx, tip.x, tip.y, act.skillId, clamp(act.t / (act.skillId === 'laser' ? 0.86 : 0.8), 0, 1), g.time)
 }
@@ -1112,6 +1137,11 @@ function drawLaserBeam(
   ctx.globalAlpha = alpha
   ctx.fillStyle = '#fff'
   ctx.fillRect(left, p.sy - (b.charged ? 3 : 1), width, b.charged ? 6 : 2)
+  const pulse = vfxCount('pulse')
+  if (pulse) {
+    const frame = Math.min(pulse - 1, Math.floor((1 - alpha) * pulse))
+    drawVfx(ctx, 'pulse', frame, p.sx, p.sy, b.charged ? 2.5 : 1.7, b.dir, alpha, true)
+  }
   ctx.globalAlpha = 1
 }
 
@@ -1145,19 +1175,34 @@ function drawColumn(
       ctx.ellipse(p.sx, top.sy + h * t, thick * 1.35, 5, 0, 0, Math.PI * 2)
       ctx.stroke()
     }
-    ctx.strokeStyle = '#ff4ad8'
-    ctx.lineWidth = 2
-    ctx.globalAlpha = alpha * 0.9
-    ctx.beginPath()
-    let y = top.sy
-    let side = 1
-    ctx.moveTo(p.sx, y)
-    while (y < p.gy) {
-      y += 16
-      side *= -1
-      ctx.lineTo(p.sx + side * thick, Math.min(p.gy, y))
+    const bolts = vfxCount('bolt')
+    const arcs = vfxCount('lightning')
+    if (bolts || arcs) {
+      for (let i = 0; i < 6; i++) {
+        const t = (time * 1.15 + i * 0.16) % 1
+        const y = top.sy + h * t
+        const x = p.sx + Math.sin(time * 7 + i * 1.3) * thick * 0.9
+        const spin = time * 1.6 + i * 0.8
+        if (bolts) drawVfx(ctx, 'bolt', i, x, y, 0.9, 1, alpha, true, spin)
+        if (arcs && i % 2 === 0) drawVfx(ctx, 'lightning', Math.floor(time * 12) + i, x, y, 1.15, 1, alpha * 0.9, true, spin * 0.35)
+      }
+      const med = vfxCount('explosion-medium')
+      if (med) drawVfx(ctx, 'explosion-medium', Math.floor(time * 12), p.sx, p.gy - 6, 2.3, 1, alpha, true)
+    } else {
+      ctx.strokeStyle = '#ff4ad8'
+      ctx.lineWidth = 2
+      ctx.globalAlpha = alpha * 0.9
+      ctx.beginPath()
+      let y = top.sy
+      let side = 1
+      ctx.moveTo(p.sx, y)
+      while (y < p.gy) {
+        y += 16
+        side *= -1
+        ctx.lineTo(p.sx + side * thick, Math.min(p.gy, y))
+      }
+      ctx.stroke()
     }
-    ctx.stroke()
   }
   ctx.globalAlpha = 1
 }
@@ -1235,12 +1280,14 @@ function drawMuzzle(
   muzzle: number,
   color: string,
   len: number,
+  time: number,
+  plasma: boolean,
 ): void {
   const k = clamp(muzzle / 0.08, 0.3, 1)
-  if (color === '#ffe7a0') {
-    drawStar(ctx, tip.x, tip.y, facing, k)
-    return
-  }
+  if (color === '#ffe7a0') return
+  if ((color === '#fff6d0' || color === '#9be7ff') && vfxCount('pulse') > 0) return
+  const clip = plasma ? 'muzzle-ion' : 'muzzle-fire'
+  const n = vfxCount(clip)
   ctx.save()
   ctx.globalAlpha = k * 0.4
   ctx.fillStyle = '#c8c2b8'
@@ -1258,6 +1305,7 @@ function drawMuzzle(
   ctx.fillStyle = '#ffe7a0'
   ctx.fillRect(tip.x + facing * 2, tip.y - 1, facing * 4, 2)
   ctx.restore()
+  if (n > 0) drawVfx(ctx, clip, Math.floor(time * 18), tip.x, tip.y, 1.35, facing, k, true)
 }
 
 function drawStar(ctx: CanvasRenderingContext2D, x: number, y: number, facing: number, alpha: number): void {
@@ -1316,6 +1364,17 @@ function drawFlame(ctx: CanvasRenderingContext2D, x: number, y: number, dir: num
   ctx.closePath()
   ctx.fill()
   ctx.restore()
+  const torch = plasma ? 'torch-ion' : 'torch-fire'
+  const puff = plasma ? 'flame-plasma' : 'flame'
+  const tn = vfxCount(torch)
+  const pn = vfxCount(puff)
+  for (let i = 0; i < 5; i++) {
+    const u = 0.16 + i * 0.18
+    const px = x + dir * len * u
+    const py = y + Math.sin(time * 22 + i * 1.3) * (3 + i)
+    if (tn) drawVfx(ctx, torch, Math.floor(time * 16 + i), px, py, 1.15 + u * 0.85, dir, 0.95, true)
+    if (pn) drawVfx(ctx, puff, Math.floor(time * 11 + i * 2), px, py - 2, 0.5 + u * 0.4, dir, 0.82, true)
+  }
 }
 
 function drawCharge(ctx: CanvasRenderingContext2D, x: number, y: number, id: string, ratio: number, time: number): void {
@@ -1326,6 +1385,8 @@ function drawCharge(ctx: CanvasRenderingContext2D, x: number, y: number, id: str
   ctx.lineWidth = 2
   ctx.globalAlpha = 0.4 + ratio * 0.5
   if (laser) {
+    const charged = vfxCount('charged')
+    if (charged) drawVfx(ctx, 'charged', Math.floor(time * 16), 0, 0, 1.5 + ratio * 1.3, 1, 0.95, true)
     ctx.strokeStyle = '#7ef0ff'
     for (let i = 0; i < 3; i++) {
       const a0 = time * 10 + i * 2.1
@@ -1362,9 +1423,12 @@ function drawCharge(ctx: CanvasRenderingContext2D, x: number, y: number, id: str
   ctx.restore()
 }
 
-function drawBbq(ctx: CanvasRenderingContext2D, x: number, y: number, facing: number, life: number): void {
+function drawBbq(ctx: CanvasRenderingContext2D, x: number, y: number, facing: number, life: number, plasma: boolean): void {
+  const alpha = clamp(life / 0.22, 0, 1)
+  const clip = plasma ? 'muzzle-ion' : 'muzzle-fire'
+  if (vfxCount(clip)) drawVfx(ctx, clip, 1, x + facing * 22, y - 18, 1.45, facing, alpha, true, -0.65 * facing)
   ctx.save()
-  ctx.globalAlpha = clamp(life / 0.22, 0, 1)
+  ctx.globalAlpha = alpha
   ctx.strokeStyle = '#ffe14a'
   ctx.lineWidth = 2
   for (let i = 0; i < 5; i++) {
@@ -1374,4 +1438,31 @@ function drawBbq(ctx: CanvasRenderingContext2D, x: number, y: number, facing: nu
     ctx.stroke()
   }
   ctx.restore()
+}
+
+function drawBurst(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  r: number,
+  k: number,
+  clip: string,
+  additive: boolean,
+): boolean {
+  const n = vfxCount(clip)
+  if (!n) return false
+  const fw = clip === 'sv-explosion' ? 112 : clip === 'explosion-large' ? 128 : 64
+  const frame = Math.min(n - 1, Math.floor(k * n))
+  const alpha = k < 0.72 ? 1 : (1 - k) / 0.28
+  return drawVfx(ctx, clip, frame, x, y, Math.max(0.85, (r * 2.15) / fw), 1, alpha, additive)
+}
+
+function drawHalo(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, k: number): void {
+  const shock = vfxCount('shock')
+  if (shock) {
+    const frame = Math.min(shock - 1, Math.floor(k * shock))
+    drawVfx(ctx, 'shock', frame, x, y, Math.max(1, (r * 2.4) / 100), 1, 0.9, true, 0, 0.42)
+  }
+  const ring = vfxCount('ring')
+  if (ring) drawVfx(ctx, 'ring', Math.floor(k * 8), x, y - r * 0.25, Math.max(0.8, (r * 1.5) / 100), 1, 1 - k * 0.3, true)
 }

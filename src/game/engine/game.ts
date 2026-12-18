@@ -31,6 +31,7 @@ import type {
   Loot,
   Particle,
   Phase,
+  SpriteFx,
   Warning,
 } from '../types'
 import { updateEnemyAI, type AiCtx } from './ai'
@@ -152,6 +153,7 @@ export class Game implements AiCtx {
   bbq = 0
   recoilVis = 0
   decals: DecalFx[] = []
+  spriteFx: SpriteFx[] = []
   cutin = 0
   landT = 0
   dashT = 0
@@ -1736,7 +1738,8 @@ export class Game implements AiCtx {
     const sun = spec.skillId === 'orb'
     const boomColor = nuke ? '#9be7ff' : sun ? '#ffd15a' : spec.element === 'elec' ? '#d7c2ff' : spec.element === 'light' ? '#fff3bf' : '#ffb15a'
     const style = nuke ? 'dome' : sun ? 'sun' : spec.element === 'fire' || spec.skillId === 'grenade' ? 'fire' : undefined
-    this.booms.push({ x, z, r: radius, life: nuke ? 0.55 : sun ? 0.48 : 0.32, max: nuke ? 0.55 : sun ? 0.48 : 0.32, color: boomColor, style })
+    const boomLife = nuke ? 0.55 : sun ? 0.48 : 0.54
+    this.booms.push({ x, z, r: radius, life: boomLife, max: boomLife, color: boomColor, style })
     if (nuke) {
       this.decals.push({ kind: 'shock', x, z, rx: radius, life: 0.45, max: 0.45, color: '#fff6d0' })
     }
@@ -1895,6 +1898,8 @@ export class Game implements AiCtx {
     this.beams = this.beams.filter((b) => b.life > 0)
     for (const b of this.booms) b.life -= dt
     this.booms = this.booms.filter((b) => b.life > 0)
+    for (const s of this.spriteFx) s.life -= dt
+    this.spriteFx = this.spriteFx.filter((s) => s.life > 0)
     for (const g of this.ghosts) g.life -= dt
     this.ghosts = this.ghosts.filter((g) => g.life > 0)
   }
@@ -1919,6 +1924,7 @@ export class Game implements AiCtx {
     this.ghosts = []
     this.beams = []
     this.decals = []
+    this.spriteFx = []
     this.missileQ = []
     this.action = null
     audio.setFlame(false)
@@ -2524,6 +2530,20 @@ export class Game implements AiCtx {
     }
   }
 
+  private stamp(
+    clip: string,
+    x: number,
+    z: number,
+    y: number,
+    life: number,
+    scale: number,
+    additive: boolean,
+    facing: 1 | -1,
+  ): void {
+    this.spriteFx.push({ clip, x, z, y, life, max: life, scale, facing, additive, spin: 0 })
+    if (this.spriteFx.length > 64) this.spriteFx.splice(0, this.spriteFx.length - 64)
+  }
+
   private brass(x: number, z: number, y: number, facing: number): void {
     this.fx({
       x,
@@ -2540,6 +2560,15 @@ export class Game implements AiCtx {
   }
 
   private impactSparks(e: Actor, element: Element, heavy: boolean, skillId: string): void {
+    const sign = Math.sign(e.x - this.player.x)
+    const facing: 1 | -1 = sign < 0 ? -1 : 1
+    const y = e.y + e.height * 0.55
+    const plasma = this.buffT > 0
+    if (skillId === 'laser') this.stamp('hits', e.x, e.z, y, 0.22, 2.2, true, facing)
+    else if (skillId === 'kick') this.stamp('slash', e.x, e.z, y, 0.18, 1.7, true, facing)
+    else if (skillId === 'basic' || (skillId === 'gatling' && Math.random() < 0.55)) {
+      this.stamp(plasma ? 'muzzle-ion' : 'muzzle-fire', e.x, e.z, y, 0.1, skillId === 'gatling' ? 1.05 : 1.25, true, facing)
+    }
     if ((skillId === 'gatling' || skillId === 'flame') && Math.random() > 0.28) return
     const color =
       skillId === 'gatling' ? '#ffe14a' : element === 'fire' ? '#ff8a3a' : element === 'elec' ? '#9be7ff' : element === 'light' ? '#fff3bf' : '#fff6ea'

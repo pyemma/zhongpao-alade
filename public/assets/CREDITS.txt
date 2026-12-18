@@ -8,3 +8,11 @@ https://opengameart.org/content/pixel-character-with-gun
 Goblin monster
 by Imogia, remixed from MoikMellah's Goblin Corps (CC0).
 https://opengameart.org/content/goblin-monster
+
+Skill effects in public/assets/vfx/ are CC0 pixel sheets. If one fails to load, the drawn effect stays.
+
+Reactorcore — muzzle flashes (yellow fire, blue ion, torch) and blade impact flashes.
+ansimuz — Sideview Sci-Fi explosion, sv-explosion.png.
+9KeyStudio — large and medium explosion animations.
+CodeManu — Pixel FX pack (OpenGameArt CC0): flame, lightning, shockwave, energy ring.
+Master484 — lightning weapon segments, with the red guide lines left out.
