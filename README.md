@@ -48,6 +48,6 @@ npm run preview
 
 调试：地址加上 `?debug=1`，关卡里按 `P` 清掉当前房间。`?boot=forest` 或 `?boot=factory` 会直接进关。`?tab=dungeon` 打开地下城分页。
 
-角色和哥布林用的是 CC0 像素图，放在 `public/assets/`。枪手枪的原画是 thekingphoenix，图集由 Bonsaiheldin 整理；哥布林是 Imogia 基于 MoikMellah 的重绘。技能特效图在 `public/assets/vfx/`，作者是 Reactorcore、ansimuz、9KeyStudio、CodeManu 和 Master484，都是 CC0。出处写在 `public/assets/CREDITS.txt`。图还没载入时，技能仍用程序绘制的光效。换单张图可以走 `src/game/assets/AssetRegistry.ts` 的 `loadSprite`。
+枪炮师新版动作帧在 `public/assets/player-v2/`：统一 `160×160` 点阵帧、共享脚底锚点，包含待机、跑动、冲刺、跳跃、下落、开火、蓄力、膝撞、受击、倒地，以及供重武器叠加的无武器瞄准/蓄力身体。配套重武器在 `public/assets/weapons-v2/`，统一 `128×80` 画布。圣职、哥布林和其余旧素材仍放在 `public/assets/`，出处写在 `public/assets/CREDITS.txt`。技能特效图在 `public/assets/vfx/`，图还没载入时，技能仍用程序绘制的光效。换单张图可以走 `src/game/assets/AssetRegistry.ts` 的 `loadSprite`。
 
-职业和技能数据集中在 `src/game/data/classes.ts`、`src/game/data/skills.ts`。狂战士和元素师只注册了资料，还不能进关。
+职业和技能数据集中在 `src/game/data/classes.ts`、`src/game/data/skills.ts`。枪炮师和圣职可以进关；狂战士和元素师只注册了资料，还不能进关。

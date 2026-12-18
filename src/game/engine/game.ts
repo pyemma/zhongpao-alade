@@ -369,9 +369,26 @@ export class Game implements AiCtx {
       }
       return swing
     }
-    if (this.heavyArm()) return a?.kind === 'charge' ? 'player.bare0' : 'player.bare'
-    if (a?.kind === 'charge') return 'player.channel'
-    if (a?.skillId === 'satellite') return 'player.channel'
+    if (this.heavyArm()) {
+      if (a?.kind === 'charge') {
+        const n = rowLen('player.bareCharge')
+        if (n > 1) {
+          const cap = a.skillId === 'laser' ? TUNE.laser.charge : TUNE.orb.charge
+          const i = Math.min(n - 1, Math.floor((a.t / Math.max(0.01, cap)) * n))
+          return `player.bareCharge.${i}`
+        }
+        return 'player.bare0'
+      }
+      return 'player.bare'
+    }
+    if (a?.kind === 'charge' || a?.skillId === 'satellite') {
+      const n = rowLen('player.channel')
+      if (n > 1) {
+        const i = Math.min(n - 1, Math.floor((a.t / Math.max(0.01, a.dur)) * n))
+        return `player.channel.${i}`
+      }
+      return 'player.channel'
+    }
     if (a?.skillId === 'cannon' || a?.skillId === 'flame' || a?.skillId === 'gatling') return 'player.fire'
     if (a && (a.kind === 'basic' || a.kind === 'air' || a.kind === 'dashshot' || this.muzzle > 0.01)) return 'player.fire'
     if (p.y > 6) {

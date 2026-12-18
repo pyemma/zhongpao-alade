@@ -4,3 +4,6 @@ dist
 *.local
 .vite
 *.tsbuildinfo
+
+# Local generated-art review sheets and screenshots
+art-review/

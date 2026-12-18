@@ -16,13 +16,13 @@ export function installGearSheets(): Promise<void> {
 async function load(): Promise<void> {
   assets.ensure()
   const [cannon, shell, rocket, extruder, rail, flamer, smg, core, biped, mech, tank, boss] = await Promise.all([
-    tryImage('/assets/weapons/siege-cannon.png'),
+    tryImage('/assets/weapons-v2/cannon.png'),
     tryImage('/assets/weapons/shell.png'),
     tryImage('/assets/weapons/nuke-rocket.png'),
-    tryImage('/assets/weapons/particle-cannon.png'),
-    tryImage('/assets/weapons/railgun.png'),
-    tryImage('/assets/weapons/flamer.png'),
-    tryImage('/assets/weapons/smg.png'),
+    tryImage('/assets/weapons-v2/quantum.png'),
+    tryImage('/assets/weapons-v2/laser.png'),
+    tryImage('/assets/weapons-v2/flame.png'),
+    tryImage('/assets/weapons-v2/gatling.png'),
     tryImage('/assets/weapons/core-a.png'),
     tryImage('/assets/enemies/biped.png'),
     tryImage('/assets/enemies/mech.png'),
@@ -30,15 +30,18 @@ async function load(): Promise<void> {
     tryImage('/assets/enemies/boss-robot.png'),
   ])
 
-  if (cannon) assets.register('gear.cannon', grip(cannon))
+  // V2 weapons share a 128x80 canvas; the grip sits inside the rear housing
+  // so the launcher's hands disappear behind the weapon body.
+  const v2Grip = { ax: 28, ay: 42 }
+  if (cannon) assets.register('gear.cannon', grip(cannon, v2Grip))
   if (shell && rocket) assets.register('gear.shell', sideShell(rocket, shell))
   else if (shell) assets.register('gear.shell', center(shell))
   if (rocket && shell) assets.register('gear.missile', fallingMissile(rocket, shell))
   else if (rocket) assets.register('gear.missile', noseDown(rocket))
-  if (extruder) assets.register('gear.extruder', grip(extruder))
-  if (rail) assets.register('gear.laser', grip(rail))
-  if (flamer) assets.register('gear.flame', grip(flamer))
-  if (smg) assets.register('gear.gatling', grip(smg))
+  if (extruder) assets.register('gear.extruder', grip(extruder, v2Grip))
+  if (rail) assets.register('gear.laser', grip(rail, v2Grip))
+  if (flamer) assets.register('gear.flame', grip(flamer, v2Grip))
+  if (smg) assets.register('gear.gatling', grip(smg, v2Grip))
   if (core) registerStrip('gear.core', core, 36, 36)
 
   if (biped) registerFoes('enemy.suicide', 'suicide', sliceRow(biped, 80, 64, 7), 104, 18)
@@ -126,8 +129,9 @@ function flipY(img: HTMLImageElement): HTMLCanvasElement {
   return canvas
 }
 
-function grip(img: HTMLImageElement): SpriteAsset {
+function grip(img: HTMLImageElement, anchor?: { ax: number; ay: number }): SpriteAsset {
   const image = paint(img)
+  if (anchor) return { image, ax: anchor.ax, ay: anchor.ay }
   const box = bounds(image)
   return { image, ax: box.l, ay: ((box.t + box.b) / 2) | 0 }
 }

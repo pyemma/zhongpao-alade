@@ -1048,11 +1048,11 @@ function drawCastFx(ctx: CanvasRenderingContext2D, g: Game, cam: number): void {
     }
   }
   if (g.bbq > 0) drawBbq(ctx, tip.x, tip.y, a.facing, g.bbq, g.buffT > 0)
-  const gatling = act?.skillId === 'gatling' && act.kind === 'channel' ? heldMuzzle(ctx, 'gear.gatling', 2.45, tip.x, tip.y, a.facing) : null
-  const flameGun = act?.skillId === 'flame' && act.kind === 'channel' ? heldMuzzle(ctx, 'gear.flame', 2.55, tip.x, tip.y, a.facing) : null
+  const gatling = act?.skillId === 'gatling' && act.kind === 'channel' ? heldMuzzle(ctx, 'gear.gatling', body * 0.94, tip.x, tip.y, a.facing) : null
+  const flameGun = act?.skillId === 'flame' && act.kind === 'channel' ? heldMuzzle(ctx, 'gear.flame', body * 0.94, tip.x, tip.y, a.facing) : null
   const laserGun =
     act?.skillId === 'laser' && (act.kind === 'charge' || act.kind === 'recoil')
-      ? heldMuzzle(ctx, 'gear.laser', 1.55, tip.x, tip.y, a.facing)
+      ? heldMuzzle(ctx, 'gear.laser', body * 0.94, tip.x, tip.y, a.facing)
       : null
   if (act?.skillId === 'gatling' && act.kind === 'channel') {
     const flash = gatling ?? tip
@@ -1068,7 +1068,7 @@ function drawCastFx(ctx: CanvasRenderingContext2D, g: Game, cam: number): void {
   }
   if (g.cannonFlash > 0) {
     const real = assets.has('gear.cannon')
-    blit(ctx, assets.get(real ? 'gear.cannon' : 'prop.cannon'), tip.x, tip.y, real ? 2.45 : 2.35, a.facing < 0)
+    blit(ctx, assets.get(real ? 'gear.cannon' : 'prop.cannon'), tip.x, tip.y, real ? body * 0.94 : 2.35, a.facing < 0)
   }
   const planted =
     act?.skillId === 'orb' && (act.kind === 'charge' || act.kind === 'recoil')
@@ -1080,6 +1080,7 @@ function drawCastFx(ctx: CanvasRenderingContext2D, g: Game, cam: number): void {
           clamp(act.kind === 'charge' ? act.t / 0.8 : 1, 0, 1),
           g.time,
           act.kind === 'recoil' ? (1 - act.t / Math.max(0.01, act.dur)) * 28 : 0,
+          body,
         )
       : null
   if (act?.kind === 'charge') {
@@ -1099,7 +1100,8 @@ function heldMuzzle(
   if (!assets.has(key)) return null
   const spr = assets.get(key)
   blit(ctx, spr, x, y, scale, facing < 0)
-  return { x: x + facing * (spr.image.width - spr.ax) * scale, y }
+  // V2 weapon grip anchor sits below the barrel centreline.
+  return { x: x + facing * (spr.image.width - spr.ax) * scale, y: y - 8 * scale }
 }
 
 function drawArc(ctx: CanvasRenderingContext2D, arc: { points: { x: number; z: number; y: number }[]; life: number; max: number }, cam: number, time: number): void {
@@ -1615,16 +1617,16 @@ function drawExtruder(
   ratio: number,
   time: number,
   kick: number,
+  bodyScaleValue: number,
 ): { x: number; y: number } {
   const real = assets.has('gear.extruder')
   const gun = assets.get(real ? 'gear.extruder' : 'prop.extruder')
-  const scale = real ? 5.1 : 3.6
+  const scale = real ? bodyScaleValue * 0.98 : 3.6
   const rear = feetX + facing * (8 - kick)
-  // Thick barrel sits at waist height. The source sheet has a tether under the tube;
-  // clip that off and put a skid under the barrel so the gun reads as planted.
-  const barrelY = groundY - (real ? 52 : 40)
+  // Thick barrel sits at waist height, with a skid under it so the gun reads as planted.
+  const barrelY = groundY - (real ? 48 * bodyScaleValue : 40)
   const length = (gun.image.width - gun.ax) * scale
-  const belly = barrelY + (real ? 5.2 : 8) * scale
+  const belly = barrelY + (gun.image.height - gun.ay) * scale
   ctx.save()
   ctx.translate(rear + facing * length * 0.46, groundY)
   ctx.scale(1, 0.32)
@@ -1638,11 +1640,11 @@ function drawExtruder(
   ctx.rect(0, 0, VIEW_W, Math.max(0, belly))
   ctx.clip()
   blit(ctx, gun, rear, barrelY, scale, facing < 0)
-  if (assets.has('gear.core.0')) {
+  if (!real && assets.has('gear.core.0')) {
     const n = 11
     const frame = Math.floor(time * (7 + ratio * 12)) % n
     const core = assets.get(`gear.core.${frame}`)
-    blit(ctx, core, rear + facing * 26 * scale, barrelY, scale * 0.34, false)
+    blit(ctx, core, rear + facing * 35 * scale, barrelY, scale * 0.34, false)
   }
   ctx.restore()
   const drop = groundY - belly
@@ -1659,7 +1661,7 @@ function drawExtruder(
       ctx.fillRect(lx - 8, belly, 16, drop - 8)
     }
   }
-  const mouth = { x: rear + facing * length, y: barrelY }
+  const mouth = { x: rear + facing * length, y: real ? barrelY - 8 * scale : barrelY }
   if (vfxCount('black-hole')) return mouth
   ctx.save()
   ctx.translate(mouth.x, mouth.y)
