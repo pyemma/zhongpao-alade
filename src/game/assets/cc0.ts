@@ -31,55 +31,66 @@ async function load(): Promise<void> {
   installGunner(await loadImage('/assets/gunner.png'))
 }
 
-const HERO = 200
+const HERO = 160
+const HERO_AX = 80
+const HERO_AY = 156
 
-/** LuizMelo's Martial Hero strips. Returns false when a sheet is missing, so the old gunner stays. */
+/**
+ * Generated launcher strips in `public/assets/player-v2/`.
+ * Every frame shares the same feet anchor so poses do not drift when the
+ * cannon, hair, or a kicking leg changes the opaque bounding box.
+ * Returns false when a sheet is missing, so the old gunner stays as fallback.
+ */
 async function installHero(): Promise<boolean> {
-  const names = ['idle', 'run', 'jump', 'fall', 'hit', 'death', 'kick', 'bare'] as const
+  const names = ['idle', 'run', 'dash', 'jump', 'fall', 'fire', 'channel', 'hit', 'death', 'kick', 'bare'] as const
   let sheets: HTMLImageElement[]
   try {
-    sheets = await Promise.all(names.map((name) => loadImage(`/assets/player/${name}.png`)))
+    sheets = await Promise.all(names.map((name) => loadImage(`/assets/player-v2/${name}.png`)))
   } catch {
     return false
   }
-  const [idle, run, jump, fall, hit, death, kick, bare] = sheets.map((img, i) =>
-    strip(img, HERO, names[i] === 'bare' ? 1 : img.width / HERO),
+  const [idle, run, dash, jump, fall, fire, channel, hit, death, kick, bare] = sheets.map((img) =>
+    strip(img, HERO, img.width / HERO, { ax: HERO_AX, ay: HERO_AY }),
   )
   registerRow('player.idle', idle)
   registerRow('player.run', run)
+  registerRow('player.dash', dash)
   registerRow('player.jump', jump)
   registerRow('player.fall', fall)
+  registerRow('player.fire', fire)
+  registerRow('player.channel', channel)
   registerRow('player.hurt', hit)
   registerRow('player.down', death)
   assets.register('player.down', death[death.length - 1])
   registerRow('player.kick', kick)
-  registerRow('player.bare', bare)
+  // Bare frames 0-2 aim a heavy weapon; 3-7 progressively brace for a charge.
+  const bareAim = bare.slice(0, 3)
+  const bareCharge = bare.slice(3)
+  registerRow('player.bare', bareAim)
+  registerRow('player.bareCharge', bareCharge)
   assets.register('player.run1', run[0])
   assets.register('player.run2', run[Math.min(2, run.length - 1)])
-  assets.register('player.fire', idle[0])
-  assets.register('player.channel', idle[0])
-  assets.register('player.dash', run[0])
-  HANDS.set('player.bare.0', armPoint(bare[0]))
+  bareAim.forEach((frame, i) => HANDS.set(`player.bare.${i}`, handPoint(frame)))
+  bareCharge.forEach((frame, i) => HANDS.set(`player.bareCharge.${i}`, handPoint(frame)))
 
-  const stand = idle[0]
-  const aim = idle[0]
-  const crown = Math.max(1, stand.ay - stand.top)
+  const crown = Math.max(1, idle[0].ay - idle[0].top)
   LAUNCHER.scale = 148 / crown
-  LAUNCHER.muzzleX = aim.right - aim.ax
-  LAUNCHER.muzzleY = aim.ay - aim.rightY
+  // Fire-pose cannon mouth, measured from the shared feet anchor.
+  LAUNCHER.muzzleX = 66
+  LAUNCHER.muzzleY = 111
   LAUNCHER.crown = crown
 
   LOOPS['player.idle'] = { key: 'player.idle', n: idle.length, fps: 8 }
   LOOPS['player.run1'] = { key: 'player.run', n: run.length, fps: 12 }
   LOOPS['player.run2'] = { key: 'player.run', n: run.length, fps: 12 }
-  LOOPS['player.dash'] = { key: 'player.run', n: run.length, fps: 16 }
-  LOOPS['player.fire'] = { key: 'player.idle', n: idle.length, fps: 8 }
-  LOOPS['player.channel'] = { key: 'player.idle', n: idle.length, fps: 8 }
+  LOOPS['player.dash'] = { key: 'player.dash', n: dash.length, fps: 16 }
+  LOOPS['player.fire'] = { key: 'player.fire', n: fire.length, fps: 14 }
+  LOOPS['player.channel'] = { key: 'player.channel', n: channel.length, fps: 6 }
   LOOPS['player.jump'] = { key: 'player.jump', n: jump.length, fps: 8 }
   LOOPS['player.fall'] = { key: 'player.fall', n: fall.length, fps: 8 }
   LOOPS['player.hurt'] = { key: 'player.hurt', n: hit.length, fps: 14 }
-  LOOPS['player.bare'] = { key: 'player.bare', n: 1, fps: 1 }
-  LOOPS['player.bare0'] = { key: 'player.bare', n: 1, fps: 1 }
+  LOOPS['player.bare'] = { key: 'player.bare', n: bareAim.length, fps: 10 }
+  LOOPS['player.bare0'] = { key: 'player.bareCharge', n: bareCharge.length, fps: 6 }
   return true
 }
 
@@ -154,7 +165,12 @@ export function rowLen(key: string): number {
   return n
 }
 
-function strip(img: HTMLImageElement, frame: number, count: number): Measured[] {
+function strip(
+  img: HTMLImageElement,
+  frame: number,
+  count: number,
+  anchor?: { ax: number; ay: number },
+): Measured[] {
   const frames: Measured[] = []
   for (let i = 0; i < count; i++) {
     const canvas = document.createElement('canvas')
@@ -163,41 +179,41 @@ function strip(img: HTMLImageElement, frame: number, count: number): Measured[] 
     const ctx = canvas.getContext('2d')!
     ctx.imageSmoothingEnabled = false
     ctx.drawImage(img, i * frame, 0, frame, frame, 0, 0, frame, frame)
-    frames.push(measure(canvas))
+    const measured = measure(canvas)
+    if (anchor) {
+      measured.ax = anchor.ax
+      measured.ay = anchor.ay
+    }
+    frames.push(measured)
   }
   return frames
 }
 
 /** Forward hand on an unarmed frame, in pixels right of the feet and above them. */
-function armPoint(frame: Measured): { dx: number; dy: number } {
+function handPoint(frame: Measured): { dx: number; dy: number } {
   const img = frame.image
   const ctx = img.getContext('2d')
-  if (!ctx) return { dx: 18, dy: 16 }
+  if (!ctx) return { dx: 46, dy: 98 }
   const { data, width, height } = ctx.getImageData(0, 0, img.width, img.height)
-  let top = height
-  let bottom = 0
-  for (let y = 0; y < height; y++) {
+  let bx = 0
+  const rows: number[] = []
+  // The hands are the rightmost opaque pixels in the upper-middle band;
+  // hair and coat tails sit further left, boots further down.
+  for (let y = Math.floor(height * 0.22); y < Math.floor(height * 0.72); y++) {
     for (let x = 0; x < width; x++) {
       if (data[(y * width + x) * 4 + 3] < 20) continue
-      if (y < top) top = y
-      if (y > bottom) bottom = y
-    }
-  }
-  const y0 = top + (((bottom - top) * 0.56) | 0)
-  const y1 = top + (((bottom - top) * 0.68) | 0)
-  let bx = 0
-  let by = y0
-  for (let y = y0; y <= y1; y++) {
-    for (let x = 0; x < width; x++) {
-      const i = (y * width + x) * 4
-      if (data[i + 3] < 20) continue
-      if (x >= bx) {
+      if (x > bx) {
         bx = x
-        by = y
+        rows.length = 0
+        rows.push(y)
+      } else if (x >= bx - 2) {
+        rows.push(y)
       }
     }
   }
-  return { dx: bx - frame.ax, dy: frame.ay - by }
+  const by = rows.length ? rows[rows.length >> 1] : Math.floor(height * 0.4)
+  // Grip slightly inside the fingertips so the weapon body covers the hands.
+  return { dx: bx - 4 - frame.ax, dy: frame.ay - by }
 }
 
 function installGunner(img: HTMLImageElement): void {
