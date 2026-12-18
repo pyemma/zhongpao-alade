@@ -262,6 +262,8 @@ export interface Particle {
   color: string
   size: number
   g: number
+  /** Soft round puff. Squares stay the default so sparks stay crisp. */
+  round?: boolean
 }
 
 export interface FloatText {
@@ -295,12 +297,27 @@ export interface BeamFx {
   tx: number
   tz: number
   vertical: boolean
+  /** Optional paint style. Missing means the original thin beam. */
+  style?: 'laser' | 'column' | 'pillar'
+  charged?: boolean
 }
 
 export interface BoomFx {
   x: number
   z: number
   r: number
+  life: number
+  max: number
+  color: string
+  /** Optional paint style. Missing means the original shock ring. */
+  style?: 'fire' | 'dome' | 'sun'
+}
+
+export interface DecalFx {
+  kind: 'scorch' | 'shock'
+  x: number
+  z: number
+  rx: number
   life: number
   max: number
   color: string

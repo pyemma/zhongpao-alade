@@ -24,6 +24,7 @@ import type {
   BeamFx,
   BoomFx,
   Bullet,
+  DecalFx,
   Element,
   FloatText,
   Ghost,
@@ -146,6 +147,11 @@ export class Game implements AiCtx {
   muzzle = 0
   muzzleColor = '#fff6c8'
   muzzleLen = 12
+  /** Visual-only timers. They do not change damage or cooldowns. */
+  buffPop = 0
+  bbq = 0
+  recoilVis = 0
+  decals: DecalFx[] = []
   cutin = 0
   landT = 0
   dashT = 0
@@ -529,6 +535,11 @@ export class Game implements AiCtx {
     this.time += dt
     this.shake = Math.max(0, this.shake - dt * 1.8)
     this.flash = Math.max(0, this.flash - dt * 1.5)
+    this.buffPop = Math.max(0, this.buffPop - dt)
+    this.bbq = Math.max(0, this.bbq - dt)
+    this.recoilVis = Math.max(0, this.recoilVis - dt)
+    for (const d of this.decals) d.life -= dt
+    this.decals = this.decals.filter((d) => d.life > 0)
     this.fade = Math.max(0, this.fade - dt * 2.4)
     this.noticeT = Math.max(0, this.noticeT - dt)
     if (this.phase === 'town') return
@@ -580,7 +591,21 @@ export class Game implements AiCtx {
     if (p.invuln > 0) p.invuln -= dt
     if (p.flash > 0) p.flash -= dt
     if (p.saTimer > 0) p.saTimer -= dt
-    if (this.buffT > 0) this.buffT -= dt
+    if (this.buffT > 0) {
+      this.buffT -= dt
+      if (Math.random() < 0.22) {
+        this.fx({
+          x: p.x + rand(-16, 16),
+          z: p.z + rand(-8, 8),
+          y: rand(2, 10),
+          vy: rand(28, 70),
+          vx: rand(-12, 12),
+          color: Math.random() > 0.5 ? '#ffe08a' : '#fff6d0',
+          life: rand(0.35, 0.6),
+          size: 2,
+        })
+      }
+    }
     if (this.killHaste > 0) this.killHaste -= dt
     if (this.chainCd > 0) this.chainCd -= dt
     if (this.cdrText > 0) this.cdrText -= dt
@@ -826,6 +851,7 @@ export class Game implements AiCtx {
     if ((this.cooldowns.buff ?? 0) > 0 || this.player.dead) return
     if (this.action && !this.action.cancelable) return
     this.buffT = TUNE.buff.dur
+    this.buffPop = 0.34
     this.startCd('buff', SKILLS.buff.cd)
     audio.buff()
     this.floatText(this.player.x, this.player.z, this.player.y + 64, '潜能爆发', '#ffe08a', 16)
@@ -1086,7 +1112,9 @@ export class Game implements AiCtx {
         shake: 0.28 + ratio * 0.45,
       })
     }
-    const beamColor = ratio > 0.8 ? '#fff6d0' : '#9be7ff'
+    const charged = ratio > 0.55
+    const beamColor = charged ? '#fff6d0' : '#9be7ff'
+    if (charged) this.recoilVis = 0.16
     this.beams.push({
       x: p.x + p.facing * 24,
       z: p.z,
@@ -1094,12 +1122,14 @@ export class Game implements AiCtx {
       len: 980,
       dir: p.facing,
       thick: 10 + ratio * 18,
-      life: 0.32,
-      max: 0.32,
+      life: 0.42,
+      max: 0.42,
       color: beamColor,
       tx: 0,
       tz: 0,
       vertical: false,
+      style: 'laser',
+      charged,
     })
     for (let i = 0; i < 12; i++) {
       this.fx({
@@ -1213,10 +1243,12 @@ export class Game implements AiCtx {
       if (!a.fired && a.t >= 0.1) {
         a.fired = true
         const p = this.player
+        let launched = false
         for (const e of this.actors) {
           if (e.dead) continue
           const dx = (e.x - p.x) * p.facing
           if (dx > -8 && dx < 82 && Math.abs(e.z - p.z) < 48 && e.y < 86) {
+            launched = true
             this.hurtEnemy(e, {
               coeff: TUNE.kick,
               element: 'phys',
@@ -1229,6 +1261,7 @@ export class Game implements AiCtx {
             })
           }
         }
+        if (launched) this.bbq = 0.22
         this.fx({ x: p.x + p.facing * 36, z: p.z, y: 20, color: '#fff', life: 0.12, size: 4, vx: p.facing * 40 })
         for (let i = 0; i < 7; i++) {
           const ang = -0.9 + i * 0.28
@@ -1321,13 +1354,14 @@ export class Game implements AiCtx {
             y: 220,
             len: 220,
             dir: 1,
-            thick: 14,
-            life: 0.16,
-            max: 0.16,
-            color: '#ffe7a0',
+            thick: 18,
+            life: 0.2,
+            max: 0.2,
+            color: '#9be7ff',
             tx: target.x,
             tz: target.z,
             vertical: true,
+            style: 'column',
           })
           this.fx({
             x: target.x + rand(-8, 8),
@@ -1339,12 +1373,15 @@ export class Game implements AiCtx {
             size: 3,
           })
           if (a.shot % 3 === 0) {
-            this.booms.push({ x: target.x, z: target.z, r: 28, life: 0.16, max: 0.16, color: '#ffe7a0' })
+            this.booms.push({ x: target.x, z: target.z, r: 34, life: 0.22, max: 0.22, color: '#ff8a3a', style: 'fire' })
           }
         }
         a.shot++
       }
-      if (a.t >= a.dur) this.action = null
+      if (a.t >= a.dur) {
+        this.flash = Math.max(this.flash, 0.55)
+        this.action = null
+      }
       return
     }
     if (a.t >= a.dur) {
@@ -1382,11 +1419,25 @@ export class Game implements AiCtx {
         vx: p.facing * rand(30, 120),
         vy: rand(8, 70),
         vz: rand(-20, 20),
-        color: Math.random() > 0.55 ? '#ff8a3a' : Math.random() > 0.4 ? '#ffd36a' : '#fff2c0',
+        color: this.buffT > 0 ? (Math.random() > 0.45 ? '#7ef0ff' : '#e8fbff') : Math.random() > 0.55 ? '#ff8a3a' : Math.random() > 0.4 ? '#ffd36a' : '#fff2c0',
         life: rand(0.12, 0.32),
         size: Math.random() > 0.7 ? 4 : 2,
-        g: -40,
+        g: this.buffT > 0 ? 520 : -40,
       })
+      if (this.buffT > 0 && i % 2 === 0) {
+        this.fx({
+          x: p.x + p.facing * rand(20, 150),
+          z: p.z + rand(-16, 16),
+          y: rand(16, 34),
+          vy: rand(-8, 16),
+          vx: p.facing * rand(10, 40),
+          color: '#49d7ff',
+          life: 0.45,
+          size: 2,
+          g: 640,
+          round: true,
+        })
+      }
     }
   }
 
@@ -1530,9 +1581,10 @@ export class Game implements AiCtx {
             vx: -b.vx * 0.04,
             vy: rand(10, 36),
             color: Math.random() > 0.5 ? '#d9d3c6' : '#8a8f86',
-            life: 0.32,
-            size: 3,
-            g: -20,
+            life: 0.38,
+            size: 4,
+            g: -12,
+            round: true,
           })
         }
         if (b.y <= 0 && b.vy < 0) {
@@ -1680,9 +1732,17 @@ export class Game implements AiCtx {
         }
       }
     }
-    const boomColor = spec.element === 'elec' ? '#d7c2ff' : spec.element === 'light' ? '#fff3bf' : '#ffb15a'
     const nuke = spec.skillId === 'nuke'
-    this.booms.push({ x, z, r: radius, life: nuke ? 0.48 : 0.32, max: nuke ? 0.48 : 0.32, color: boomColor })
+    const sun = spec.skillId === 'orb'
+    const boomColor = nuke ? '#9be7ff' : sun ? '#ffd15a' : spec.element === 'elec' ? '#d7c2ff' : spec.element === 'light' ? '#fff3bf' : '#ffb15a'
+    const style = nuke ? 'dome' : sun ? 'sun' : spec.element === 'fire' || spec.skillId === 'grenade' ? 'fire' : undefined
+    this.booms.push({ x, z, r: radius, life: nuke ? 0.55 : sun ? 0.48 : 0.32, max: nuke ? 0.55 : sun ? 0.48 : 0.32, color: boomColor, style })
+    if (nuke) {
+      this.decals.push({ kind: 'shock', x, z, rx: radius, life: 0.45, max: 0.45, color: '#fff6d0' })
+    }
+    if (sun) {
+      this.decals.push({ kind: 'scorch', x, z, rx: radius * 0.72, life: 2.1, max: 2.1, color: '#ff6a2a' })
+    }
     if (nuke || radius > 70) {
       this.booms.push({ x, z, r: radius * 0.55, life: 0.22, max: 0.22, color: '#fff6d0' })
     }
@@ -1693,13 +1753,14 @@ export class Game implements AiCtx {
         y: 0,
         len: 240,
         dir: 1,
-        thick: 18,
+        thick: 16,
         life: 0.42,
         max: 0.42,
-        color: '#fff6c0',
+        color: '#f4fff8',
         tx: x,
         tz: z,
         vertical: true,
+        style: 'pillar',
       })
     }
     const bits = nuke ? 22 : 12
@@ -1857,6 +1918,7 @@ export class Game implements AiCtx {
     this.arcs = []
     this.ghosts = []
     this.beams = []
+    this.decals = []
     this.missileQ = []
     this.action = null
     audio.setFlame(false)
@@ -2440,6 +2502,7 @@ export class Game implements AiCtx {
       color: p.color,
       size: p.size ?? 2,
       g: p.g ?? 0,
+      round: p.round,
     })
     if (this.particles.length > 520) this.particles.splice(0, this.particles.length - 520)
   }
@@ -2478,7 +2541,8 @@ export class Game implements AiCtx {
 
   private impactSparks(e: Actor, element: Element, heavy: boolean, skillId: string): void {
     if ((skillId === 'gatling' || skillId === 'flame') && Math.random() > 0.28) return
-    const color = element === 'fire' ? '#ff8a3a' : element === 'elec' ? '#9be7ff' : element === 'light' ? '#fff3bf' : '#fff6ea'
+    const color =
+      skillId === 'gatling' ? '#ffe14a' : element === 'fire' ? '#ff8a3a' : element === 'elec' ? '#9be7ff' : element === 'light' ? '#fff3bf' : '#fff6ea'
     const n = heavy ? 6 : 3
     const dir = Math.sign(e.x - this.player.x || this.player.facing)
     for (let i = 0; i < n; i++) {
