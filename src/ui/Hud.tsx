@@ -122,8 +122,8 @@ export function Hud({ snap }: { snap: GameSnap }) {
       <p className="hintline">
         {priest
           ? profile.settings.wasd
-            ? '圣职 · X 十字斩 · Z 惩戒 · 1 治愈 · 2 守护 · 3 坚毅 · F 迅捷 · Q 天罚 · R 强袭 · E 圣光 · 空格 祝福'
-            : '圣职 · X 十字斩 · Z 惩戒 · A 治愈 · S 守护 · D 坚毅 · F 迅捷 · Q 天罚 · W 强袭 · E 圣光 · 空格 祝福'
+            ? '圣职 · X 圣灵之槌 · Z 忏悔之锤 · 1 生命源泉 · 2 守护徽章 · 3 圣佑结界 · F 圣光十字 · Q 正义审判 · R 圣光球 · E 圣愈之风 · 空格 天籁之音'
+            : '圣职 · X 圣灵之槌 · Z 忏悔之锤 · A 生命源泉 · S 守护徽章 · D 圣佑结界 · F 圣光十字 · Q 正义审判 · W 圣光球 · E 圣愈之风 · 空格 天籁之音'
           : profile.settings.wasd
             ? '移动 WASD · 双击 A/D 冲刺 · X 攻击 · C 跳 · Z 膝撞 · 1/2/3/F/Q/R/E 技能 · 空格 潜能 · G 拾取'
             : '移动 方向键 · 双击 ←→ 冲刺 · X 攻击 · C 跳 · Z 膝撞 · A/S/D/F/Q/W/E 技能 · 空格 潜能 · G 拾取'}

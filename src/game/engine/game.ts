@@ -300,7 +300,7 @@ export class Game implements AiCtx {
     this.enterRoom(0)
     this.say(
       this.isPriest()
-        ? '先开祝福、守护和迅捷，再贴上去打。天罚光柱落下前自己走开。'
+        ? '先开天籁之音和守护徽章，再用圣光十字、圣光球和正义审判清场。'
         : '路线已重排。红圈落地前走开，先打掉萨满、维修机和狙击',
     )
     this.onChange()
@@ -357,8 +357,8 @@ export class Game implements AiCtx {
     }
     if (p.hitstun > 0) return `${body}.hurt`
     const a = this.action
-    if (a?.skillId === 'kick' || a?.skillId === 'hstrike' || a?.skillId === 'hbasic' || a?.skillId === 'hpillar') {
-      const heavy = body === 'priest' && (a.skillId === 'hstrike' || a.skillId === 'hpillar') && assets.has('priest.strike.1')
+    if (a?.skillId === 'kick' || a?.skillId === 'hstrike' || a?.skillId === 'hbasic' || a?.skillId === 'hpillar' || a?.skillId === 'hcross' || a?.skillId === 'horb') {
+      const heavy = body === 'priest' && (a.skillId === 'hstrike' || a.skillId === 'hpillar' || a.skillId === 'hcross' || a.skillId === 'horb') && assets.has('priest.strike.1')
       const swing = heavy ? 'priest.strike' : `${body}.kick`
       const n = rowLen(swing)
       if (n > 1) {
@@ -454,7 +454,7 @@ export class Game implements AiCtx {
       hint:
         this.phase === 'dungeon' && this.roomIndex === 0 && this.roomTime < 7
           ? this.isPriest()
-            ? '先开祝福和守护，天罚的光柱落下前自己走开'
+            ? '先开天籁之音和守护徽章，正义审判会落在前方敌人脚下'
             : '跳跃躲开地面红圈，上下走位躲开弹幕'
           : '',
       error: this.error,
@@ -1723,6 +1723,33 @@ export class Game implements AiCtx {
       b.x += b.vx * dt
       b.z += b.vz * dt
       b.y += b.vy * dt
+      if (b.skillId === 'hcross' || b.skillId === 'horb') {
+        this.fx({
+          x: b.x,
+          z: b.z,
+          y: b.y,
+          color: b.skillId === 'horb' ? '#fff6d0' : '#ffe08a',
+          life: 0.14,
+          size: b.skillId === 'horb' ? 4 : 3,
+        })
+      }
+      if (b.skillId === 'horb') {
+        const hit = this.actors.some(
+          (e) => !e.dead && Math.abs(b.x - e.x) < b.radius + e.radius && Math.abs(b.z - e.z) < 22 + e.radius * 0.3 && e.y < 168,
+        )
+        if (hit || b.life <= 0) {
+          const victim = this.actors.find(
+            (e) => !e.dead && Math.abs(b.x - e.x) < b.radius + e.radius + 8 && Math.abs(b.z - e.z) < 28 + e.radius * 0.3,
+          )
+          if (victim) {
+            b.x = victim.x
+            b.z = victim.z
+          }
+          this.burstHolyOrb(b)
+          b.life = -1
+        }
+        continue
+      }
       this.touchBullet(b)
     }
     if (this.bullets.length > 90) this.bullets.splice(0, this.bullets.length - 90)
@@ -1795,7 +1822,8 @@ export class Game implements AiCtx {
     for (const e of this.actors) {
       if (e.dead) continue
       const d = Math.hypot(e.x - x, (e.z - z) * 1.15)
-      if (d <= radius + e.radius * 0.25 && e.y < 140) {
+      const air = spec.skillId === 'hpillar' || spec.skillId === 'horb' || spec.skillId === 'hstrike' ? 320 : 140
+      if (d <= radius + e.radius * 0.25 && e.y < air) {
         const fall = 1 - (d / Math.max(1, radius)) * 0.28
         if (spec.flat) {
           this.hurtEnemy(e, { ...spec, flat: Math.max(1, Math.round(spec.flat * fall)) })
@@ -2889,13 +2917,11 @@ export class Game implements AiCtx {
 
   private holyAuras(): { id: string; name: string; t: number; color: string }[] {
     const rows = [
-      { id: 'hbless', name: '祝福', t: this.blessT, color: '#ffe08a' },
-      { id: 'hguard', name: '守护', t: this.guardT, color: '#9ad7ff' },
-      { id: 'hfort', name: '坚毅', t: this.fortT, color: '#ffd35a' },
-      { id: 'hswift', name: '迅捷', t: this.swiftT, color: '#b6ff8a' },
-      { id: 'hmight', name: '强袭', t: this.mightT, color: '#ff8a6a' },
-      { id: 'haura', name: '圣光', t: this.auraT, color: '#fff6d0' },
-      { id: 'hheal', name: '治愈', t: this.healT, color: '#7dffb0' },
+      { id: 'hbless', name: '天籁之音', t: this.blessT, color: '#ffe08a' },
+      { id: 'hguard', name: '守护徽章', t: this.guardT, color: '#9ad7ff' },
+      { id: 'hfort', name: '圣佑结界', t: this.fortT, color: '#ffd35a' },
+      { id: 'haura', name: '圣愈之风', t: this.auraT, color: '#fff6d0' },
+      { id: 'hheal', name: '生命源泉', t: this.healT, color: '#7dffb0' },
     ]
     return rows.filter((row) => row.t > 0)
   }
@@ -2944,17 +2970,17 @@ export class Game implements AiCtx {
       a.fired = true
       a.allowJump = true
       const step = a.step
-      this.holySwing(step === 2 ? 108 : 86, 50, {
+      this.holySwing(step === 2 ? 136 : 118, 58, {
         coeff: HOLY.basic[step],
-        element: this.auraT > 0 ? 'light' : 'phys',
+        element: 'light',
         skillId: 'hbasic',
         basic: true,
-        knock: [40, 56, 130][step],
-        launch: step === 2 ? 180 : 0,
-        hitstop: step === 2 ? 0.04 : 0.012,
-        shake: step === 2 ? 0.2 : 0.06,
+        knock: [48, 70, 150][step],
+        launch: step === 2 ? 280 : 0,
+        hitstop: step === 2 ? 0.05 : 0.016,
+        shake: step === 2 ? 0.28 : 0.08,
       })
-      this.holySlash(step === 2 ? 46 : 34)
+      this.holySlash(step === 2 ? 62 : 46)
       audio.kick()
     }
     if (a.t > a.dur * 0.58) a.cancelable = true
@@ -2969,33 +2995,33 @@ export class Game implements AiCtx {
     if (this.action && !this.action.cancelable && this.action.kind !== 'basic') return
     this.airUsed = true
     this.action = null
-    this.holySwing(92, 46, {
+    this.holySwing(118, 52, {
       coeff: HOLY.air,
-      element: this.auraT > 0 ? 'light' : 'phys',
+      element: 'light',
       skillId: 'hbasic',
       basic: true,
-      knock: 16,
-      launch: 220,
-      hitstop: 0.02,
-      shake: 0.1,
+      knock: 20,
+      launch: 280,
+      hitstop: 0.03,
+      shake: 0.14,
     })
-    this.holySlash(40)
+    this.holySlash(52)
     audio.kick()
   }
 
   private holyDash(): void {
     if (this.action && !this.action.cancelable && this.action.kind !== 'basic') return
     this.dashT = 0.04
-    this.holySwing(120, 54, {
+    this.holySwing(148, 60, {
       coeff: HOLY.dash,
-      element: this.auraT > 0 ? 'light' : 'phys',
+      element: 'light',
       skillId: 'hbasic',
       basic: true,
-      knock: 90,
-      hitstop: 0.04,
-      shake: 0.22,
+      knock: 110,
+      hitstop: 0.05,
+      shake: 0.28,
     })
-    this.holySlash(52)
+    this.holySlash(64)
     audio.kick()
     this.action = {
       kind: 'dashshot',
@@ -3043,18 +3069,34 @@ export class Game implements AiCtx {
   private tickHolyStrike(a: ActionState): void {
     if (!a.fired && a.t >= 0.1) {
       a.fired = true
-      this.holySwing(104, 56, {
+      const p = this.player
+      const x = p.x + p.facing * 56
+      this.explode(x, p.z, HOLY.strike.radius, {
         coeff: HOLY.strike.coeff,
         element: 'light',
         skillId: 'hstrike',
         launch: HOLY.strike.launch,
-        knock: 24,
+        knock: 36,
         hitstun: 0.5,
-        hitstop: 0.05,
-        shake: 0.32,
+        hitstop: 0.07,
+        shake: 0.42,
       })
-      this.holySlash(58)
-      this.booms.push({ x: this.player.x + this.player.facing * 48, z: this.player.z, r: 46, life: 0.2, max: 0.2, color: '#fff3bf' })
+      this.holySlash(72)
+      this.beams.push({
+        x,
+        z: p.z,
+        y: 0,
+        len: 180,
+        dir: 1,
+        thick: 22,
+        life: 0.28,
+        max: 0.28,
+        color: '#fff6d0',
+        tx: x,
+        tz: p.z,
+        vertical: true,
+        style: 'judgment',
+      })
     }
     if (a.t > 0.2) {
       a.cancelable = true
@@ -3080,6 +3122,14 @@ export class Game implements AiCtx {
     }
     if (id === 'hpillar') {
       this.beginPillar()
+      return
+    }
+    if (id === 'hcross') {
+      this.beginHolyShot('hcross')
+      return
+    }
+    if (id === 'horb') {
+      this.beginHolyShot('horb')
       return
     }
     if (id === 'hheal') {
@@ -3150,8 +3200,20 @@ export class Game implements AiCtx {
     this.startCd('hpillar', def.cd)
     const p = this.player
     const radius = HOLY.pillar.radius
-    const x = clamp(p.x + p.facing * 180, 120, ROOM_W - 120)
-    const z = p.z
+    let target: Actor | null = null
+    let best = 460
+    for (const e of this.actors) {
+      if (e.dead || e.team !== 'enemy') continue
+      const ahead = (e.x - p.x) * p.facing
+      if (ahead < -40) continue
+      const d = dist2(p.x, p.z, e.x, e.z)
+      if (d < best) {
+        best = d
+        target = e
+      }
+    }
+    const x = clamp(target ? target.x : p.x + p.facing * 180, 120, ROOM_W - 120)
+    const z = target ? target.z : p.z
     this.warn({
       x,
       z,
@@ -3166,29 +3228,26 @@ export class Game implements AiCtx {
           coeff: HOLY.pillar.coeff,
           element: 'light',
           skillId: 'hpillar',
-          launch: 420,
-          knock: 30,
-          hitstop: 0.08,
-          shake: 0.55,
-          hitstun: 0.34,
+          launch: 520,
+          knock: 40,
+          hitstop: 0.1,
+          shake: 0.7,
+          hitstun: 0.4,
         })
-        if (this.player.y < 40 && dist2(this.player.x, this.player.z, x, z) < radius) {
-          this.hurtPlayer(Math.round(this.player.maxHp * 0.08), x)
-        }
         this.beams.push({
           x,
           z,
           y: 0,
-          len: 180,
+          len: 320,
           dir: 1,
-          thick: 14,
-          life: 0.36,
-          max: 0.36,
+          thick: 46,
+          life: 0.55,
+          max: 0.55,
           color: '#fff6d0',
           tx: x,
           tz: z,
           vertical: true,
-          style: 'pillar',
+          style: 'judgment',
         })
         audio.explosion(false)
       },
@@ -3208,6 +3267,71 @@ export class Game implements AiCtx {
       shot: 0,
     }
     audio.kick()
+  }
+
+  private beginHolyShot(id: 'hcross' | 'horb'): void {
+    if (this.player.hitstun > 0 || this.player.dead) return
+    if (this.action && !this.action.cancelable) {
+      this.buf = id
+      this.bufT = 0.28
+      return
+    }
+    const def = SKILLS[id]
+    if ((this.cooldowns[id] ?? 0) > 0) return
+    if (!this.spend(def.mp)) return
+    this.startCd(id, def.cd)
+    const p = this.player
+    const orb = id === 'horb'
+    this.bullets.push(
+      this.makeBullet({
+        kind: 'pellet',
+        x: p.x + p.facing * 36,
+        z: p.z,
+        y: orb ? 34 : 30,
+        vx: p.facing * (orb ? HOLY.orb.speed : HOLY.cross.speed),
+        life: orb ? HOLY.orb.life : HOLY.cross.life,
+        radius: orb ? 22 : 26,
+        coeff: orb ? HOLY.orb.coeff : HOLY.cross.coeff,
+        element: 'light',
+        skillId: id,
+        pierce: orb ? 1 : HOLY.cross.pierce,
+        knock: orb ? 20 : 48,
+        launch: orb ? 180 : 80,
+        hitstop: orb ? 0.04 : 0.03,
+        shake: orb ? 0.2 : 0.16,
+        hitstun: 0.22,
+        explodeR: orb ? HOLY.orb.radius : 0,
+      }),
+    )
+    this.action = {
+      kind: 'recoil',
+      skillId: id,
+      t: 0,
+      dur: 0.26,
+      step: 0,
+      fired: true,
+      queue: false,
+      cancelable: false,
+      allowJump: false,
+      allowMove: false,
+      superArmor: true,
+      shot: 0,
+    }
+    audio.kick()
+  }
+
+  private burstHolyOrb(b: Bullet): void {
+    this.explode(b.x, b.z, b.explodeR || HOLY.orb.radius, {
+      coeff: b.coeff,
+      element: 'light',
+      skillId: 'horb',
+      launch: 360,
+      knock: 28,
+      hitstop: 0.08,
+      shake: 0.48,
+      hitstun: 0.3,
+    })
+    audio.explosion(false)
   }
 
   private holySwing(reach: number, width: number, spec: HitSpec): void {

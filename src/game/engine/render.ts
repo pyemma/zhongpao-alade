@@ -119,6 +119,9 @@ export function renderGame(canvas: HTMLCanvasElement, g: Game): void {
   }
   drawables.sort((a, b) => a.z - b.z)
   for (const d of drawables) d.draw()
+  for (const b of g.bullets) {
+    if (b.skillId === 'hcross' || b.skillId === 'horb') drawBullet(ctx, b, cam, g.time)
+  }
 
   if (g.action?.skillId === 'satellite') {
     ctx.fillStyle = 'rgba(2, 6, 16, 0.4)'
@@ -800,6 +803,49 @@ function drawBullet(ctx: CanvasRenderingContext2D, b: Bullet, cam: number, time:
     return
   }
   const dir = Math.sign(b.vx || 1)
+  if (b.skillId === 'hcross') {
+    ctx.save()
+    ctx.translate(p.sx, p.sy)
+    ctx.rotate(dir * 0.08)
+    ctx.fillStyle = 'rgba(255, 196, 72, 0.28)'
+    ctx.fillRect(-dir * 46, -16, dir * 46, 32)
+    ctx.fillStyle = '#fff8e4'
+    ctx.fillRect(-8, -34, 16, 68)
+    ctx.fillRect(-30, -9, 60, 18)
+    ctx.fillStyle = '#ffd36a'
+    ctx.fillRect(-4, -28, 8, 56)
+    ctx.fillRect(-24, -4, 48, 8)
+    ctx.fillStyle = '#ffffff'
+    ctx.fillRect(-2, -22, 4, 44)
+    ctx.fillRect(-18, -2, 36, 4)
+    ctx.restore()
+    return
+  }
+  if (b.skillId === 'horb') {
+    const pulse = 22 + Math.sin(time * 12) * 3
+    ctx.fillStyle = 'rgba(255, 168, 48, 0.35)'
+    ctx.beginPath()
+    ctx.arc(p.sx - dir * 22, p.sy, pulse * 0.72, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.fillStyle = '#ffb43a'
+    ctx.beginPath()
+    ctx.arc(p.sx, p.sy, pulse + 8, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.fillStyle = '#fff6d0'
+    ctx.beginPath()
+    ctx.arc(p.sx, p.sy, pulse, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.fillStyle = '#ffffff'
+    ctx.beginPath()
+    ctx.arc(p.sx - 4, p.sy - 5, pulse * 0.38, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.strokeStyle = '#ffe08a'
+    ctx.lineWidth = 4
+    ctx.beginPath()
+    ctx.arc(p.sx, p.sy, pulse + 12, 0, Math.PI * 2)
+    ctx.stroke()
+    return
+  }
   if (b.skillId === 'gatling') {
     ctx.fillStyle = '#ff9a2a'
     ctx.globalAlpha = 0.85
@@ -829,7 +875,7 @@ function drawLoot(ctx: CanvasRenderingContext2D, x: number, z: number, y: number
 
 function drawBeamFx(
   ctx: CanvasRenderingContext2D,
-  b: { x: number; z: number; y: number; len: number; dir: number; thick: number; life: number; max: number; color: string; tx: number; tz: number; vertical: boolean; style?: 'laser' | 'column' | 'pillar'; charged?: boolean },
+  b: { x: number; z: number; y: number; len: number; dir: number; thick: number; life: number; max: number; color: string; tx: number; tz: number; vertical: boolean; style?: 'laser' | 'column' | 'pillar' | 'judgment'; charged?: boolean },
   cam: number,
   time: number,
 ): void {
@@ -837,6 +883,10 @@ function drawBeamFx(
   ctx.globalAlpha = alpha
   if (b.style === 'laser') {
     drawLaserBeam(ctx, b, cam, alpha)
+    return
+  }
+  if (b.style === 'judgment') {
+    drawJudgment(ctx, b, cam, time, alpha)
     return
   }
   if (b.style === 'column' || b.style === 'pillar') {
@@ -1273,6 +1323,51 @@ function drawLaserBeam(
     const frame = Math.min(pulse - 1, Math.floor((1 - alpha) * pulse))
     drawVfx(ctx, 'pulse', frame, p.sx, p.sy, b.charged ? 2.5 : 1.7, b.dir, alpha, true)
   }
+  ctx.globalAlpha = 1
+}
+
+function drawJudgment(
+  ctx: CanvasRenderingContext2D,
+  b: { tx: number; tz: number; thick: number },
+  cam: number,
+  time: number,
+  alpha: number,
+): void {
+  const p = project(b.tx, b.tz, 0, cam)
+  const thick = Math.max(18, b.thick)
+  const top = 8
+  const h = Math.max(24, p.gy - top)
+  ctx.save()
+  ctx.globalAlpha = alpha * 0.28
+  ctx.fillStyle = '#ffb43a'
+  ctx.fillRect(p.sx - thick * 1.7, top, thick * 3.4, h)
+  ctx.globalAlpha = alpha * 0.55
+  ctx.fillStyle = '#ffe08a'
+  ctx.fillRect(p.sx - thick, top, thick * 2, h)
+  ctx.globalAlpha = alpha * 0.92
+  ctx.fillStyle = '#fffdf2'
+  ctx.fillRect(p.sx - thick * 0.38, top, thick * 0.76, h)
+  ctx.globalAlpha = alpha
+  ctx.fillStyle = '#ffffff'
+  ctx.fillRect(p.sx - 3, top, 6, h)
+  ctx.translate(p.sx, p.gy)
+  ctx.scale(1, 0.42)
+  ctx.strokeStyle = '#ffe08a'
+  ctx.lineWidth = 5
+  ctx.globalAlpha = alpha * 0.9
+  ctx.beginPath()
+  ctx.ellipse(0, 0, thick * 2.4, thick * 2.4, 0, 0, Math.PI * 2)
+  ctx.stroke()
+  ctx.strokeStyle = '#fff6d0'
+  ctx.lineWidth = 2
+  for (let i = 0; i < 3; i++) {
+    const t = (time * 1.8 + i * 0.33) % 1
+    ctx.globalAlpha = alpha * (1 - t) * 0.8
+    ctx.beginPath()
+    ctx.ellipse(0, 0, thick * (1.2 + t * 2.2), thick * (1.2 + t * 2.2), 0, 0, Math.PI * 2)
+    ctx.stroke()
+  }
+  ctx.restore()
   ctx.globalAlpha = 1
 }
 

@@ -304,7 +304,7 @@ export interface BeamFx {
   tz: number
   vertical: boolean
   /** Optional paint style. Missing means the original thin beam. */
-  style?: 'laser' | 'column' | 'pillar'
+  style?: 'laser' | 'column' | 'pillar' | 'judgment'
   charged?: boolean
 }
 
