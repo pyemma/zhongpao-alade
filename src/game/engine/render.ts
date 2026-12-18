@@ -128,6 +128,7 @@ export function renderGame(canvas: HTMLCanvasElement, g: Game): void {
   }
   drawCastFx(ctx, g, cam)
   for (const beam of g.beams) drawBeamFx(ctx, beam, cam, g.time)
+  if (g.orbital) drawColumn(ctx, { tx: g.orbital.x, tz: g.orbital.z, thick: 16, style: 'column' }, cam, g.time, 0.95)
   for (const boom of g.booms) drawBoom(ctx, boom, cam)
   for (const fx of g.spriteFx) {
     const pr = project(fx.x, fx.z, fx.y, cam)
@@ -689,13 +690,28 @@ function drawBullet(ctx: CanvasRenderingContext2D, b: Bullet, cam: number, time:
   if (b.delay > 0) return
   const p = project(b.x, b.z, b.y, cam)
   shadow(ctx, project(b.x, b.z, 0, cam).sx, project(b.x, b.z, 0, cam).gy, 5)
-  if (b.kind === 'grenade') {
-    ctx.fillStyle = 'rgba(180,176,160,0.55)'
-    ctx.fillRect(p.sx - b.vx * 0.01, p.sy + 4, 4, 4)
-    ctx.fillStyle = '#6aaa45'
-    ctx.fillRect(p.sx - 4, p.sy - 4, 8, 8)
-    ctx.fillStyle = Math.floor(time * 16) % 2 === 0 ? '#ffd36a' : '#ff8a3a'
-    ctx.fillRect(p.sx - 2, p.sy - 7, 4, 3)
+  if (b.kind === 'shell') {
+    const flip = b.vx < 0
+    const blink = b.fuse > 0 && Math.floor(time * 14) % 2 === 0
+    blit(ctx, assets.get('prop.shell'), p.sx, p.sy, 2.15, flip)
+    if (b.fuse > 0) {
+      ctx.globalAlpha = 0.4
+      blit(ctx, assets.tint('prop.shell', blink ? '#ff3a32' : '#ffe14a'), p.sx, p.sy, 2.15, flip)
+      ctx.globalAlpha = 1
+    }
+    if (b.fuse > 0) {
+      const gnd = project(b.x, b.z, 0, cam)
+      const pulse = 16 + (0.35 - Math.min(0.35, b.fuse)) * 90
+      ctx.save()
+      ctx.translate(gnd.sx, gnd.gy)
+      ctx.scale(1, 0.45)
+      ctx.strokeStyle = blink ? '#ff3030' : '#ffe14a'
+      ctx.lineWidth = 2
+      ctx.beginPath()
+      ctx.ellipse(0, 0, pulse, pulse, 0, 0, Math.PI * 2)
+      ctx.stroke()
+      ctx.restore()
+    }
     return
   }
   if (b.kind === 'orb') {
@@ -826,9 +842,37 @@ function drawBeamFx(
   ctx.globalAlpha = 1
 }
 
-function drawBoom(ctx: CanvasRenderingContext2D, b: { x: number; z: number; r: number; life: number; max: number; color: string; style?: 'fire' | 'dome' | 'sun' }, cam: number): void {
+function drawBoom(ctx: CanvasRenderingContext2D, b: { x: number; z: number; r: number; life: number; max: number; color: string; style?: 'fire' | 'dome' | 'sun' | 'blast' }, cam: number): void {
   const p = project(b.x, b.z, 0, cam)
   const k = 1 - b.life / b.max
+  if (b.style === 'blast') {
+    drawBurst(ctx, p.sx, p.gy - b.r * 0.42, b.r * 2.05, k, 'explosion-large', false)
+    drawBurst(ctx, p.sx, p.gy - b.r * 0.2, b.r * 1.35, k, 'sv-explosion', false)
+    ctx.save()
+    ctx.translate(p.sx, p.gy)
+    ctx.globalAlpha = (1 - k) * 0.8
+    ctx.fillStyle = '#141210'
+    for (let i = 0; i < 7; i++) {
+      const ang = i * 0.9 + k
+      const rad = b.r * (0.35 + k * 1.15)
+      ctx.beginPath()
+      ctx.arc(Math.cos(ang) * rad * 0.4, -b.r * (0.2 + k * 0.7) + Math.sin(ang) * 10, rad * 0.55, 0, Math.PI * 2)
+      ctx.fill()
+    }
+    ctx.restore()
+    ctx.save()
+    ctx.translate(p.sx, p.gy)
+    ctx.scale(1, 0.42)
+    ctx.strokeStyle = '#ff2a22'
+    ctx.globalAlpha = 1 - k
+    ctx.lineWidth = 4
+    ctx.beginPath()
+    ctx.ellipse(0, 0, b.r * (0.3 + k * 1.05), b.r * (0.3 + k * 1.05), 0, 0, Math.PI * 2)
+    ctx.stroke()
+    ctx.restore()
+    ctx.globalAlpha = 1
+    return
+  }
   if (b.style === 'fire') {
     if (!drawBurst(ctx, p.sx, p.gy - b.r * 0.12, b.r, k, b.r >= 48 ? 'sv-explosion' : 'explosion-medium', false)) {
       drawFireball(ctx, p.sx, p.gy, b.r, k)
@@ -912,6 +956,11 @@ function drawCastFx(ctx: CanvasRenderingContext2D, g: Game, cam: number): void {
     }
   }
   if (act?.skillId === 'flame' && act.kind === 'channel') drawFlame(ctx, tip.x, tip.y, a.facing, g.time, g.buffT > 0)
+  if (g.cannonFlash > 0) blit(ctx, assets.get('prop.cannon'), tip.x, tip.y, 2.35, a.facing < 0)
+  if (act?.skillId === 'orb' && (act.kind === 'charge' || act.kind === 'recoil')) {
+    const kick = act.kind === 'recoil' ? (1 - act.t / Math.max(0.01, act.dur)) * 22 : 0
+    drawExtruder(ctx, tip.x - a.facing * kick, tip.y, a.facing, clamp(act.kind === 'charge' ? act.t / 0.8 : 1, 0, 1), g.time)
+  }
   if (act?.kind === 'charge') drawCharge(ctx, tip.x, tip.y, act.skillId, clamp(act.t / (act.skillId === 'laser' ? 0.86 : 0.8), 0, 1), g.time)
 }
 
@@ -960,8 +1009,8 @@ function drawGroundFx(ctx: CanvasRenderingContext2D, g: Game, cam: number): void
     drawLane(ctx, p.x, p.z, p.facing, 420, cam, g.time)
   }
   for (const b of g.bullets) {
-    if (b.kind !== 'grenade' || b.delay > 0 || b.y <= 2) continue
-    drawStripe(ctx, b.x, b.z, 26, cam, g.time)
+    if (b.kind !== 'shell' || b.fuse <= 0) continue
+    drawStripe(ctx, b.x, b.z, 22, cam, g.time)
   }
   for (const d of g.decals) {
     const fade = clamp(d.life / d.max, 0, 1)
@@ -1101,20 +1150,11 @@ function drawReticle(
     ctx.fillRect(rad * 0.62, -2, rad * 0.28, 4)
   }
   ctx.restore()
-  if (u > 0.42) {
-    const drop = c.gy - 230 * (1 - (u - 0.42) / 0.58)
-    ctx.strokeStyle = '#d8ffe4'
-    ctx.globalAlpha = 0.9
-    ctx.lineWidth = 2
-    ctx.beginPath()
-    ctx.moveTo(c.sx, drop)
-    ctx.lineTo(c.sx, c.gy - 6)
-    ctx.stroke()
-    ctx.fillStyle = '#f4fff8'
-    ctx.fillRect(c.sx - 4, drop, 8, 16)
-    ctx.fillStyle = '#7dffb0'
-    ctx.fillRect(c.sx - 2, drop + 12, 4, 6)
-  }
+  const nose = 36 + (c.gy - 36) * u
+  blit(ctx, assets.get('prop.missile'), c.sx, nose, 2.7, false)
+  const flicker = Math.floor(time * 18) % 2
+  ctx.fillStyle = flicker ? '#fff6ea' : '#ff7a22'
+  ctx.fillRect(c.sx - 5, nose - 214, 10, 12)
   ctx.globalAlpha = 1
 }
 
@@ -1331,36 +1371,35 @@ function drawStar(ctx: CanvasRenderingContext2D, x: number, y: number, facing: n
 }
 
 function drawFlame(ctx: CanvasRenderingContext2D, x: number, y: number, dir: number, time: number, plasma: boolean): void {
-  const len = 210
-  const wobble = Math.sin(time * 28) * 5
+  const len = 268
+  const wobble = Math.sin(time * 34) * 3
   const far = x + dir * len
   ctx.save()
-  ctx.globalAlpha = 0.35
+  ctx.globalAlpha = 0.28
   ctx.fillStyle = plasma ? '#8ea0b0' : '#6e6962'
   ctx.beginPath()
-  ctx.arc(far, y + wobble, 18, 0, Math.PI * 2)
-  ctx.arc(far - dir * 16, y + 10, 12, 0, Math.PI * 2)
+  ctx.arc(far, y + wobble, 10, 0, Math.PI * 2)
   ctx.fill()
-  ctx.globalAlpha = 0.92
+  ctx.globalAlpha = 0.94
   ctx.fillStyle = plasma ? '#1aa7ff' : '#ff6a1a'
   ctx.beginPath()
   ctx.moveTo(x, y)
-  ctx.lineTo(far, y - 28 + wobble)
-  ctx.lineTo(far, y + 28 + wobble)
+  ctx.lineTo(far, y - 16 + wobble)
+  ctx.lineTo(far, y + 16 + wobble)
   ctx.closePath()
   ctx.fill()
   ctx.fillStyle = plasma ? '#7ef0ff' : '#ffb43a'
   ctx.beginPath()
   ctx.moveTo(x, y)
-  ctx.lineTo(far - dir * 16, y - 12 + wobble * 0.4)
-  ctx.lineTo(far - dir * 16, y + 12 + wobble * 0.4)
+  ctx.lineTo(far - dir * 10, y - 6 + wobble * 0.3)
+  ctx.lineTo(far - dir * 10, y + 6 + wobble * 0.3)
   ctx.closePath()
   ctx.fill()
   ctx.fillStyle = '#fff'
   ctx.beginPath()
   ctx.moveTo(x, y)
-  ctx.lineTo(x + dir * 130, y - 4)
-  ctx.lineTo(x + dir * 130, y + 4)
+  ctx.lineTo(x + dir * 170, y - 3)
+  ctx.lineTo(x + dir * 170, y + 3)
   ctx.closePath()
   ctx.fill()
   ctx.restore()
@@ -1368,13 +1407,36 @@ function drawFlame(ctx: CanvasRenderingContext2D, x: number, y: number, dir: num
   const puff = plasma ? 'flame-plasma' : 'flame'
   const tn = vfxCount(torch)
   const pn = vfxCount(puff)
-  for (let i = 0; i < 5; i++) {
-    const u = 0.16 + i * 0.18
+  if (tn) drawVfx(ctx, torch, Math.floor(time * 20), x, y, 1.85, dir, 1, true)
+  for (let i = 0; i < 6; i++) {
+    const u = 0.18 + i * 0.14
     const px = x + dir * len * u
-    const py = y + Math.sin(time * 22 + i * 1.3) * (3 + i)
-    if (tn) drawVfx(ctx, torch, Math.floor(time * 16 + i), px, py, 1.15 + u * 0.85, dir, 0.95, true)
-    if (pn) drawVfx(ctx, puff, Math.floor(time * 11 + i * 2), px, py - 2, 0.5 + u * 0.4, dir, 0.82, true)
+    const py = y + Math.sin(time * 26 + i * 1.1) * (1.5 + i * 0.35)
+    if (tn) drawVfx(ctx, torch, Math.floor(time * 16 + i), px, py, 0.85 + u * 0.35, dir, 0.9, true)
+    if (pn) drawVfx(ctx, puff, Math.floor(time * 14 + i * 2), px, py - 2, 0.42 + u * 0.22, dir, 0.86, true)
   }
+}
+
+function drawExtruder(ctx: CanvasRenderingContext2D, x: number, y: number, facing: number, ratio: number, time: number): void {
+  blit(ctx, assets.get('prop.extruder'), x, y, 2.2, facing < 0)
+  const mouth = x + facing * 150
+  ctx.save()
+  ctx.translate(mouth, y)
+  ctx.strokeStyle = ratio > 0.72 ? '#ffb43a' : '#7ef0ff'
+  ctx.lineWidth = 2
+  ctx.globalAlpha = 0.55 + ratio * 0.4
+  for (let i = 0; i < 2; i++) {
+    ctx.beginPath()
+    ctx.ellipse(0, 0, 16 + i * 10, 8 + i * 5, time * (i ? -6 : 7), 0, Math.PI * 1.4)
+    ctx.stroke()
+  }
+  ctx.fillStyle = ratio > 0.72 ? '#ffd27a' : '#d8fbff'
+  ctx.globalAlpha = 0.85
+  ctx.beginPath()
+  ctx.arc(0, 0, 4 + ratio * 5, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.restore()
+  ctx.globalAlpha = 1
 }
 
 function drawCharge(ctx: CanvasRenderingContext2D, x: number, y: number, id: string, ratio: number, time: number): void {

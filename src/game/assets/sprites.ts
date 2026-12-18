@@ -1,4 +1,5 @@
 import { art, plate, rect, type SpriteSink } from './pixel'
+import { registerProps } from './props'
 
 const PAL: Record<string, string> = {
   i: '#966c4c',
@@ -381,11 +382,11 @@ export function registerSprites(sink: SpriteSink): void {
 ...GGwwwwwwGG.
 ....GGGGGGGG..
 `))
-  sink.register('skill.grenade', icon(`
-......nn......
-....oooooo....
-...oooooooo...
-....oooooo....
+  sink.register('skill.cannon', icon(`
+......rrrr....
+...nnnnnnrr...
+..nnMMMMnnr...
+...nnnnnn.....
 `))
   sink.register('skill.flame', icon(`
 ......yy......
@@ -460,6 +461,7 @@ export function registerSprites(sink: SpriteSink): void {
 `,
   }
   for (const [slot, src] of Object.entries(slots)) sink.register(`slot.${slot}`, icon(src))
+  registerProps(sink)
 }
 
 export function drawPortrait(ctx: CanvasRenderingContext2D, w: number, h: number, time: number): void {

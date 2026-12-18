@@ -110,6 +110,8 @@ interface HitSpec {
   burn?: number
   shock?: number
   noCrit?: boolean
+  /** Ignore super armor and dump a large chunk of break gauge. */
+  pierceSa?: boolean
 }
 
 const RANK_MULT: Record<string, number> = { C: 1, B: 1.05, A: 1.12, S: 1.22, SS: 1.32, SSS: 1.45 }
@@ -152,6 +154,9 @@ export class Game implements AiCtx {
   buffPop = 0
   bbq = 0
   recoilVis = 0
+  cannonFlash = 0
+  /** Independent orbital beam. The caster is free while this is set. */
+  orbital: { t: number; dur: number; shot: number; x: number; z: number } | null = null
   decals: DecalFx[] = []
   spriteFx: SpriteFx[] = []
   cutin = 0
@@ -315,7 +320,8 @@ export class Game implements AiCtx {
     const a = this.action
     if (a?.skillId === 'kick') return 'player.kick'
     if (a?.kind === 'charge') return 'player.channel'
-    if (a?.skillId === 'flame' || a?.skillId === 'gatling') return 'player.fire'
+    if (a?.skillId === 'satellite') return 'player.channel'
+    if (a?.skillId === 'cannon' || a?.skillId === 'flame' || a?.skillId === 'gatling') return 'player.fire'
     if (a && (a.kind === 'basic' || a.kind === 'air' || a.kind === 'dashshot' || this.muzzle > 0.01)) return 'player.fire'
     if (p.y > 6) return 'player.jump'
     if (this.dashT > 0) return 'player.dash'
@@ -540,6 +546,7 @@ export class Game implements AiCtx {
     this.buffPop = Math.max(0, this.buffPop - dt)
     this.bbq = Math.max(0, this.bbq - dt)
     this.recoilVis = Math.max(0, this.recoilVis - dt)
+    this.cannonFlash = Math.max(0, this.cannonFlash - dt)
     for (const d of this.decals) d.life -= dt
     this.decals = this.decals.filter((d) => d.life > 0)
     this.fade = Math.max(0, this.fade - dt * 2.4)
@@ -571,6 +578,7 @@ export class Game implements AiCtx {
     this.roomTime += dt
     this.updatePlayer(dt, edge)
     this.updateAction(dt)
+    this.updateOrbital(dt)
     this.updateMissiles(dt)
     this.updateEnemies(dt)
     this.updateBullets(dt)
@@ -900,10 +908,10 @@ export class Game implements AiCtx {
     this.startCd(id, def.cd)
     audio.setCharge(false, 0)
     if (id === 'gatling') this.beginGatling()
-    else if (id === 'grenade') this.beginGrenade()
+    else if (id === 'cannon') this.beginCannon()
     else if (id === 'flame') this.beginFlame()
     else if (id === 'nuke') this.beginNuke()
-    else if (id === 'satellite') this.beginCutin()
+    else if (id === 'satellite') this.beginSatellite()
   }
 
   private beginGatling(): void {
@@ -924,47 +932,48 @@ export class Game implements AiCtx {
     this.maybeMissiles()
   }
 
-  private beginGrenade(): void {
+  private beginCannon(): void {
     const p = this.player
-    for (let i = 0; i < TUNE.grenade.count; i++) {
-      this.bullets.push(
-        this.makeBullet({
-          kind: 'grenade',
-          x: p.x + p.facing * 20,
-          z: p.z,
-          y: 34,
-          vx: p.facing * (300 + i * 36),
-          vz: (i - 1) * 46,
-          vy: 430,
-          life: 2.2,
-          delay: i * 0.09,
-          coeff: TUNE.grenade.coeff,
-          element: 'fire',
-          skillId: 'grenade',
-          heavy: true,
-          explodeR: TUNE.grenade.radius,
-          burn: 3,
-          launch: 460,
-          knock: 30,
-          hitstop: 0.035,
-          shake: 0.28,
-        }),
-      )
-    }
+    this.bullets.push(
+      this.makeBullet({
+        kind: 'shell',
+        x: p.x + p.facing * 40,
+        z: p.z,
+        y: 30,
+        vx: p.facing * TUNE.cannon.speed,
+        life: TUNE.cannon.range / TUNE.cannon.speed,
+        radius: 18,
+        coeff: TUNE.cannon.coeff,
+        element: 'fire',
+        skillId: 'cannon',
+        heavy: true,
+        explodeR: TUNE.cannon.radius,
+        knock: 90,
+        launch: 260,
+        hitstop: 0.16,
+        shake: 0.74,
+        hitstun: 0.34,
+      }),
+    )
+    this.muzzle = 0.1
+    this.muzzleColor = '#ffe7a0'
+    this.muzzleLen = 22
+    this.cannonFlash = 0.18
+    this.recoilVis = 0.12
     this.maybeMissiles()
     audio.grenade()
     this.action = {
       kind: 'recoil',
-      skillId: 'grenade',
+      skillId: 'cannon',
       t: 0,
-      dur: 0.28,
+      dur: 0.16,
       step: 0,
       fired: true,
       queue: false,
-      cancelable: false,
-      allowJump: false,
-      allowMove: false,
-      superArmor: true,
+      cancelable: true,
+      allowJump: true,
+      allowMove: true,
+      superArmor: false,
       shot: 0,
     }
   }
@@ -1036,21 +1045,14 @@ export class Game implements AiCtx {
     }
   }
 
-  private beginCutin(): void {
-    this.cutin = 0.78
-    this.ultQueued = true
-    this.action = null
+  private beginSatellite(): void {
     audio.setFlame(false)
     audio.awaken()
-  }
-
-  private beginSatellite(): void {
-    this.ultQueued = false
     this.action = {
       kind: 'channel',
       skillId: 'satellite',
       t: 0,
-      dur: TUNE.satellite.dur,
+      dur: TUNE.satellite.cast,
       step: 0,
       fired: false,
       queue: false,
@@ -1059,6 +1061,18 @@ export class Game implements AiCtx {
       allowMove: false,
       superArmor: true,
       shot: 0,
+    }
+  }
+
+  private launchOrbital(): void {
+    const p = this.player
+    const first = this.nearestEnemy()
+    this.orbital = {
+      t: 0,
+      dur: TUNE.satellite.dur,
+      shot: 0,
+      x: first ? first.x : p.x + p.facing * 180,
+      z: first ? first.z : p.z,
     }
     this.maybeMissiles()
   }
@@ -1212,6 +1226,7 @@ export class Game implements AiCtx {
           size: 2,
         })
       }
+      if (a.skillId === 'orb' && ratio > 0.12) this.pullToMuzzle(TUNE.orb.pull * (0.35 + ratio * 0.85))
       if (a.t >= cap + 0.28) this.releaseCharge()
       return
     }
@@ -1335,53 +1350,8 @@ export class Game implements AiCtx {
       return
     }
     if (a.skillId === 'satellite' && a.kind === 'channel') {
-      const step = TUNE.satellite.dur / TUNE.satellite.ticks
-      while (a.shot < TUNE.satellite.ticks && a.t >= (a.shot + 1) * step) {
-        const target = this.nearestEnemy()
-        if (target) {
-          this.hurtEnemy(target, {
-            coeff: TUNE.satellite.coeff,
-            element: 'light',
-            skillId: 'satellite',
-            heavy: true,
-            knock: 12,
-            hitstun: 0.12,
-            hitstop: a.shot % 4 === 0 ? 0.04 : 0,
-            shake: a.shot % 4 === 0 ? 0.22 : 0.06,
-            burn: 1.2,
-          })
-          this.beams.push({
-            x: target.x,
-            z: target.z,
-            y: 220,
-            len: 220,
-            dir: 1,
-            thick: 18,
-            life: 0.2,
-            max: 0.2,
-            color: '#9be7ff',
-            tx: target.x,
-            tz: target.z,
-            vertical: true,
-            style: 'column',
-          })
-          this.fx({
-            x: target.x + rand(-8, 8),
-            z: target.z,
-            y: rand(8, 70),
-            vy: rand(20, 80),
-            color: Math.random() > 0.5 ? '#fff6c0' : '#ffb13b',
-            life: 0.22,
-            size: 3,
-          })
-          if (a.shot % 3 === 0) {
-            this.booms.push({ x: target.x, z: target.z, r: 34, life: 0.22, max: 0.22, color: '#ff8a3a', style: 'fire' })
-          }
-        }
-        a.shot++
-      }
       if (a.t >= a.dur) {
-        this.flash = Math.max(this.flash, 0.55)
+        this.launchOrbital()
         this.action = null
       }
       return
@@ -1394,12 +1364,12 @@ export class Game implements AiCtx {
 
   private flameTick(): void {
     const p = this.player
-    const reach = 176
+    const reach = TUNE.flame.reach
     for (const e of this.actors) {
       if (e.dead) continue
       const dx = (e.x - p.x) * p.facing
       const dz = Math.abs(e.z - p.z)
-      if (dx > 8 && dx < reach && dz < 38 + dx * 0.12 && e.y < 100) {
+      if (dx > 8 && dx < reach && dz < 16 + dx * 0.03 && e.y < 100) {
         this.hurtEnemy(e, {
           coeff: TUNE.flame.coeff,
           element: 'fire',
@@ -1415,8 +1385,8 @@ export class Game implements AiCtx {
     }
     for (let i = 0; i < 7; i++) {
       this.fx({
-        x: p.x + p.facing * rand(16, 160),
-        z: p.z + rand(-22, 22),
+        x: p.x + p.facing * rand(18, TUNE.flame.reach - 12),
+        z: p.z + rand(-10, 10),
         y: p.y + rand(8, 40),
         vx: p.facing * rand(30, 120),
         vy: rand(8, 70),
@@ -1570,41 +1540,8 @@ export class Game implements AiCtx {
       }
       b.age += dt
       b.life -= dt
-      if (b.kind === 'grenade') {
-        b.vy -= GRAVITY * dt
-        b.x += b.vx * dt
-        b.z += b.vz * dt
-        b.y += b.vy * dt
-        if (Math.random() < 0.65) {
-          this.fx({
-            x: b.x,
-            z: b.z,
-            y: Math.max(2, b.y),
-            vx: -b.vx * 0.04,
-            vy: rand(10, 36),
-            color: Math.random() > 0.5 ? '#d9d3c6' : '#8a8f86',
-            life: 0.38,
-            size: 4,
-            g: -12,
-            round: true,
-          })
-        }
-        if (b.y <= 0 && b.vy < 0) {
-          this.explode(b.x, b.z, b.explodeR, {
-            coeff: b.coeff,
-            element: 'fire',
-            skillId: 'grenade',
-            heavy: true,
-            burn: b.burn,
-            launch: b.launch,
-            knock: b.knock,
-            hitstop: b.hitstop,
-            shake: b.shake,
-            hitstun: 0.35,
-          })
-          audio.explosion(false)
-          b.life = -1
-        }
+      if (b.kind === 'shell') {
+        this.stepShell(b, dt)
         continue
       }
       if (b.kind === 'orb') {
@@ -1737,7 +1674,7 @@ export class Game implements AiCtx {
     const nuke = spec.skillId === 'nuke'
     const sun = spec.skillId === 'orb'
     const boomColor = nuke ? '#9be7ff' : sun ? '#ffd15a' : spec.element === 'elec' ? '#d7c2ff' : spec.element === 'light' ? '#fff3bf' : '#ffb15a'
-    const style = nuke ? 'dome' : sun ? 'sun' : spec.element === 'fire' || spec.skillId === 'grenade' ? 'fire' : undefined
+    const style = nuke ? 'dome' : sun ? 'sun' : spec.skillId === 'cannon' ? 'blast' : spec.element === 'fire' ? 'fire' : undefined
     const boomLife = nuke ? 0.55 : sun ? 0.48 : 0.54
     this.booms.push({ x, z, r: radius, life: boomLife, max: boomLife, color: boomColor, style })
     if (nuke) {
@@ -1746,7 +1683,7 @@ export class Game implements AiCtx {
     if (sun) {
       this.decals.push({ kind: 'scorch', x, z, rx: radius * 0.72, life: 2.1, max: 2.1, color: '#ff6a2a' })
     }
-    if (nuke || radius > 70) {
+    if ((nuke || radius > 70) && spec.skillId !== 'cannon') {
       this.booms.push({ x, z, r: radius * 0.55, life: 0.22, max: 0.22, color: '#fff6d0' })
     }
     if (nuke) {
@@ -1798,6 +1735,21 @@ export class Game implements AiCtx {
           w.x = a.x
           w.z = a.z
         }
+      }
+      if (w.color === '#ffd36a' && !w.fired && Math.random() < 0.85) {
+        const u = w.t / Math.max(0.01, w.delay)
+        this.fx({
+          x: w.x + rand(-6, 6),
+          z: w.z,
+          y: 20 + (1 - u) * 240,
+          vx: rand(-18, 18),
+          vy: rand(10, 36),
+          color: Math.random() > 0.4 ? '#f4f1ea' : '#c8c4bc',
+          life: 0.35,
+          size: 4,
+          round: true,
+          g: -20,
+        })
       }
       if (!w.fired && w.t >= w.delay) {
         w.fired = true
@@ -1925,6 +1877,7 @@ export class Game implements AiCtx {
     this.beams = []
     this.decals = []
     this.spriteFx = []
+    this.orbital = null
     this.missileQ = []
     this.action = null
     audio.setFlame(false)
@@ -2136,7 +2089,23 @@ export class Game implements AiCtx {
       e.burnDps = Math.max(e.burnDps, dps)
     }
     if (spec.shock) e.shock = Math.max(e.shock, spec.shock)
-    const sa = (e.superArmor || e.saTimer > 0) && e.broken <= 0
+    if (spec.pierceSa) {
+      if (!e.boss) {
+        e.superArmor = false
+        e.saTimer = 0
+        e.broken = Math.max(e.broken, 1.7)
+      } else if (e.breakMax > 0 && e.broken <= 0) {
+        e.breakGauge += e.breakMax * 0.46
+        if (e.breakGauge >= e.breakMax) {
+          e.breakGauge = 0
+          e.broken = 4.6
+          e.superArmor = false
+          this.floatText(e.x, e.z, e.y + e.height + 28, '虚弱', '#9ad7ff', 20)
+          audio.break()
+        }
+      }
+    }
+    const sa = !spec.pierceSa && (e.superArmor || e.saTimer > 0) && e.broken <= 0
     if (!sa) {
       e.hitstun = Math.max(e.hitstun, spec.hitstun ?? 0.16)
       const dir = Math.sign(e.x - this.player.x || this.player.facing)
@@ -2180,7 +2149,7 @@ export class Game implements AiCtx {
         shake: 0.14,
       })
     }
-    if (e.boss && e.broken <= 0 && e.breakMax > 0) {
+    if (e.boss && e.broken <= 0 && e.breakMax > 0 && !spec.pierceSa) {
       e.breakGauge += amount * 0.055
       if (e.breakGauge >= e.breakMax) {
         e.breakGauge = 0
@@ -2375,6 +2344,8 @@ export class Game implements AiCtx {
       explodeR: p.explodeR ?? 0,
       pull: p.pull ?? 0,
       charge: p.charge ?? 0,
+      fuse: p.fuse ?? 0,
+      stickId: p.stickId ?? 0,
     }
   }
 
@@ -2462,6 +2433,170 @@ export class Game implements AiCtx {
       this.floatText(this.player.x, this.player.z, this.player.y + 70, '冷却缩减', '#9ad7ff', 12)
       this.cdrText = 0.4
     }
+  }
+
+  private stepShell(b: Bullet, dt: number): void {
+    if (b.fuse > 0) {
+      b.fuse -= dt
+      b.life = Math.max(b.life, 0.08)
+      const host = b.stickId ? this.actors.find((e) => e.id === b.stickId && !e.dead) : undefined
+      if (host) {
+        b.x = host.x
+        b.z = host.z
+        b.y = Math.max(18, host.y + host.height * 0.45)
+      }
+      if (b.fuse <= 0) this.detonateShell(b)
+      return
+    }
+    b.x += b.vx * dt
+    if (Math.random() < 0.85) {
+      this.fx({
+        x: b.x - Math.sign(b.vx || 1) * 14,
+        z: b.z + rand(-3, 3),
+        y: b.y,
+        vx: -b.vx * 0.03,
+        vy: rand(8, 26),
+        color: Math.random() > 0.45 ? '#eeeae2' : '#9a968e',
+        life: 0.34,
+        size: 4,
+        round: true,
+        g: -8,
+      })
+    }
+    for (const e of this.actors) {
+      if (e.dead || e.team !== 'enemy') continue
+      if (Math.abs(b.x - e.x) > b.radius + e.radius) continue
+      if (Math.abs(b.z - e.z) > 22 + e.radius * 0.3) continue
+      if (e.y > 160) continue
+      this.latchShell(b, e.id)
+      return
+    }
+    if (b.life <= 0) this.latchShell(b, 0)
+  }
+
+  private latchShell(b: Bullet, id: number): void {
+    b.fuse = TUNE.cannon.fuse
+    b.stickId = id
+    b.vx = Math.sign(b.vx || 1) * 0.01
+    b.life = TUNE.cannon.fuse + 0.12
+    const host = id ? this.actors.find((e) => e.id === id && !e.dead) : undefined
+    if (host) {
+      b.x = host.x
+      b.z = host.z
+      b.y = Math.max(18, host.y + host.height * 0.45)
+    }
+  }
+
+  private detonateShell(b: Bullet): void {
+    this.explode(b.x, b.z, b.explodeR, {
+      coeff: b.coeff,
+      element: 'fire',
+      skillId: 'cannon',
+      heavy: true,
+      pierceSa: true,
+      knock: b.knock,
+      launch: b.launch,
+      hitstop: b.hitstop,
+      shake: b.shake,
+      hitstun: b.hitstun,
+    })
+    this.flash = Math.max(this.flash, 0.32)
+    for (let i = 0; i < 16; i++) {
+      this.fx({
+        x: b.x + rand(-8, 8),
+        z: b.z,
+        y: rand(6, 36),
+        vx: rand(-110, 110),
+        vz: rand(-50, 50),
+        vy: rand(40, 160),
+        color: i % 3 === 0 ? '#141210' : '#3a3632',
+        life: rand(0.45, 0.95),
+        size: i % 2 ? 7 : 5,
+        g: 30,
+        round: true,
+      })
+    }
+    this.decals.push({ kind: 'shock', x: b.x, z: b.z, rx: b.explodeR * 0.9, life: 0.42, max: 0.42, color: '#ff2a2a' })
+    audio.explosion(false)
+    b.life = -1
+    b.fuse = 0
+  }
+
+  private pullToMuzzle(reach: number): void {
+    const p = this.player
+    const mouth = p.x + p.facing * 72
+    for (const e of this.actors) {
+      if (e.dead || e.team !== 'enemy') continue
+      const d = dist2(e.x, e.z, mouth, p.z)
+      if (d >= reach || d <= 8) continue
+      const hard = e.superArmor && e.broken <= 0
+      const sp = hard ? 78 : 220
+      e.vx = ((mouth - e.x) / d) * sp
+      e.vz = ((p.z - e.z) / d) * sp * 0.65
+    }
+  }
+
+  private updateOrbital(dt: number): void {
+    const o = this.orbital
+    if (!o) return
+    o.t += dt
+    const target = this.orbitalTarget()
+    if (target) {
+      const k = Math.min(1, dt * 3.6)
+      o.x += (target.x - o.x) * k
+      o.z += (target.z - o.z) * k
+    }
+    const step = o.dur / TUNE.satellite.ticks
+    while (o.shot < TUNE.satellite.ticks && o.t >= (o.shot + 1) * step) {
+      this.orbitalHit()
+      o.shot++
+    }
+    if (o.t >= o.dur) {
+      this.flash = Math.max(this.flash, 0.5)
+      this.orbital = null
+    }
+  }
+
+  private orbitalTarget(): Actor | null {
+    const o = this.orbital
+    if (!o) return null
+    const alive = this.actors.filter((e) => !e.dead && e.team === 'enemy')
+    const boss = alive.find((e) => e.boss)
+    if (boss) return boss
+    let best: Actor | null = null
+    let bestD = 1e9
+    for (const e of alive) {
+      const d = dist2(e.x, e.z, o.x, o.z)
+      if (d < bestD) {
+        best = e
+        bestD = d
+      }
+    }
+    return best
+  }
+
+  private orbitalHit(): void {
+    const o = this.orbital
+    if (!o) return
+    for (const e of this.actors) {
+      if (e.dead || e.team !== 'enemy') continue
+      if (dist2(e.x, e.z, o.x, o.z) > 62 + e.radius * 0.4) continue
+      this.hurtEnemy(e, {
+        coeff: TUNE.satellite.coeff,
+        element: 'light',
+        skillId: 'satellite',
+        heavy: true,
+        knock: 8,
+        hitstun: 0.06,
+        hitstop: 0,
+        shake: o.shot % 4 === 0 ? 0.18 : 0.05,
+        burn: 0.7,
+      })
+    }
+    if (o.shot % 2 === 0) {
+      this.booms.push({ x: o.x, z: o.z, r: 36, life: 0.22, max: 0.22, color: '#ff8a3a', style: 'fire' })
+    }
+    this.addShake(o.shot % 4 === 0 ? 0.16 : 0.04)
   }
 
   private nearestEnemy(): Actor | null {

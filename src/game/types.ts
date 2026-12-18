@@ -192,7 +192,7 @@ export interface Actor {
 export interface Bullet {
   id: number
   team: 'player' | 'enemy'
-  kind: 'pellet' | 'grenade' | 'orb' | 'missile' | 'enemy'
+  kind: 'pellet' | 'shell' | 'orb' | 'missile' | 'enemy'
   x: number
   z: number
   y: number
@@ -222,6 +222,9 @@ export interface Bullet {
   explodeR: number
   pull: number
   charge: number
+  /** Seconds left while an anti-tank shell is stuck to a target. 0 means it is still in flight. */
+  fuse: number
+  stickId: number
 }
 
 export interface Warning {
@@ -310,7 +313,7 @@ export interface BoomFx {
   max: number
   color: string
   /** Optional paint style. Missing means the original shock ring. */
-  style?: 'fire' | 'dome' | 'sun'
+  style?: 'fire' | 'dome' | 'sun' | 'blast'
 }
 
 export interface DecalFx {

@@ -381,7 +381,7 @@ function keyOf(id: string): string {
     if (id === 'buff') return item.name === '潜能爆发'
     if (id === 'gatling') return item.name === '格林机枪'
     if (id === 'laser') return item.name === '蓄电激光炮'
-    if (id === 'grenade') return item.name === '榴弹发射器'
+    if (id === 'cannon') return item.name === '反坦克炮'
     if (id === 'flame') return item.name === '聚焦喷火器'
     if (id === 'nuke') return item.name === '量子爆弹'
     if (id === 'orb') return item.name === '压缩量子炮'

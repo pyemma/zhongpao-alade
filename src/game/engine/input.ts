@@ -82,7 +82,7 @@ export function binds(wasd: boolean): Binds {
       skills: {
         gatling: 'KeyA',
         laser: 'KeyS',
-        grenade: 'KeyD',
+        cannon: 'KeyD',
         flame: 'KeyF',
         nuke: 'KeyQ',
         orb: 'KeyW',
@@ -104,7 +104,7 @@ export function binds(wasd: boolean): Binds {
     skills: {
       gatling: 'Digit1',
       laser: 'Digit2',
-      grenade: 'Digit3',
+      cannon: 'Digit3',
       flame: 'KeyF',
       nuke: 'KeyQ',
       orb: 'KeyR',
@@ -150,7 +150,7 @@ export const CONTROL_HELP: { name: string; normal: string; wasd: string }[] = [
   { name: '膝撞浮空', normal: 'Z', wasd: 'Z' },
   { name: '格林机枪', normal: 'A', wasd: '1' },
   { name: '蓄电激光炮', normal: '按住 S', wasd: '按住 2' },
-  { name: '榴弹发射器', normal: 'D', wasd: '3' },
+  { name: '反坦克炮', normal: 'D', wasd: '3' },
   { name: '聚焦喷火器', normal: 'F', wasd: 'F' },
   { name: '量子爆弹', normal: 'Q', wasd: 'Q' },
   { name: '压缩量子炮', normal: '按住 W', wasd: '按住 R' },
