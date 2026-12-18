@@ -971,16 +971,20 @@ function drawCastFx(ctx: CanvasRenderingContext2D, g: Game, cam: number): void {
     const real = assets.has('gear.cannon')
     blit(ctx, assets.get(real ? 'gear.cannon' : 'prop.cannon'), tip.x, tip.y, real ? 2.45 : 2.35, a.facing < 0)
   }
-  if (act?.skillId === 'orb' && (act.kind === 'charge' || act.kind === 'recoil')) {
-    const kick = act.kind === 'recoil' ? (1 - act.t / Math.max(0.01, act.dur)) * 22 : 0
-    drawExtruder(ctx, tip.x - a.facing * kick, tip.y, a.facing, clamp(act.kind === 'charge' ? act.t / 0.8 : 1, 0, 1), g.time)
-  }
+  const planted =
+    act?.skillId === 'orb' && (act.kind === 'charge' || act.kind === 'recoil')
+      ? drawExtruder(
+          ctx,
+          p.sx,
+          feet,
+          a.facing,
+          clamp(act.kind === 'charge' ? act.t / 0.8 : 1, 0, 1),
+          g.time,
+          act.kind === 'recoil' ? (1 - act.t / Math.max(0.01, act.dur)) * 28 : 0,
+        )
+      : null
   if (act?.kind === 'charge') {
-    const at = act.skillId === 'laser' && laserGun
-      ? laserGun
-      : act.skillId === 'orb'
-        ? { x: tip.x + a.facing * 60, y: tip.y }
-        : tip
+    const at = act.skillId === 'laser' && laserGun ? laserGun : act.skillId === 'orb' && planted ? planted : tip
     drawCharge(ctx, at.x, at.y, act.skillId, clamp(act.t / (act.skillId === 'laser' ? 0.86 : 0.8), 0, 1), g.time)
   }
 }
@@ -1458,21 +1462,63 @@ function drawFlame(ctx: CanvasRenderingContext2D, x: number, y: number, dir: num
   }
 }
 
-function drawExtruder(ctx: CanvasRenderingContext2D, x: number, y: number, facing: number, ratio: number, time: number): void {
+/** Plant the extruder on the ground in front of the caster. Returns the barrel mouth. */
+function drawExtruder(
+  ctx: CanvasRenderingContext2D,
+  feetX: number,
+  groundY: number,
+  facing: number,
+  ratio: number,
+  time: number,
+  kick: number,
+): { x: number; y: number } {
   const real = assets.has('gear.extruder')
   const gun = assets.get(real ? 'gear.extruder' : 'prop.extruder')
-  const scale = real ? 2.45 : 2.2
-  blit(ctx, gun, x, y, scale, facing < 0)
+  const scale = real ? 5.1 : 3.6
+  const rear = feetX + facing * (8 - kick)
+  // Thick barrel sits at waist height. The source sheet has a tether under the tube;
+  // clip that off and put a skid under the barrel so the gun reads as planted.
+  const barrelY = groundY - (real ? 52 : 40)
+  const length = (gun.image.width - gun.ax) * scale
+  const belly = barrelY + (real ? 5.2 : 8) * scale
+  ctx.save()
+  ctx.translate(rear + facing * length * 0.46, groundY)
+  ctx.scale(1, 0.32)
+  ctx.fillStyle = 'rgba(0,0,0,0.38)'
+  ctx.beginPath()
+  ctx.ellipse(0, 0, length * 0.48, 22, 0, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.restore()
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(0, 0, VIEW_W, Math.max(0, belly))
+  ctx.clip()
+  blit(ctx, gun, rear, barrelY, scale, facing < 0)
   if (assets.has('gear.core.0')) {
     const n = 11
     const frame = Math.floor(time * (7 + ratio * 12)) % n
     const core = assets.get(`gear.core.${frame}`)
-    blit(ctx, core, x + facing * 60, y, 0.82, false)
+    blit(ctx, core, rear + facing * 26 * scale, barrelY, scale * 0.34, false)
   }
-  if (vfxCount('black-hole')) return
-  const mouth = x + facing * (real ? (gun.image.width - gun.ax) * scale : 150)
+  ctx.restore()
+  const drop = groundY - belly
+  if (drop > 2) {
+    const left = Math.min(rear, rear + facing * length)
+    const plateW = Math.abs(length)
+    ctx.fillStyle = '#1a2129'
+    ctx.fillRect(left, groundY - 8, plateW, 8)
+    ctx.fillStyle = '#b7c0cb'
+    ctx.fillRect(left, groundY - 8, plateW, 2)
+    ctx.fillStyle = '#3a4450'
+    for (const t of [0.16, 0.42]) {
+      const lx = rear + facing * length * t
+      ctx.fillRect(lx - 8, belly, 16, drop - 8)
+    }
+  }
+  const mouth = { x: rear + facing * length, y: barrelY }
+  if (vfxCount('black-hole')) return mouth
   ctx.save()
-  ctx.translate(mouth, y)
+  ctx.translate(mouth.x, mouth.y)
   ctx.strokeStyle = ratio > 0.72 ? '#ffb43a' : '#7ef0ff'
   ctx.lineWidth = 2
   ctx.globalAlpha = 0.55 + ratio * 0.4
@@ -1488,6 +1534,7 @@ function drawExtruder(ctx: CanvasRenderingContext2D, x: number, y: number, facin
   ctx.fill()
   ctx.restore()
   ctx.globalAlpha = 1
+  return mouth
 }
 
 function drawCharge(ctx: CanvasRenderingContext2D, x: number, y: number, id: string, ratio: number, time: number): void {
@@ -1498,7 +1545,7 @@ function drawCharge(ctx: CanvasRenderingContext2D, x: number, y: number, id: str
   ctx.lineWidth = 2
   ctx.globalAlpha = 0.4 + ratio * 0.5
   if (id === 'orb' && vfxCount('black-hole')) {
-    drawVfx(ctx, 'black-hole', time * 10, 0, 0, 0.22 + ratio * 0.32, 1, 0.95, false)
+    drawVfx(ctx, 'black-hole', time * 10, 0, 0, 0.42 + ratio * 0.5, 1, 0.95, false)
     ctx.restore()
     return
   }
