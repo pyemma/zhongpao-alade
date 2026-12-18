@@ -12,8 +12,7 @@ export function PixIcon({ id, size = 32 }: { id: string; size?: number }) {
     canvas.height = size * dpr
     const ctx = canvas.getContext('2d')
     if (!ctx) return
-    ctx.imageSmoothingEnabled = true
-    ctx.imageSmoothingQuality = 'high'
+    ctx.imageSmoothingEnabled = false
     ctx.drawImage(assets.get(id).image, 0, 0, size * dpr, size * dpr)
   }, [id, size])
   return <canvas ref={ref} className="pix" width={size} height={size} />
@@ -28,14 +27,15 @@ export function HeroStage() {
     const loop = (t: number) => {
       const ctx = canvas.getContext('2d')
       if (ctx) {
-        ctx.imageSmoothingEnabled = true
-        ctx.imageSmoothingQuality = 'high'
+        ctx.imageSmoothingEnabled = false
         drawPortrait(ctx, canvas.width, canvas.height, t)
         const pose = ['player.idle', 'player.idle', 'player.run1', 'player.run2'][Math.floor(t / 180) % 4]
         const spr = assets.get(pose)
-        const sc = Math.min(150 / spr.image.width, 116 / spr.ay)
+        const left = spr.ax
+        const right = Math.max(1, spr.image.width - spr.ax)
+        const sc = Math.min((canvas.height - 16) / spr.ay, (canvas.width - 10) / (left + right))
         ctx.save()
-        ctx.translate(canvas.width * 0.36, canvas.height - 8)
+        ctx.translate(5 + left * sc, canvas.height - 4)
         ctx.scale(sc, sc)
         ctx.drawImage(spr.image, -spr.ax, -spr.ay)
         ctx.restore()

@@ -62,12 +62,11 @@ export function renderGame(canvas: HTMLCanvasElement, g: Game): void {
   const ctx = canvas.getContext('2d')
   if (!ctx) return
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-  ctx.imageSmoothingEnabled = true
-  ctx.imageSmoothingQuality = 'high'
+  ctx.imageSmoothingEnabled = false
   const cam = Math.round(g.cam)
   ctx.save()
   ctx.translate(Math.round(g.shakeX), Math.round(g.shakeY))
-  drawBackdrop(ctx, g.theme, cam, g.time, g.roomIndex)
+  drawDiorama(ctx, g.theme, cam, g.time, g.roomIndex)
   drawFloorGrid(ctx, cam, g.theme)
 
   for (const w of g.warnings) drawWarning(ctx, w, cam, g.time)
@@ -156,6 +155,7 @@ export function renderGame(canvas: HTMLCanvasElement, g: Game): void {
 
   if (g.cutin > 0) drawCutin(ctx, g)
   ctx.restore()
+  drawGrade(ctx, g.theme, g.time)
 
   if (g.flash > 0) {
     ctx.fillStyle = `rgba(255,244,220,${clamp(g.flash, 0, 0.45)})`
@@ -249,6 +249,82 @@ function drawForestSky(ctx: CanvasRenderingContext2D, cam: number, time: number,
   }
   ctx.fillStyle = 'rgba(180, 190, 160, 0.18)'
   ctx.fillRect(0, GROUND_FAR - 16, VIEW_W, 22)
+  ctx.fillStyle = 'rgba(255, 236, 196, 0.07)'
+  ctx.beginPath()
+  ctx.moveTo(moon - 30, 30)
+  ctx.lineTo(moon - 80, GROUND_FAR)
+  ctx.lineTo(moon + 180, GROUND_FAR)
+  ctx.lineTo(moon + 24, 30)
+  ctx.fill()
+}
+
+let diorama: HTMLCanvasElement | null = null
+let dioramaSoft: HTMLCanvasElement | null = null
+
+function drawDiorama(
+  ctx: CanvasRenderingContext2D,
+  theme: 'forest' | 'factory',
+  cam: number,
+  time: number,
+  room: number,
+): void {
+  const hw = Math.round(VIEW_W / 3)
+  const hh = Math.round(VIEW_H / 3)
+  if (!diorama || !dioramaSoft || diorama.width !== hw) {
+    diorama = document.createElement('canvas')
+    diorama.width = hw
+    diorama.height = hh
+    dioramaSoft = document.createElement('canvas')
+    dioramaSoft.width = hw
+    dioramaSoft.height = hh
+  }
+  const back = diorama.getContext('2d')
+  const soft = dioramaSoft.getContext('2d')
+  if (!back || !soft) {
+    drawBackdrop(ctx, theme, cam, time, room)
+    return
+  }
+  back.setTransform(hw / VIEW_W, 0, 0, hh / VIEW_H, 0, 0)
+  back.clearRect(0, 0, VIEW_W, VIEW_H)
+  back.imageSmoothingEnabled = true
+  drawBackdrop(back, theme, cam, time, room)
+  soft.setTransform(1, 0, 0, 1, 0, 0)
+  soft.clearRect(0, 0, hw, hh)
+  soft.filter = 'blur(1.6px)'
+  soft.drawImage(diorama, 0, 0)
+  soft.filter = 'none'
+  ctx.save()
+  ctx.imageSmoothingEnabled = true
+  ctx.drawImage(dioramaSoft, 0, 0, VIEW_W, VIEW_H)
+  ctx.globalCompositeOperation = 'lighter'
+  ctx.globalAlpha = 0.22
+  ctx.drawImage(dioramaSoft, -18, -12, VIEW_W + 36, VIEW_H + 24)
+  ctx.restore()
+  ctx.imageSmoothingEnabled = false
+}
+
+function drawGrade(ctx: CanvasRenderingContext2D, theme: 'forest' | 'factory', time: number): void {
+  ctx.save()
+  const spot = ctx.createRadialGradient(VIEW_W * 0.4, 280, 30, VIEW_W * 0.42, 300, 260)
+  spot.addColorStop(0, theme === 'forest' ? 'rgba(255, 214, 160, 0.14)' : 'rgba(255, 150, 80, 0.12)')
+  spot.addColorStop(1, 'rgba(0,0,0,0)')
+  ctx.fillStyle = spot
+  ctx.fillRect(0, GROUND_FAR, VIEW_W, VIEW_H - GROUND_FAR)
+  for (let i = 0; i < 16; i++) {
+    const x = (i * 149 + time * 14) % (VIEW_W + 24) - 12
+    const y = 90 + ((i * 67) % 250) + Math.sin(time * 0.7 + i) * 5
+    ctx.globalAlpha = 0.12 + (i % 4) * 0.06
+    ctx.fillStyle = theme === 'forest' ? '#fff1c4' : '#ffd0a4'
+    ctx.fillRect(x, y, i % 3 === 0 ? 2 : 1, i % 3 === 0 ? 2 : 1)
+  }
+  ctx.globalAlpha = 1
+  const vig = ctx.createRadialGradient(VIEW_W / 2, 230, 140, VIEW_W / 2, 250, 640)
+  vig.addColorStop(0, 'rgba(0,0,0,0)')
+  vig.addColorStop(0.62, 'rgba(0,0,0,0.05)')
+  vig.addColorStop(1, 'rgba(6, 4, 10, 0.62)')
+  ctx.fillStyle = vig
+  ctx.fillRect(0, 0, VIEW_W, VIEW_H)
+  ctx.restore()
 }
 
 function pine(ctx: CanvasRenderingContext2D, x: number, ground: number, w: number, h: number): void {
@@ -753,7 +829,7 @@ function drawCastFx(ctx: CanvasRenderingContext2D, g: Game, cam: number): void {
   }
   if (act?.skillId === 'kick' && act.t > 0.08 && act.t < 0.26) {
     ctx.save()
-    ctx.translate(p.sx + a.facing * 118 * body, feet - 96 * body)
+    ctx.translate(p.sx + a.facing * 28 * body, feet - 12 * body)
     ctx.strokeStyle = '#fff6e0'
     ctx.lineWidth = 3
     ctx.globalAlpha = 0.9
@@ -838,7 +914,7 @@ function drawCutin(ctx: CanvasRenderingContext2D, g: Game): void {
   ctx.fillRect(0, 150, VIEW_W, 3)
   ctx.fillRect(0, 297, VIEW_W, 3)
   const pose = assets.get('player.fire')
-  blit(ctx, pose, 168, 308, 0.62, false)
+  blit(ctx, pose, 130, 304, 1.7, false)
   ctx.textAlign = 'left'
   ctx.fillStyle = '#ffd36a'
   ctx.font = `800 18px ${FONT}`
