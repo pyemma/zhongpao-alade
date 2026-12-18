@@ -1,4 +1,5 @@
 import { BAG_MAX, SAVE_KEY } from './consts'
+import { getClass } from './data/classes'
 import { craftItem } from './data/items'
 import { computeStats, type Computed } from './engine/stats'
 import type { EquipSlot, Item, Rarity } from './types'
@@ -70,6 +71,14 @@ export class Profile {
 
   stats(): Computed {
     return computeStats(this.classId, this.level, this.equip)
+  }
+
+  setClass(id: string): void {
+    const def = getClass(id)
+    if (!def.playable || def.id === this.classId) return
+    this.classId = def.id
+    this.notice = `已切换为${def.name}`
+    this.touch()
   }
 
   expMax(): number {

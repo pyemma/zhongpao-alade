@@ -1,4 +1,5 @@
 import { audio } from '../game/audio/Synth'
+import { getClass } from '../game/data/classes'
 import type { GameSnap } from '../game/engine/game'
 import { profile } from '../game/profile'
 import { PixIcon } from './pix'
@@ -7,6 +8,8 @@ import { api } from '../game/engine/api'
 export function Hud({ snap }: { snap: GameSnap }) {
   const hp = Math.max(0, snap.hp / Math.max(1, snap.maxHp))
   const mp = Math.max(0, snap.mp / Math.max(1, snap.maxMp))
+  const job = getClass(profile.classId)
+  const priest = job.id === 'priest'
   return (
     <div className={`hud ${snap.lowHp ? 'danger' : ''}`}>
       <div className="vignette" />
@@ -15,7 +18,7 @@ export function Hud({ snap }: { snap: GameSnap }) {
           <PixIcon id="player.idle" size={36} />
           <div className="bars">
             <div className="who">
-              <b>枪炮师</b>
+              <b>{job.name}</b>
               <span>
                 {snap.dungeonName} · {snap.diffName}
               </span>
@@ -76,6 +79,12 @@ export function Hud({ snap }: { snap: GameSnap }) {
               <i>{snap.buffT.toFixed(0)}</i>
             </div>
           )}
+          {snap.auras.map((aura) => (
+            <div key={aura.id} className="buff" title={aura.name} style={{ borderColor: aura.color }}>
+              <PixIcon id={`skill.${aura.id}`} size={22} />
+              <i>{aura.t.toFixed(0)}</i>
+            </div>
+          ))}
           {snap.sa && <span className="tag-sa">霸体</span>}
           <button
             type="button"
@@ -111,9 +120,13 @@ export function Hud({ snap }: { snap: GameSnap }) {
         })}
       </footer>
       <p className="hintline">
-        {profile.settings.wasd
-          ? '移动 WASD · 双击 A/D 冲刺 · X 攻击 · C 跳 · Z 膝撞 · 1/2/3/F/Q/R/E 技能 · 空格 潜能 · G 拾取'
-          : '移动 方向键 · 双击 ←→ 冲刺 · X 攻击 · C 跳 · Z 膝撞 · A/S/D/F/Q/W/E 技能 · 空格 潜能 · G 拾取'}
+        {priest
+          ? profile.settings.wasd
+            ? '圣职 · X 十字斩 · Z 惩戒 · 1 治愈 · 2 守护 · 3 坚毅 · F 迅捷 · Q 天罚 · R 强袭 · E 圣光 · 空格 祝福'
+            : '圣职 · X 十字斩 · Z 惩戒 · A 治愈 · S 守护 · D 坚毅 · F 迅捷 · Q 天罚 · W 强袭 · E 圣光 · 空格 祝福'
+          : profile.settings.wasd
+            ? '移动 WASD · 双击 A/D 冲刺 · X 攻击 · C 跳 · Z 膝撞 · 1/2/3/F/Q/R/E 技能 · 空格 潜能 · G 拾取'
+            : '移动 方向键 · 双击 ←→ 冲刺 · X 攻击 · C 跳 · Z 膝撞 · A/S/D/F/Q/W/E 技能 · 空格 潜能 · G 拾取'}
       </p>
     </div>
   )

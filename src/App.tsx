@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from './game/engine/api'
+import { profile } from './game/profile'
 import { Game, type GameSnap } from './game/engine/game'
 import { DeadScreen, PauseMenu, RewardCard } from './ui/Overlay'
 import { Hud } from './ui/Hud'
@@ -41,6 +42,8 @@ export function App() {
     api.game = game
     game.start()
     const q = new URLSearchParams(location.search)
+    const job = q.get('class')
+    if (job === 'priest' || job === 'launcher') profile.setClass(job)
     const boot = q.get('boot')
     if (boot === 'forest') game.enterDungeon('forest', q.get('diff') === 'hard' ? 'hard' : 'normal')
     if (boot === 'factory') game.enterDungeon('factory', 'abyss')

@@ -17,7 +17,8 @@ import { getDungeon } from '../data/dungeons'
 import { rollRoute } from '../data/route'
 import { getEnemy } from '../data/enemies'
 import { createRandomItem } from '../data/items'
-import { SKILLS, SKILL_ORDER, TUNE } from '../data/skills'
+import { getClass } from '../data/classes'
+import { HOLY, SKILLS, TUNE } from '../data/skills'
 import { profile } from '../profile'
 import type {
   ActionState,
@@ -84,6 +85,8 @@ export interface GameSnap {
   skills: SkillHud[]
   buffT: number
   buffDur: number
+  auras: { id: string; name: string; t: number; color: string }[]
+  shield: number
   charge: { id: string; ratio: number } | null
   lowHp: boolean
   sa: boolean
@@ -167,6 +170,14 @@ export class Game implements AiCtx {
   /** Seconds since the launcher went down, so the death strip plays once. */
   deadT = 0
   buffT = 0
+  blessT = 0
+  healT = 0
+  guardT = 0
+  shield = 0
+  fortT = 0
+  swiftT = 0
+  mightT = 0
+  auraT = 0
   computed: Computed
   reward: RewardInfo | null = null
   fps = 60
@@ -270,6 +281,14 @@ export class Game implements AiCtx {
     this.combo = 0
     this.maxCombo = 0
     this.buffT = 0
+    this.blessT = 0
+    this.healT = 0
+    this.guardT = 0
+    this.shield = 0
+    this.fortT = 0
+    this.swiftT = 0
+    this.mightT = 0
+    this.auraT = 0
     this.action = null
     this.paused = false
     this.victoryStarted = false
@@ -278,7 +297,11 @@ export class Game implements AiCtx {
     this.session = { time: 0, dmgTaken: 0, dmgDealt: 0, maxCombo: 0, kills: 0, gold: 0, exp: 0 }
     this.phase = 'dungeon'
     this.enterRoom(0)
-    this.say('路线已重排。红圈落地前走开，先打掉萨满、维修机和狙击')
+    this.say(
+      this.isPriest()
+        ? '先开祝福、守护和迅捷，再贴上去打。天罚光柱落下前自己走开。'
+        : '路线已重排。红圈落地前走开，先打掉萨满、维修机和狙击',
+    )
     this.onChange()
   }
 
@@ -330,7 +353,7 @@ export class Game implements AiCtx {
     }
     if (p.hitstun > 0) return 'player.hurt'
     const a = this.action
-    if (a?.skillId === 'kick') {
+    if (a?.skillId === 'kick' || a?.skillId === 'hstrike' || a?.skillId === 'hbasic' || a?.skillId === 'hpillar') {
       if (assets.has('player.kick.1')) {
         const i = Math.min(5, Math.floor((a.t / Math.max(0.01, a.dur)) * 6))
         return `player.kick.${i}`
@@ -364,7 +387,12 @@ export class Game implements AiCtx {
     if (this.action?.superArmor) return true
     if (this.player.saTimer > 0) return true
     if (this.computed.mods.affixes.has('low_hp_sa') && this.player.hp < this.player.maxHp * AFFIX_NUM.lowHp) return true
+    if (this.fortT > 0) return true
     return false
+  }
+
+  isPriest(): boolean {
+    return profile.classId === 'priest'
   }
 
   getSnap(): GameSnap {
@@ -397,7 +425,7 @@ export class Game implements AiCtx {
       enemiesLeft: this.actors.filter((a) => a.team === 'enemy' && !a.dead).length,
       notice: this.noticeT > 0 ? this.notice : '',
       noticeT: this.noticeT,
-      skills: SKILL_ORDER.map((id) => ({
+      skills: getClass(profile.classId).skillIds.map((id) => ({
         id,
         name: SKILLS[id].name,
         key: labelFor(id, wasd),
@@ -406,6 +434,8 @@ export class Game implements AiCtx {
       })),
       buffT: this.buffT,
       buffDur: TUNE.buff.dur,
+      auras: this.holyAuras(),
+      shield: this.shield,
       charge,
       lowHp: !!p && p.hp < p.maxHp * AFFIX_NUM.lowHp,
       sa: this.playerSuper(),
@@ -414,7 +444,12 @@ export class Game implements AiCtx {
       reward: this.reward,
       fps: this.fps,
       debug: this.debug,
-      hint: this.phase === 'dungeon' && this.roomIndex === 0 && this.roomTime < 7 ? '跳跃躲开地面红圈，上下走位躲开弹幕' : '',
+      hint:
+        this.phase === 'dungeon' && this.roomIndex === 0 && this.roomTime < 7
+          ? this.isPriest()
+            ? '先开祝福和守护，天罚的光柱落下前自己走开'
+            : '跳跃躲开地面红圈，上下走位躲开弹幕'
+          : '',
       error: this.error,
     }
   }
@@ -422,9 +457,24 @@ export class Game implements AiCtx {
   hurtPlayer(amount: number, fromX: number): void {
     const p = this.player
     if (!p || p.dead || p.invuln > 0 || this.phase !== 'dungeon') return
-    let dmg = amount * (100 / (100 + this.computed.stats.defense))
+    const defense = this.computed.stats.defense + (this.blessT > 0 ? HOLY.bless.defense : 0)
+    let dmg = amount * (100 / (100 + defense))
     if (this.computed.mods.affixes.has('low_hp_sa') && p.hp < p.maxHp * AFFIX_NUM.lowHp) dmg *= 1 - AFFIX_NUM.lowDr
-    const dealt = Math.max(1, Math.round(dmg))
+    if (this.fortT > 0) dmg *= HOLY.fort.dr
+    let dealt = Math.max(1, Math.round(dmg))
+    if (this.shield > 0) {
+      const absorbed = Math.min(this.shield, dealt)
+      this.shield -= absorbed
+      dealt -= absorbed
+      this.floatText(p.x, p.z, p.y + 72, `守护 ${absorbed}`, '#9ad7ff', 13)
+      if (dealt <= 0) {
+        p.flash = 0.06
+        p.invuln = 0.18
+        this.sinceHurt = 0
+        audio.hit()
+        return
+      }
+    }
     p.hp -= dealt
     if (this.session) this.session.dmgTaken += dealt
     p.flash = 0.1
@@ -643,7 +693,8 @@ export class Game implements AiCtx {
 
   private updatePlayer(dt: number, edge: boolean): void {
     const p = this.player
-    const b = binds(profile.settings.wasd)
+    const b = binds(profile.settings.wasd, profile.classId)
+    this.tickHoly(dt)
     if (edge && this.input.pressed.has(b.pause)) {
       this.togglePause()
       return
@@ -712,8 +763,8 @@ export class Game implements AiCtx {
       const id = this.buf
       this.buf = ''
       this.bufT = 0
-      if (id === 'basic') this.wantBasic()
-      else if (id === 'kick') this.wantKick()
+      if (id === 'basic' || id === 'hbasic') this.wantBasic()
+      else if (id === 'kick' || id === 'hstrike') this.wantKick()
       else this.wantSkill(id)
     }
 
@@ -802,6 +853,10 @@ export class Game implements AiCtx {
   }
 
   private wantBasic(): void {
+    if (this.isPriest()) {
+      this.wantHolyBasic()
+      return
+    }
     if (this.player.hitstun > 0 || this.player.dead) return
     if (this.player.y > 14) {
       this.airShot()
@@ -882,6 +937,10 @@ export class Game implements AiCtx {
   }
 
   private wantKick(): void {
+    if (this.isPriest()) {
+      this.wantHolyStrike()
+      return
+    }
     if (this.player.hitstun > 0 || this.player.dead) return
     if ((this.cooldowns.kick ?? 0) > 0) return
     if (this.action && !this.action.cancelable) {
@@ -909,6 +968,10 @@ export class Game implements AiCtx {
   }
 
   private wantBuff(): void {
+    if (this.isPriest()) {
+      this.castHoly('hbless')
+      return
+    }
     if ((this.cooldowns.buff ?? 0) > 0 || this.player.dead) return
     if (this.action && !this.action.cancelable) return
     this.buffT = TUNE.buff.dur
@@ -919,6 +982,10 @@ export class Game implements AiCtx {
   }
 
   private wantSkill(id: string): void {
+    if (this.isPriest()) {
+      this.castHoly(id)
+      return
+    }
     if (this.player.hitstun > 0 || this.player.dead) return
     const def = SKILLS[id]
     if (!def) return
@@ -1282,6 +1349,10 @@ export class Game implements AiCtx {
       return
     }
     a.t += dt
+    if (a.kind === 'basic' && a.skillId === 'hbasic') {
+      this.tickHolyBasic(a)
+      return
+    }
     if (a.kind === 'basic') {
       if (!a.fired && a.t >= 0.05) {
         a.fired = true
@@ -1305,6 +1376,10 @@ export class Game implements AiCtx {
         if (a.queue && a.step < 2) this.startBasic(a.step + 1)
         else this.action = null
       }
+      return
+    }
+    if (a.kind === 'kick' && a.skillId === 'hstrike') {
+      this.tickHolyStrike(a)
       return
     }
     if (a.kind === 'kick') {
@@ -2099,14 +2174,21 @@ export class Game implements AiCtx {
       if (!spec.basic) {
         let skill = s.skillAtk + (spec.heavy ? mods.heavySkill : 0)
         if (this.buffT > 0) skill += TUNE.buff.skillAtk
+        if (this.blessT > 0) skill += HOLY.bless.skillAtk
         dmg *= 1 + skill
         if (spec.skillId === 'gatling') dmg *= mods.gatlingMul
         if (spec.heavy && this.buffT > 0 && mods.affixes.has('overcharge')) dmg *= 1 + AFFIX_NUM.overcharge
       }
+      if (this.mightT > 0) dmg *= 1 + HOLY.might.power
+      if (this.auraT > 0 && spec.basic) dmg *= 1 + HOLY.aura.basic
       if ((e.burn > 0 || e.shock > 0) && mods.affixes.has('dot_amp')) dmg *= 1 + AFFIX_NUM.dotAmp
       if (e.shock > 0) dmg *= 1.12 + mods.shockBonus
       if (!spec.noCrit) {
-        const chance = clamp(s.critRate + (this.buffT > 0 && !spec.basic ? TUNE.buff.crit : 0), 0, 0.9)
+        const chance = clamp(
+          s.critRate + (this.buffT > 0 && !spec.basic ? TUNE.buff.crit : 0) + (this.mightT > 0 ? HOLY.might.crit : 0),
+          0,
+          0.9,
+        )
         if (Math.random() < chance) {
           crit = true
           dmg *= 1.5 + s.critDmg
@@ -2401,8 +2483,8 @@ export class Game implements AiCtx {
     return {
       id: 1,
       team: 'player',
-      defId: 'launcher',
-      name: '枪炮师',
+      defId: profile.classId,
+      name: getClass(profile.classId).name,
       x: 230,
       z: 150,
       y: 0,
@@ -2777,12 +2859,393 @@ export class Game implements AiCtx {
     if (this.texts.length > 48) this.texts.splice(0, this.texts.length - 48)
   }
 
+  private tickHoly(dt: number): void {
+    const p = this.player
+    if (!p || p.dead) return
+    if (this.blessT > 0) this.blessT -= dt
+    if (this.fortT > 0) this.fortT -= dt
+    if (this.swiftT > 0) this.swiftT -= dt
+    if (this.mightT > 0) this.mightT -= dt
+    if (this.guardT > 0) {
+      this.guardT -= dt
+      if (this.guardT <= 0) this.shield = 0
+    }
+    if (this.healT > 0 && p.hp > 0 && p.hp < p.maxHp) {
+      this.healT -= dt
+      p.hp = Math.min(p.maxHp, p.hp + p.maxHp * HOLY.heal.regen * dt)
+    } else if (this.healT > 0) this.healT -= dt
+    if (this.auraT > 0 && p.hp > 0 && p.hp < p.maxHp) {
+      this.auraT -= dt
+      p.hp = Math.min(p.maxHp, p.hp + p.maxHp * HOLY.aura.regen * dt)
+    } else if (this.auraT > 0) this.auraT -= dt
+  }
+
+  private holyAuras(): { id: string; name: string; t: number; color: string }[] {
+    const rows = [
+      { id: 'hbless', name: '祝福', t: this.blessT, color: '#ffe08a' },
+      { id: 'hguard', name: '守护', t: this.guardT, color: '#9ad7ff' },
+      { id: 'hfort', name: '坚毅', t: this.fortT, color: '#ffd35a' },
+      { id: 'hswift', name: '迅捷', t: this.swiftT, color: '#b6ff8a' },
+      { id: 'hmight', name: '强袭', t: this.mightT, color: '#ff8a6a' },
+      { id: 'haura', name: '圣光', t: this.auraT, color: '#fff6d0' },
+      { id: 'hheal', name: '治愈', t: this.healT, color: '#7dffb0' },
+    ]
+    return rows.filter((row) => row.t > 0)
+  }
+
+  private wantHolyBasic(): void {
+    if (this.player.hitstun > 0 || this.player.dead) return
+    if (this.player.y > 14) {
+      this.holyAir()
+      return
+    }
+    if (this.dashT > 0.02) {
+      this.holyDash()
+      return
+    }
+    if (this.action?.kind === 'basic' && this.action.skillId === 'hbasic' && this.action.step < 2) {
+      this.action.queue = true
+      return
+    }
+    if (this.action && !this.action.cancelable) {
+      this.buf = 'hbasic'
+      this.bufT = 0.28
+      return
+    }
+    this.startHolyBasic(0)
+  }
+
+  private startHolyBasic(step: number): void {
+    this.action = {
+      kind: 'basic',
+      skillId: 'hbasic',
+      t: 0,
+      dur: [0.24, 0.24, 0.36][step] / this.atkMul(),
+      step,
+      fired: false,
+      queue: false,
+      cancelable: false,
+      allowJump: false,
+      allowMove: false,
+      superArmor: false,
+      shot: 0,
+    }
+  }
+
+  private tickHolyBasic(a: ActionState): void {
+    if (!a.fired && a.t >= 0.06) {
+      a.fired = true
+      a.allowJump = true
+      const step = a.step
+      this.holySwing(step === 2 ? 108 : 86, 50, {
+        coeff: HOLY.basic[step],
+        element: this.auraT > 0 ? 'light' : 'phys',
+        skillId: 'hbasic',
+        basic: true,
+        knock: [40, 56, 130][step],
+        launch: step === 2 ? 180 : 0,
+        hitstop: step === 2 ? 0.04 : 0.012,
+        shake: step === 2 ? 0.2 : 0.06,
+      })
+      this.holySlash(step === 2 ? 46 : 34)
+      audio.kick()
+    }
+    if (a.t > a.dur * 0.58) a.cancelable = true
+    if (a.t >= a.dur) {
+      if (a.queue && a.step < 2) this.startHolyBasic(a.step + 1)
+      else this.action = null
+    }
+  }
+
+  private holyAir(): void {
+    if (this.airUsed) return
+    if (this.action && !this.action.cancelable && this.action.kind !== 'basic') return
+    this.airUsed = true
+    this.action = null
+    this.holySwing(92, 46, {
+      coeff: HOLY.air,
+      element: this.auraT > 0 ? 'light' : 'phys',
+      skillId: 'hbasic',
+      basic: true,
+      knock: 16,
+      launch: 220,
+      hitstop: 0.02,
+      shake: 0.1,
+    })
+    this.holySlash(40)
+    audio.kick()
+  }
+
+  private holyDash(): void {
+    if (this.action && !this.action.cancelable && this.action.kind !== 'basic') return
+    this.dashT = 0.04
+    this.holySwing(120, 54, {
+      coeff: HOLY.dash,
+      element: this.auraT > 0 ? 'light' : 'phys',
+      skillId: 'hbasic',
+      basic: true,
+      knock: 90,
+      hitstop: 0.04,
+      shake: 0.22,
+    })
+    this.holySlash(52)
+    audio.kick()
+    this.action = {
+      kind: 'dashshot',
+      skillId: 'hbasic',
+      t: 0,
+      dur: 0.18,
+      step: 0,
+      fired: true,
+      queue: false,
+      cancelable: true,
+      allowJump: true,
+      allowMove: false,
+      superArmor: false,
+      shot: 0,
+    }
+  }
+
+  private wantHolyStrike(): void {
+    if (this.player.hitstun > 0 || this.player.dead) return
+    if ((this.cooldowns.hstrike ?? 0) > 0) return
+    if (this.action && !this.action.cancelable) {
+      this.buf = 'hstrike'
+      this.bufT = 0.28
+      return
+    }
+    if (!this.spend(SKILLS.hstrike.mp)) return
+    this.startCd('hstrike', SKILLS.hstrike.cd)
+    this.action = {
+      kind: 'kick',
+      skillId: 'hstrike',
+      t: 0,
+      dur: 0.36,
+      step: 0,
+      fired: false,
+      queue: false,
+      cancelable: false,
+      allowJump: false,
+      allowMove: false,
+      superArmor: true,
+      shot: 0,
+    }
+    audio.kick()
+  }
+
+  private tickHolyStrike(a: ActionState): void {
+    if (!a.fired && a.t >= 0.1) {
+      a.fired = true
+      this.holySwing(104, 56, {
+        coeff: HOLY.strike.coeff,
+        element: 'light',
+        skillId: 'hstrike',
+        launch: HOLY.strike.launch,
+        knock: 24,
+        hitstun: 0.5,
+        hitstop: 0.05,
+        shake: 0.32,
+      })
+      this.holySlash(58)
+      this.booms.push({ x: this.player.x + this.player.facing * 48, z: this.player.z, r: 46, life: 0.2, max: 0.2, color: '#fff3bf' })
+    }
+    if (a.t > 0.2) {
+      a.cancelable = true
+      a.allowJump = true
+    }
+    if (a.t >= a.dur) this.action = null
+  }
+
+  private castHoly(id: string): void {
+    if (id === 'hbasic') {
+      this.wantHolyBasic()
+      return
+    }
+    if (id === 'hstrike') {
+      this.wantHolyStrike()
+      return
+    }
+    if (id === 'hbless') {
+      this.applyHolyBuff(id, () => {
+        this.blessT = HOLY.bless.dur
+      })
+      return
+    }
+    if (id === 'hpillar') {
+      this.beginPillar()
+      return
+    }
+    if (id === 'hheal') {
+      this.applyHolyBuff(id, () => {
+        const heal = Math.round(this.player.maxHp * HOLY.heal.instant)
+        this.player.hp = Math.min(this.player.maxHp, this.player.hp + heal)
+        this.healT = HOLY.heal.dur
+        this.floatText(this.player.x, this.player.z, this.player.y + 70, `+${heal}`, '#8dffb0', 16)
+      })
+      return
+    }
+    if (id === 'hguard') {
+      this.applyHolyBuff(id, () => {
+        this.shield = Math.round(this.player.maxHp * HOLY.guard.absorb)
+        this.guardT = HOLY.guard.dur
+      })
+      return
+    }
+    if (id === 'hfort') {
+      this.applyHolyBuff(id, () => {
+        this.fortT = HOLY.fort.dur
+        this.player.saTimer = Math.max(this.player.saTimer, 0.4)
+      })
+      return
+    }
+    if (id === 'hswift') {
+      this.applyHolyBuff(id, () => {
+        this.swiftT = HOLY.swift.dur
+      })
+      return
+    }
+    if (id === 'hmight') {
+      this.applyHolyBuff(id, () => {
+        this.mightT = HOLY.might.dur
+      })
+      return
+    }
+    if (id === 'haura') {
+      this.applyHolyBuff(id, () => {
+        this.auraT = HOLY.aura.dur
+      })
+    }
+  }
+
+  private applyHolyBuff(id: string, apply: () => void): void {
+    if (this.player.dead) return
+    const def = SKILLS[id]
+    if (!def || (this.cooldowns[id] ?? 0) > 0) return
+    if (this.action && !this.action.cancelable) return
+    if (!this.spend(def.mp)) return
+    this.startCd(id, def.cd)
+    apply()
+    this.buffPop = 0.28
+    audio.buff()
+    this.floatText(this.player.x, this.player.z, this.player.y + 64, def.name, '#fff3bf', 15)
+  }
+
+  private beginPillar(): void {
+    if (this.player.hitstun > 0 || this.player.dead) return
+    if (this.action && !this.action.cancelable) {
+      this.buf = 'hpillar'
+      this.bufT = 0.28
+      return
+    }
+    const def = SKILLS.hpillar
+    if ((this.cooldowns.hpillar ?? 0) > 0) return
+    if (!this.spend(def.mp)) return
+    this.startCd('hpillar', def.cd)
+    const p = this.player
+    const radius = HOLY.pillar.radius
+    const x = clamp(p.x + p.facing * 180, 120, ROOM_W - 120)
+    const z = p.z
+    this.warn({
+      x,
+      z,
+      rx: radius,
+      rz: radius * 0.62,
+      delay: HOLY.pillar.delay,
+      followPlayer: false,
+      followId: 0,
+      color: '#fff3bf',
+      onFire: () => {
+        this.explode(x, z, radius, {
+          coeff: HOLY.pillar.coeff,
+          element: 'light',
+          skillId: 'hpillar',
+          launch: 420,
+          knock: 30,
+          hitstop: 0.08,
+          shake: 0.55,
+          hitstun: 0.34,
+        })
+        if (this.player.y < 40 && dist2(this.player.x, this.player.z, x, z) < radius) {
+          this.hurtPlayer(Math.round(this.player.maxHp * 0.08), x)
+        }
+        this.beams.push({
+          x,
+          z,
+          y: 0,
+          len: 180,
+          dir: 1,
+          thick: 14,
+          life: 0.36,
+          max: 0.36,
+          color: '#fff6d0',
+          tx: x,
+          tz: z,
+          vertical: true,
+          style: 'pillar',
+        })
+        audio.explosion(false)
+      },
+    })
+    this.action = {
+      kind: 'recoil',
+      skillId: 'hpillar',
+      t: 0,
+      dur: 0.28,
+      step: 0,
+      fired: true,
+      queue: false,
+      cancelable: false,
+      allowJump: false,
+      allowMove: false,
+      superArmor: true,
+      shot: 0,
+    }
+    audio.kick()
+  }
+
+  private holySwing(reach: number, width: number, spec: HitSpec): void {
+    const p = this.player
+    for (const e of this.actors) {
+      if (e.dead) continue
+      const dx = (e.x - p.x) * p.facing
+      if (dx > -12 && dx < reach && Math.abs(e.z - p.z) < width && e.y < 96) this.hurtEnemy(e, spec)
+    }
+  }
+
+  private holySlash(reach: number): void {
+    const p = this.player
+    this.booms.push({
+      x: p.x + p.facing * reach * 0.55,
+      z: p.z,
+      r: reach * 0.7,
+      life: 0.16,
+      max: 0.16,
+      color: this.auraT > 0 ? '#fff6d0' : '#ffe08a',
+    })
+    for (let i = 0; i < 6; i++) {
+      this.fx({
+        x: p.x + p.facing * rand(12, reach),
+        z: p.z + rand(-10, 10),
+        y: rand(8, 36),
+        vx: p.facing * rand(40, 120),
+        vy: rand(10, 50),
+        color: i % 2 ? '#fff6d0' : '#ffe08a',
+        life: 0.16,
+        size: 2,
+      })
+    }
+  }
+
   private atkMul(): number {
-    return clamp(1 + this.computed.stats.atkSpeed + (this.buffT > 0 ? 0.08 : 0), 0.75, 1.85)
+    return clamp(1 + this.computed.stats.atkSpeed + (this.buffT > 0 ? 0.08 : 0) + (this.swiftT > 0 ? HOLY.swift.atk : 0), 0.75, 1.85)
   }
 
   private moveMul(): number {
-    return clamp(1 + this.computed.stats.moveSpeed + (this.killHaste > 0 ? AFFIX_NUM.killHaste : 0), 0.7, 1.7)
+    return clamp(
+      1 + this.computed.stats.moveSpeed + (this.killHaste > 0 ? AFFIX_NUM.killHaste : 0) + (this.swiftT > 0 ? HOLY.swift.move : 0),
+      0.7,
+      1.7,
+    )
   }
 
   private rangeMul(): number {

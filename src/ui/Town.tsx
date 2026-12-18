@@ -8,7 +8,7 @@ import { DUNGEONS } from '../game/data/dungeons'
 import { ELEMENT_LABEL, SKILLS } from '../game/data/skills'
 import { api } from '../game/engine/api'
 import { attackPower, computeStats } from '../game/engine/stats'
-import { CONTROL_HELP } from '../game/engine/input'
+import { controlHelp, labelFor } from '../game/engine/input'
 import { formatFinal, formatSigned, statRows } from '../game/format'
 import { profile } from '../game/profile'
 import {
@@ -61,6 +61,7 @@ export function Town({ initialTab }: { initialTab: Tab }) {
   const [forgeMsg, setForgeMsg] = useState('')
   const [armReset, setArmReset] = useState(false)
   const stats = profile.stats()
+  const job = CLASSES.find((entry) => entry.id === profile.classId) ?? CLASSES[0]
   const found = sel ? profile.find(sel) : null
 
   return (
@@ -68,7 +69,7 @@ export function Town({ initialTab }: { initialTab: Tab }) {
       <header className="topbar">
         <div className="brand">
           <strong>重炮阿拉德</strong>
-          <span>枪炮师 · 街机地下城</span>
+          <span>{job.name} · 街机地下城</span>
         </div>
         <div className="resources">
           <span>Lv.{profile.level}</span>
@@ -86,15 +87,27 @@ export function Town({ initialTab }: { initialTab: Tab }) {
           <HeroStage />
           <div className="classes">
             {CLASSES.map((c) => (
-              <span key={c.id} className={c.playable ? 'on' : 'locked'} title={c.desc}>
+              <button
+                key={c.id}
+                type="button"
+                className={c.id === profile.classId ? 'on' : c.playable ? '' : 'locked'}
+                title={c.desc}
+                disabled={!c.playable}
+                onClick={() => {
+                  clickSound()
+                  profile.setClass(c.id)
+                }}
+              >
                 {c.name}
                 {!c.playable && ' · 未开放'}
-              </span>
+              </button>
             ))}
           </div>
           <div className="who-town">
-            <b>枪炮师</b>
-            <em>大枪 · 手炮</em>
+            <b>{job.name}</b>
+            <em>
+              {job.title} · {job.weapon}
+            </em>
           </div>
           <div className="mini-bars">
             <div className="bar hp">
@@ -344,10 +357,10 @@ function ItemDetail({
 
 function SkillBook({ stats }: { stats: ReturnType<typeof profile.stats> }) {
   const atk = attackPower(stats.stats)
-  const launcher = CLASSES.find((entry) => entry.playable) ?? CLASSES[0]
+  const job = CLASSES.find((entry) => entry.id === profile.classId) ?? CLASSES[0]
   return (
     <div className="skill-book">
-      {launcher.skillIds.map((id) => {
+      {job.skillIds.map((id) => {
         const sk = SKILLS[id]
         if (!sk) return null
         const mult = 1 + stats.stats.skillAtk
@@ -364,6 +377,7 @@ function SkillBook({ stats }: { stats: ReturnType<typeof profile.stats> }) {
               <p className="meta">
                 {ELEMENT_LABEL[sk.element]} · 魔力 {sk.mp} · 冷却 {sk.cd}s
                 {sk.heavy ? ' · 重火器' : ''}
+                {sk.cast === 'buff' && sk.coeff <= 0 ? ' · 增益' : ''}
                 {expect > 0 ? ` · 当前面板约 ${expect}` : ''}
               </p>
             </div>
@@ -375,21 +389,7 @@ function SkillBook({ stats }: { stats: ReturnType<typeof profile.stats> }) {
 }
 
 function keyOf(id: string): string {
-  const row = CONTROL_HELP.find((item) => {
-    if (id === 'basic') return item.name === '普攻连射'
-    if (id === 'kick') return item.name === '膝撞浮空'
-    if (id === 'buff') return item.name === '潜能爆发'
-    if (id === 'gatling') return item.name === '格林机枪'
-    if (id === 'laser') return item.name === '蓄电激光炮'
-    if (id === 'cannon') return item.name === '反坦克炮'
-    if (id === 'flame') return item.name === '聚焦喷火器'
-    if (id === 'nuke') return item.name === '量子爆弹'
-    if (id === 'orb') return item.name === '压缩量子炮'
-    if (id === 'satellite') return item.name === '卫星射线'
-    return false
-  })
-  if (!row) return ''
-  return profile.settings.wasd ? row.wasd : row.normal
+  return labelFor(id, profile.settings.wasd)
 }
 
 function Forge({
@@ -575,7 +575,7 @@ function Settings({ armReset, setArmReset }: { armReset: boolean; setArmReset: (
             profile.touch()
           }}
         />
-        WASD 移动（技能键改为 1 / 2 / 3 / F / Q / R / E）
+        WASD 移动（技能键改到数字键和旁边的字母）
       </label>
       <label className="check">
         <input
@@ -608,7 +608,7 @@ function Settings({ armReset, setArmReset }: { armReset: boolean; setArmReset: (
           </tr>
         </thead>
         <tbody>
-          {CONTROL_HELP.map((row) => (
+          {controlHelp(profile.classId).map((row) => (
             <tr key={row.name}>
               <td>{row.name}</td>
               <td>{row.normal}</td>

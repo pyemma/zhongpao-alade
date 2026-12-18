@@ -2,6 +2,19 @@ import type { ClassDef } from '../types'
 import { emptyStats } from '../types'
 import { SKILL_ORDER } from './skills'
 
+export const PRIEST_SKILLS = [
+  'hbasic',
+  'hstrike',
+  'hheal',
+  'hguard',
+  'hfort',
+  'hswift',
+  'hpillar',
+  'hmight',
+  'haura',
+  'hbless',
+] as const
+
 const launcherBase = emptyStats()
 launcherBase.hp = 680
 launcherBase.mp = 340
@@ -9,6 +22,17 @@ launcherBase.patk = 38
 launcherBase.str = 30
 launcherBase.critRate = 0.05
 launcherBase.defense = 10
+
+function priestBase() {
+  const base = emptyStats()
+  base.hp = 820
+  base.mp = 280
+  base.patk = 32
+  base.str = 28
+  base.critRate = 0.04
+  base.defense = 16
+  return base
+}
 
 export const CLASSES: ClassDef[] = [
   {
@@ -22,6 +46,18 @@ export const CLASSES: ClassDef[] = [
     preview: [],
     base: launcherBase,
     growth: { hp: 44, mp: 14, patk: 7.5, str: 3.2, defense: 1.1 },
+  },
+  {
+    id: 'priest',
+    name: '圣职',
+    title: '圣骑',
+    weapon: '战锤',
+    desc: '攻击不多，先给自己叠祝福、守护和强袭，再贴上去打。天罚是唯一的远程爆发。',
+    playable: true,
+    skillIds: [...PRIEST_SKILLS],
+    preview: [],
+    base: priestBase(),
+    growth: { hp: 52, mp: 11, patk: 6.2, str: 3.4, defense: 1.6 },
   },
   {
     id: 'berserker',

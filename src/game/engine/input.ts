@@ -69,7 +69,8 @@ export interface Binds {
   pause: string
 }
 
-export function binds(wasd: boolean): Binds {
+export function binds(wasd: boolean, classId = 'launcher'): Binds {
+  if (classId === 'priest') return priestBinds(wasd)
   if (!wasd) {
     return {
       left: 'ArrowLeft',
@@ -134,11 +135,45 @@ export function keyLabel(code: string): string {
   return code
 }
 
+function priestBinds(wasd: boolean): Binds {
+  const move = wasd
+    ? { left: 'KeyA', right: 'KeyD', up: 'KeyW', down: 'KeyS' }
+    : { left: 'ArrowLeft', right: 'ArrowRight', up: 'ArrowUp', down: 'ArrowDown' }
+  return {
+    ...move,
+    attack: 'KeyX',
+    jump: 'KeyC',
+    kick: 'KeyZ',
+    skills: wasd
+      ? {
+          hheal: 'Digit1',
+          hguard: 'Digit2',
+          hfort: 'Digit3',
+          hswift: 'KeyF',
+          hpillar: 'KeyQ',
+          hmight: 'KeyR',
+          haura: 'KeyE',
+        }
+      : {
+          hheal: 'KeyA',
+          hguard: 'KeyS',
+          hfort: 'KeyD',
+          hswift: 'KeyF',
+          hpillar: 'KeyQ',
+          hmight: 'KeyW',
+          haura: 'KeyE',
+        },
+    buff: 'Space',
+    pickup: 'KeyG',
+    pause: 'Escape',
+  }
+}
+
 export function labelFor(id: string, wasd: boolean): string {
-  const b = binds(wasd)
-  if (id === 'basic') return keyLabel(b.attack)
-  if (id === 'kick') return keyLabel(b.kick)
-  if (id === 'buff') return keyLabel(b.buff)
+  const b = binds(wasd, id.startsWith('h') ? 'priest' : 'launcher')
+  if (id === 'basic' || id === 'hbasic') return keyLabel(b.attack)
+  if (id === 'kick' || id === 'hstrike') return keyLabel(b.kick)
+  if (id === 'buff' || id === 'hbless') return keyLabel(b.buff)
   return keyLabel(b.skills[id] ?? '')
 }
 
@@ -159,3 +194,25 @@ export const CONTROL_HELP: { name: string; normal: string; wasd: string }[] = [
   { name: '拾取', normal: 'G', wasd: 'G' },
   { name: '暂停', normal: 'Esc', wasd: 'Esc' },
 ]
+
+export const PRIEST_HELP: { name: string; normal: string; wasd: string }[] = [
+  { name: '移动', normal: '方向键', wasd: 'W A S D' },
+  { name: '冲刺', normal: '双击 ← / →', wasd: '双击 A / D' },
+  { name: '十字斩', normal: 'X', wasd: 'X' },
+  { name: '跳跃', normal: 'C', wasd: 'C' },
+  { name: '惩戒', normal: 'Z', wasd: 'Z' },
+  { name: '治愈', normal: 'A', wasd: '1' },
+  { name: '守护', normal: 'S', wasd: '2' },
+  { name: '坚毅', normal: 'D', wasd: '3' },
+  { name: '迅捷', normal: 'F', wasd: 'F' },
+  { name: '天罚', normal: 'Q', wasd: 'Q' },
+  { name: '强袭', normal: 'W', wasd: 'R' },
+  { name: '圣光', normal: 'E', wasd: 'E' },
+  { name: '祝福', normal: '空格', wasd: '空格' },
+  { name: '拾取', normal: 'G', wasd: 'G' },
+  { name: '暂停', normal: 'Esc', wasd: 'Esc' },
+]
+
+export function controlHelp(classId: string): { name: string; normal: string; wasd: string }[] {
+  return classId === 'priest' ? PRIEST_HELP : CONTROL_HELP
+}

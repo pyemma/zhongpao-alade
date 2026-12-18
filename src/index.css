@@ -90,9 +90,9 @@ button:focus-visible, input:focus-visible { outline: 1px solid #ffe7a8; outline-
 .side { overflow: auto; }
 .hero { width: 100%; height: 132px; background: #111; margin-bottom: 4px; }
 .classes { flex-wrap: wrap; gap: 4px; margin-bottom: 4px; }
-.classes span { border: 1px solid #3c465c; padding: 1px 4px; font-size: 11px; }
-.classes .on { border-color: #e6b15a; color: #ffd98a; }
-.classes .locked { color: #7d7568; }
+.classes button { border: 1px solid #3c465c; padding: 1px 4px; font-size: 11px; background: transparent; }
+.classes button.on { border-color: #e6b15a; color: #ffd98a; }
+.classes button.locked, .classes button:disabled { color: #7d7568; }
 .who-town { justify-content: space-between; }
 .who-town em { font-style: normal; color: #d7c4a0; }
 .mini-bars, .bars { display: flex; flex-direction: column; gap: 3px; width: 100%; }

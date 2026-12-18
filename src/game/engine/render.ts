@@ -15,6 +15,7 @@ import { RARITY_COLOR } from '../types'
 import type { Actor, Bullet } from '../types'
 import { enemyFrame, frameKey, handOf } from '../assets/cc0'
 import { LAUNCHER } from '../assets/sprites'
+import { profile } from '../profile'
 import { drawVfx, vfxCount } from '../assets/vfx'
 import type { Game } from './game'
 
@@ -658,7 +659,9 @@ function drawPlayer(ctx: CanvasRenderingContext2D, g: Game, cam: number): void {
     ctx.restore()
   }
   blitKey(ctx, pose, p.sx - kick, p.sy, scale, a.facing < 0, outline)
+  if (profile.classId === 'priest') drawCross(ctx, barrelTip(p.sx - kick, p.sy, a.facing, scale), a.facing)
   ctx.restore()
+  if (profile.classId === 'priest') drawHolyRings(ctx, p.sx, p.gy, g)
   if (g.muzzle > 0) {
     drawMuzzle(ctx, barrelTip(p.sx - kick, p.sy, a.facing, scale), a.facing, g.muzzle, g.muzzleColor, g.muzzleLen, g.time, g.buffT > 0)
   }
@@ -670,6 +673,48 @@ function drawPlayer(ctx: CanvasRenderingContext2D, g: Game, cam: number): void {
     ctx.fillStyle = g.action.skillId === 'laser' ? '#9be7ff' : '#d7b0ff'
     ctx.fillRect(p.sx - 22, barY, 44 * ratio, 5)
   }
+}
+
+function drawCross(
+  ctx: CanvasRenderingContext2D,
+  hand: { x: number; y: number },
+  facing: number,
+): void {
+  ctx.save()
+  ctx.translate(hand.x, hand.y)
+  ctx.rotate(facing < 0 ? 0.5 : -0.5)
+  ctx.fillStyle = '#c9a04a'
+  ctx.fillRect(-3, -18, 6, 34)
+  ctx.fillRect(-12, -8, 24, 6)
+  ctx.fillStyle = '#fff6d0'
+  ctx.fillRect(-1, -16, 2, 28)
+  ctx.fillRect(-10, -6, 20, 2)
+  ctx.restore()
+}
+
+function drawHolyRings(ctx: CanvasRenderingContext2D, sx: number, gy: number, g: Game): void {
+  const rings = [
+    g.blessT > 0 ? '#ffe08a' : '',
+    g.guardT > 0 ? '#9ad7ff' : '',
+    g.fortT > 0 ? '#ffd35a' : '',
+    g.swiftT > 0 ? '#b6ff8a' : '',
+    g.mightT > 0 ? '#ff8a6a' : '',
+    g.auraT > 0 ? '#fff6d0' : '',
+  ].filter((color) => color)
+  if (!rings.length && g.shield <= 0) return
+  ctx.save()
+  ctx.translate(sx, gy)
+  ctx.scale(1, 0.42)
+  rings.forEach((color, i) => {
+    ctx.strokeStyle = color
+    ctx.globalAlpha = 0.75
+    ctx.lineWidth = 2
+    ctx.beginPath()
+    ctx.arc(0, 0, 18 + i * 7 + Math.sin(g.time * 5 + i) * 1.5, 0, Math.PI * 2)
+    ctx.stroke()
+  })
+  ctx.restore()
+  ctx.globalAlpha = 1
 }
 
 function barrelTip(sx: number, feet: number, facing: number, scale: number): { x: number; y: number } {
