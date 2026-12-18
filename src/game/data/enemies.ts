@@ -12,7 +12,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     radius: 18,
     height: 36,
     sprite: 'enemy.spear',
-    scale: 2.8,
+    scale: 1.8,
   },
   goblin_gun: {
     id: 'goblin_gun',
@@ -25,7 +25,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     radius: 16,
     height: 34,
     sprite: 'enemy.gunner',
-    scale: 2.7,
+    scale: 1.75,
   },
   minotaur: {
     id: 'minotaur',
@@ -39,7 +39,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     height: 52,
     elite: true,
     sprite: 'enemy.minotaur',
-    scale: 1.8,
+    scale: 1.9,
   },
   suicide: {
     id: 'suicide',
@@ -52,7 +52,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     radius: 16,
     height: 28,
     sprite: 'enemy.suicide',
-    scale: 2,
+    scale: 1.85,
   },
   sentry: {
     id: 'sentry',
@@ -65,7 +65,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     radius: 18,
     height: 32,
     sprite: 'enemy.sentry',
-    scale: 2,
+    scale: 1.9,
   },
   mech_guard: {
     id: 'mech_guard',
@@ -79,7 +79,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     height: 48,
     elite: true,
     sprite: 'enemy.guard',
-    scale: 1.6,
+    scale: 1.55,
   },
   boss_goblin: {
     id: 'boss_goblin',
@@ -95,7 +95,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     elite: true,
     breakMax: 100,
     sprite: 'enemy.boss_goblin',
-    scale: 2,
+    scale: 2.05,
   },
   boss_mech: {
     id: 'boss_mech',
@@ -111,7 +111,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     elite: true,
     breakMax: 120,
     sprite: 'enemy.boss_mech',
-    scale: 1.85,
+    scale: 1.9,
   },
 }
 
