@@ -41,7 +41,7 @@ import type {
 import { updateEnemyAI, type AiCtx } from './ai'
 import { Input, binds, labelFor } from './input'
 import { renderGame } from './render'
-import { attackPower, type Computed } from './stats'
+import { attackPower, priestPower, type Computed } from './stats'
 
 export interface RewardInfo {
   rank: string
@@ -179,6 +179,7 @@ export class Game implements AiCtx {
   swiftT = 0
   mightT = 0
   auraT = 0
+  honorT = 0
   computed: Computed
   reward: RewardInfo | null = null
   fps = 60
@@ -290,6 +291,7 @@ export class Game implements AiCtx {
     this.swiftT = 0
     this.mightT = 0
     this.auraT = 0
+    this.honorT = 0
     this.action = null
     this.paused = false
     this.victoryStarted = false
@@ -300,7 +302,7 @@ export class Game implements AiCtx {
     this.enterRoom(0)
     this.say(
       this.isPriest()
-        ? '先开天籁之音和守护徽章，再用圣光十字、圣光球和正义审判清场。'
+        ? '先开天籁之音、荣誉祝福和守护徽章，再用圣光十字、圣光球和正义审判清场。'
         : '路线已重排。红圈落地前走开，先打掉萨满、维修机和狙击',
     )
     this.onChange()
@@ -454,7 +456,7 @@ export class Game implements AiCtx {
       hint:
         this.phase === 'dungeon' && this.roomIndex === 0 && this.roomTime < 7
           ? this.isPriest()
-            ? '先开天籁之音和守护徽章，正义审判会落在前方敌人脚下'
+            ? '先开天籁之音、荣誉祝福和守护徽章，正义审判会落在前方敌人脚下'
             : '跳跃躲开地面红圈，上下走位躲开弹幕'
           : '',
       error: this.error,
@@ -2205,7 +2207,7 @@ export class Game implements AiCtx {
     if (spec.flat) {
       amount = Math.max(1, Math.round(spec.flat))
     } else {
-      let dmg = attackPower(s) * (spec.coeff ?? 1)
+      let dmg = (this.isPriest() ? priestPower(s, this.honorT > 0) : attackPower(s)) * (spec.coeff ?? 1)
       if (!spec.basic) {
         let skill = s.skillAtk + (spec.heavy ? mods.heavySkill : 0)
         if (this.buffT > 0) skill += TUNE.buff.skillAtk
@@ -2901,6 +2903,7 @@ export class Game implements AiCtx {
     if (this.fortT > 0) this.fortT -= dt
     if (this.swiftT > 0) this.swiftT -= dt
     if (this.mightT > 0) this.mightT -= dt
+    if (this.honorT > 0) this.honorT -= dt
     if (this.guardT > 0) {
       this.guardT -= dt
       if (this.guardT <= 0) this.shield = 0
@@ -2918,6 +2921,7 @@ export class Game implements AiCtx {
   private holyAuras(): { id: string; name: string; t: number; color: string }[] {
     const rows = [
       { id: 'hbless', name: '天籁之音', t: this.blessT, color: '#ffe08a' },
+      { id: 'hhonor', name: '荣誉祝福', t: this.honorT, color: '#ffd36a' },
       { id: 'hguard', name: '守护徽章', t: this.guardT, color: '#9ad7ff' },
       { id: 'hfort', name: '圣佑结界', t: this.fortT, color: '#ffd35a' },
       { id: 'haura', name: '圣愈之风', t: this.auraT, color: '#fff6d0' },
@@ -3170,6 +3174,12 @@ export class Game implements AiCtx {
     if (id === 'haura') {
       this.applyHolyBuff(id, () => {
         this.auraT = HOLY.aura.dur
+      })
+      return
+    }
+    if (id === 'hhonor') {
+      this.applyHolyBuff(id, () => {
+        this.honorT = HOLY.honor.dur
       })
     }
   }

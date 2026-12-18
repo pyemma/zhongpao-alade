@@ -21,6 +21,6 @@ export function formatFinal(key: StatKey, value: number): string {
 }
 
 export function statRows(block: StatBlock): { key: StatKey; value: number }[] {
-  const keys: StatKey[] = ['hp', 'mp', 'str', 'patk', 'defense', 'critRate', 'critDmg', 'atkSpeed', 'moveSpeed', 'cdr', 'skillAtk']
+  const keys: StatKey[] = ['hp', 'mp', 'str', 'intel', 'patk', 'defense', 'critRate', 'critDmg', 'atkSpeed', 'moveSpeed', 'cdr', 'skillAtk']
   return keys.map((key) => ({ key, value: block[key] }))
 }

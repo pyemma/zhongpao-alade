@@ -4,6 +4,7 @@ export type EquipSlot = 'weapon' | 'top' | 'bottom' | 'shoes' | 'bracelet' | 'ne
 
 export type StatKey =
   | 'str'
+  | 'intel'
   | 'patk'
   | 'critRate'
   | 'critDmg'
@@ -31,6 +32,7 @@ export type Element = 'phys' | 'fire' | 'light' | 'elec'
 
 export interface StatBlock {
   str: number
+  intel: number
   patk: number
   critRate: number
   critDmg: number
@@ -86,7 +88,7 @@ export interface ClassDef {
   skillIds: string[]
   preview: string[]
   base: StatBlock
-  growth: Pick<StatBlock, 'hp' | 'mp' | 'patk' | 'str' | 'defense'>
+  growth: Pick<StatBlock, 'hp' | 'mp' | 'patk' | 'str' | 'defense'> & { intel?: number }
 }
 
 export interface EnemyDef {
@@ -397,6 +399,7 @@ export const RARITY_COLOR: Record<Rarity, string> = {
 
 export const STAT_LABEL: Record<StatKey, string> = {
   str: '力量',
+  intel: '智力',
   patk: '物理攻击',
   critRate: '暴击率',
   critDmg: '暴击伤害',
@@ -416,6 +419,7 @@ export const SLOT_ORDER: EquipSlot[] = ['weapon', 'top', 'bottom', 'shoes', 'bra
 export function emptyStats(): StatBlock {
   return {
     str: 0,
+    intel: 0,
     patk: 0,
     critRate: 0,
     critDmg: 0,

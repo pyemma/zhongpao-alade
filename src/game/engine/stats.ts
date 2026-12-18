@@ -1,5 +1,6 @@
 import { clamp } from '../consts'
 import { getClass } from '../data/classes'
+import { HOLY } from '../data/skills'
 import { itemStats } from '../data/items'
 import { SET_NUM } from '../data/sets'
 import type { EquipSlot, Item, SpecialId, StatBlock } from '../types'
@@ -31,6 +32,7 @@ export function classStats(classId: string, level: number): StatBlock {
   s.mp += def.growth.mp * L
   s.patk += def.growth.patk * L
   s.str += def.growth.str * L
+  s.intel += (def.growth.intel ?? 0) * L
   s.defense += def.growth.defense * L
   return s
 }
@@ -68,6 +70,7 @@ export function powerOf(s: StatBlock): number {
   return Math.round(
     s.patk * 2.4 +
       s.str * 1.3 +
+      s.intel * 1.3 +
       s.hp * 0.12 +
       s.mp * 0.05 +
       s.defense * 3 +
@@ -93,6 +96,7 @@ export function computeStats(classId: string, level: number, equip: Record<Equip
   s.mp = Math.max(40, Math.round(s.mp))
   s.patk = Math.round(s.patk)
   s.str = Math.round(s.str)
+  s.intel = Math.round(s.intel)
   s.defense = Math.round(s.defense)
   s.critRate = clamp(s.critRate, 0, 0.75)
   s.cdr = clamp(s.cdr, 0, 0.4)
@@ -105,4 +109,12 @@ export function computeStats(classId: string, level: number, equip: Record<Equip
 
 export function attackPower(stats: StatBlock): number {
   return stats.patk + stats.str * 0.35
+}
+
+/** Priest damage. Intelligence only feeds the priest; launcher still uses attackPower. */
+export function priestPower(stats: StatBlock, honor = false): number {
+  const patk = stats.patk + (honor ? HOLY.honor.patk : 0)
+  const str = stats.str + (honor ? HOLY.honor.str : 0)
+  const intel = stats.intel + (honor ? HOLY.honor.intel : 0)
+  return patk + str * 0.35 + intel * 0.4
 }

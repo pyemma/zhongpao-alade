@@ -7,7 +7,7 @@ import { displayName, dismantleYield, enhanceCost, itemStats, rerollCost, random
 import { DUNGEONS } from '../game/data/dungeons'
 import { ELEMENT_LABEL, SKILLS } from '../game/data/skills'
 import { api } from '../game/engine/api'
-import { attackPower, computeStats } from '../game/engine/stats'
+import { attackPower, computeStats, priestPower } from '../game/engine/stats'
 import { controlHelp, labelFor } from '../game/engine/input'
 import { formatFinal, formatSigned, statRows } from '../game/format'
 import { profile } from '../game/profile'
@@ -356,7 +356,7 @@ function ItemDetail({
 }
 
 function SkillBook({ stats }: { stats: ReturnType<typeof profile.stats> }) {
-  const atk = attackPower(stats.stats)
+  const atk = profile.classId === 'priest' ? priestPower(stats.stats) : attackPower(stats.stats)
   const job = CLASSES.find((entry) => entry.id === profile.classId) ?? CLASSES[0]
   return (
     <div className="skill-book">

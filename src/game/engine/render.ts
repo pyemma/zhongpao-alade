@@ -700,6 +700,7 @@ function drawCross(
 function drawHolyRings(ctx: CanvasRenderingContext2D, sx: number, gy: number, g: Game): void {
   const rings = [
     g.blessT > 0 ? '#ffe08a' : '',
+    g.honorT > 0 ? '#ffd36a' : '',
     g.guardT > 0 ? '#9ad7ff' : '',
     g.fortT > 0 ? '#ffd35a' : '',
     g.swiftT > 0 ? '#b6ff8a' : '',

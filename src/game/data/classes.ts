@@ -12,6 +12,7 @@ export const PRIEST_SKILLS = [
   'hpillar',
   'horb',
   'haura',
+  'hhonor',
   'hbless',
 ] as const
 
@@ -29,6 +30,7 @@ function priestBase() {
   base.mp = 280
   base.patk = 32
   base.str = 28
+  base.intel = 26
   base.critRate = 0.04
   base.defense = 16
   return base
@@ -52,12 +54,12 @@ export const CLASSES: ClassDef[] = [
     name: '圣职',
     title: '圣骑',
     weapon: '战锤',
-    desc: '先开天籁之音和守护徽章，再用圣槌、圣光十字、圣光球和正义审判清场。',
+    desc: '先开天籁之音、荣誉祝福和守护徽章，再用圣槌、圣光十字、圣光球和正义审判清场。',
     playable: true,
     skillIds: [...PRIEST_SKILLS],
     preview: [],
     base: priestBase(),
-    growth: { hp: 52, mp: 11, patk: 6.2, str: 3.4, defense: 1.6 },
+    growth: { hp: 52, mp: 11, patk: 6.2, str: 3.4, intel: 2.8, defense: 1.6 },
   },
   {
     id: 'berserker',

@@ -33,6 +33,7 @@ export const HOLY = {
   swift: { move: 0.24, atk: 0.2, dur: 10, cd: 14, mp: 14 },
   might: { crit: 0.16, power: 0.14, dur: 12, cd: 16, mp: 18 },
   aura: { basic: 0.28, regen: 0.035, dur: 16, cd: 16, mp: 18 },
+  honor: { patk: 48, str: 46, intel: 46, dur: 20, cd: 24 },
 }
 
 export const SKILLS: Record<string, SkillDef> = {
@@ -263,6 +264,17 @@ export const SKILLS: Record<string, SkillDef> = {
     detail: `${HOLY.might.dur} 秒内暴击率 +${Math.round(HOLY.might.crit * 100)}%，攻击力 +${Math.round(HOLY.might.power * 100)}%。`,
     mp: HOLY.might.mp,
     cd: HOLY.might.cd,
+    cast: 'buff',
+    element: 'light',
+    heavy: false,
+    coeff: 0,
+  },
+  hhonor: {
+    id: 'hhonor',
+    name: '荣誉祝福',
+    detail: `${HOLY.honor.dur} 秒内物理攻击 +${HOLY.honor.patk}，力量 +${HOLY.honor.str}，智力 +${HOLY.honor.intel}。先开这一层，圣槌和圣光技能都会更重。`,
+    mp: 0,
+    cd: HOLY.honor.cd,
     cast: 'buff',
     element: 'light',
     heavy: false,

@@ -153,6 +153,7 @@ function priestBinds(wasd: boolean): Binds {
           hpillar: 'KeyQ',
           horb: 'KeyR',
           haura: 'KeyE',
+          hhonor: 'KeyV',
         }
       : {
           hheal: 'KeyA',
@@ -162,6 +163,7 @@ function priestBinds(wasd: boolean): Binds {
           hpillar: 'KeyQ',
           horb: 'KeyW',
           haura: 'KeyE',
+          hhonor: 'KeyV',
         },
     buff: 'Space',
     pickup: 'KeyG',
@@ -208,6 +210,7 @@ export const PRIEST_HELP: { name: string; normal: string; wasd: string }[] = [
   { name: '正义审判', normal: 'Q', wasd: 'Q' },
   { name: '圣光球', normal: 'W', wasd: 'R' },
   { name: '圣愈之风', normal: 'E', wasd: 'E' },
+  { name: '荣誉祝福', normal: 'V', wasd: 'V' },
   { name: '天籁之音', normal: '空格', wasd: '空格' },
   { name: '拾取', normal: 'G', wasd: 'G' },
   { name: '暂停', normal: 'Esc', wasd: 'Esc' },
