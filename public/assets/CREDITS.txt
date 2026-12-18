@@ -1,0 +1,10 @@
+These sprites replace the drawn player and goblins. Both are CC0.
+
+Pixel character with gun
+Original character by thekingphoenix (CC0).
+Spritesheets and color variations by Bonsaiheldin.
+https://opengameart.org/content/pixel-character-with-gun
+
+Goblin monster
+by Imogia, remixed from MoikMellah's Goblin Corps (CC0).
+https://opengameart.org/content/goblin-monster

@@ -11,6 +11,7 @@ class AssetRegistry {
   private sprites = new Map<string, SpriteAsset>()
   private tints = new Map<string, SpriteAsset>()
   private audio = new Map<string, AudioBuffer>()
+  private listeners = new Set<() => void>()
   private ready = false
 
   ensure(): void {
@@ -24,6 +25,17 @@ class AssetRegistry {
     for (const k of [...this.tints.keys()]) {
       if (k.startsWith(`${key}|`)) this.tints.delete(k)
     }
+    for (const fn of this.listeners) fn()
+  }
+
+  has(key: string): boolean {
+    this.ensure()
+    return this.sprites.has(key)
+  }
+
+  subscribe(fn: () => void): () => void {
+    this.listeners.add(fn)
+    return () => this.listeners.delete(fn)
   }
 
   get(key: string): SpriteAsset {

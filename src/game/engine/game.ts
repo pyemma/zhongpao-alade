@@ -306,7 +306,8 @@ export class Game implements AiCtx {
     if (p.hitstun > 0) return 'player.hurt'
     const a = this.action
     if (a?.skillId === 'kick') return 'player.kick'
-    if (a?.kind === 'charge' || a?.skillId === 'flame' || a?.skillId === 'gatling') return 'player.channel'
+    if (a?.kind === 'charge') return 'player.channel'
+    if (a?.skillId === 'flame' || a?.skillId === 'gatling') return 'player.fire'
     if (a && (a.kind === 'basic' || a.kind === 'air' || a.kind === 'dashshot' || this.muzzle > 0.01)) return 'player.fire'
     if (p.y > 6) return 'player.jump'
     if (this.dashT > 0) return 'player.dash'

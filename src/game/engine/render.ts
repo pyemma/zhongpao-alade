@@ -13,6 +13,7 @@ import {
 } from '../consts'
 import { RARITY_COLOR } from '../types'
 import type { Actor, Bullet } from '../types'
+import { enemyFrame, frameKey } from '../assets/cc0'
 import { LAUNCHER } from '../assets/sprites'
 import type { Game } from './game'
 
@@ -82,7 +83,7 @@ export function renderGame(canvas: HTMLCanvasElement, g: Game): void {
       draw: () => {
         const p = project(ghost.x, ghost.z, ghost.y, cam)
         ctx.globalAlpha = clamp(ghost.life / 0.16, 0, 0.45)
-        blitKey(ctx, ghost.pose, p.sx, p.sy, LAUNCHER.scale * p.depth, ghost.facing < 0)
+        blitKey(ctx, frameKey(ghost.pose, g.time), p.sx, p.sy, LAUNCHER.scale * p.depth, ghost.facing < 0)
         ctx.globalAlpha = 1
       },
     })
@@ -561,8 +562,9 @@ function drawActor(ctx: CanvasRenderingContext2D, a: Actor, cam: number, time: n
   if (a.superArmor && a.broken <= 0) outline = Math.floor(time * 10) % 2 === 0 ? '#ffd35a' : '#ff4d4d'
   if (a.broken > 0) outline = '#9ad7ff'
   if (a.flash > 0) outline = '#ffffff'
-  const bob = a.dead ? 0 : Math.sin(time * 10 + a.id) * (Math.abs(a.vx) > 20 ? 1 : 0)
-  blitKey(ctx, a.sprite, p.sx, p.sy - bob, scale, a.facing < 0, outline)
+  const moving = Math.abs(a.vx) + Math.abs(a.vz) > 12
+  const sprite = enemyFrame(a.sprite, time, a.id, moving && !a.dead)
+  blitKey(ctx, sprite, p.sx, p.sy, scale, a.facing < 0, outline)
   if (!a.dead) {
     const w = a.boss ? 64 : 36
     const pct = clamp(a.hp / a.maxHp, 0, 1)
@@ -616,7 +618,7 @@ function drawPlayer(ctx: CanvasRenderingContext2D, g: Game, cam: number): void {
   let outline: string | undefined
   if (g.playerSuper()) outline = Math.floor(g.time * 12) % 2 === 0 ? '#ffd35a' : '#ff4455'
   if (a.flash > 0) outline = '#ffffff'
-  const pose = g.poseKey()
+  const pose = frameKey(g.poseKey(), g.time)
   blitKey(ctx, pose, p.sx, p.sy, scale, a.facing < 0, outline)
   ctx.restore()
   if (g.muzzle > 0) {
@@ -913,8 +915,8 @@ function drawCutin(ctx: CanvasRenderingContext2D, g: Game): void {
   ctx.fillStyle = '#ffd36a'
   ctx.fillRect(0, 150, VIEW_W, 3)
   ctx.fillRect(0, 297, VIEW_W, 3)
-  const pose = assets.get('player.fire')
-  blit(ctx, pose, 130, 304, 1.7, false)
+  const pose = assets.get(frameKey('player.fire', g.time))
+  blit(ctx, pose, 150, 300, LAUNCHER.scale, false)
   ctx.textAlign = 'left'
   ctx.fillStyle = '#ffd36a'
   ctx.font = `800 18px ${FONT}`

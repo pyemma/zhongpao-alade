@@ -1,13 +1,11 @@
-import { assets } from './AssetRegistry'
+import { installCc0Sheets } from './cc0'
 
 /**
- * Optional external art and audio.
- * Uncomment a line after dropping files into `public/overrides/`.
- * Missing files are never fetched automatically, so a fresh checkout stays quiet.
+ * External art and audio.
+ * The CC0 gunner and goblin sheets in `public/assets/` load here.
+ * Further one-off replacements can still call `assets.loadSprite`.
  */
 export async function applyAssetOverrides(ctx: AudioContext | null): Promise<void> {
-  void assets
   void ctx
-  // await assets.loadSprite('player.idle', '/overrides/player-idle.png')
-  // if (ctx) await assets.loadAudioUrl('epic', '/overrides/epic.wav', ctx)
+  await installCc0Sheets()
 }

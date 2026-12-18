@@ -48,6 +48,6 @@ npm run preview
 
 调试：地址加上 `?debug=1`，关卡里按 `P` 清掉当前房间。`?boot=forest` 或 `?boot=factory` 会直接进关。`?tab=dungeon` 打开地下城分页。
 
-外部像素图和音效可以以后替换，不用改战斗代码。看 `src/game/assets/AssetRegistry.ts` 和 `src/game/assets/overrides.ts`。把文件放到 `public/overrides/`，在 `applyAssetOverrides` 里取消对应注释即可。
+角色和哥布林用的是 CC0 像素图，放在 `public/assets/`。枪手枪的原画是 thekingphoenix，图集由 Bonsaiheldin 整理；哥布林是 Imogia 基于 MoikMellah 的重绘。出处写在 `public/assets/CREDITS.txt`。其他图仍然是程序绘制。换单张图可以走 `src/game/assets/AssetRegistry.ts` 的 `loadSprite`。
 
 职业和技能数据集中在 `src/game/data/classes.ts`、`src/game/data/skills.ts`。狂战士和元素师只注册了资料，还不能进关。
