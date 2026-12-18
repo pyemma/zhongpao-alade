@@ -13,7 +13,7 @@ import {
 } from '../consts'
 import { RARITY_COLOR } from '../types'
 import type { Actor, Bullet } from '../types'
-import { enemyFrame, frameKey } from '../assets/cc0'
+import { enemyFrame, frameKey, handOf } from '../assets/cc0'
 import { LAUNCHER } from '../assets/sprites'
 import { drawVfx, vfxCount } from '../assets/vfx'
 import type { Game } from './game'
@@ -924,7 +924,12 @@ function drawCastFx(ctx: CanvasRenderingContext2D, g: Game, cam: number): void {
   const act = g.action
   const body = LAUNCHER.scale * p.depth
   const feet = p.sy
-  const tip = barrelTip(p.sx, feet, a.facing, body)
+  const kick = a.facing * g.recoilVis * 48
+  const pose = frameKey(g.poseKey(), g.time)
+  const grip = handOf(pose)
+  const tip = grip
+    ? { x: p.sx - kick + a.facing * grip.dx * body, y: feet - grip.dy * body }
+    : barrelTip(p.sx - kick, feet, a.facing, body)
   if (g.dashT > 0) {
     ctx.globalAlpha = 0.7
     ctx.fillStyle = '#efe7d6'
@@ -977,7 +982,11 @@ function drawCastFx(ctx: CanvasRenderingContext2D, g: Game, cam: number): void {
     drawExtruder(ctx, tip.x - a.facing * kick, tip.y, a.facing, clamp(act.kind === 'charge' ? act.t / 0.8 : 1, 0, 1), g.time)
   }
   if (act?.kind === 'charge') {
-    const at = act.skillId === 'laser' && laserGun ? laserGun : tip
+    const at = act.skillId === 'laser' && laserGun
+      ? laserGun
+      : act.skillId === 'orb'
+        ? { x: tip.x + a.facing * 60, y: tip.y }
+        : tip
     drawCharge(ctx, at.x, at.y, act.skillId, clamp(act.t / (act.skillId === 'laser' ? 0.86 : 0.8), 0, 1), g.time)
   }
 }

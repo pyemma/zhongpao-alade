@@ -35,6 +35,7 @@ function installGunner(img: HTMLImageElement): void {
   registerRow('player.idle', idle)
   registerRow('player.run', run)
   registerRow('player.fire', fire)
+  registerRow('player.bare', fire.map(stripPistol))
   assets.register('player.run1', run[0])
   assets.register('player.run2', run[2])
   assets.register('player.jump', run[2])
@@ -136,6 +137,88 @@ const LOOPS: Record<string, { key: string; n: number; fps: number }> = {
   'player.run2': { key: 'player.run', n: 5, fps: 10 },
   'player.dash': { key: 'player.run', n: 5, fps: 16 },
   'player.fire': { key: 'player.fire', n: 5, fps: 14 },
+  'player.bare': { key: 'player.bare', n: 5, fps: 14 },
+  'player.bare0': { key: 'player.bare', n: 1, fps: 1 },
+}
+
+const HANDS = new Map<string, { dx: number; dy: number }>()
+
+/** Hand grip on a bare aiming frame, in pixels right of the feet and above them. */
+export function handOf(key: string): { dx: number; dy: number } | null {
+  return HANDS.get(key) ?? null
+}
+
+const GUN_RGB = new Set(['9badb7', '847e87', '696a6a', 'fbf236'])
+const SKIN_RGB = new Set(['eec39a', 'd9a066', '8f563b'])
+
+function hex(r: number, g: number, b: number): string {
+  return ((r << 16) | (g << 8) | b).toString(16).padStart(6, '0')
+}
+
+/** Drop only the baked pistol and its outline. The hand, arm, and clothes stay. */
+function stripPistol(frame: Measured): Measured {
+  const src = frame.image
+  const canvas = document.createElement('canvas')
+  canvas.width = src.width
+  canvas.height = src.height
+  const ctx = canvas.getContext('2d')!
+  ctx.imageSmoothingEnabled = false
+  ctx.drawImage(src, 0, 0)
+  const image = ctx.getImageData(0, 0, canvas.width, canvas.height)
+  const { data, width, height } = image
+  const gun: boolean[] = []
+  const body: boolean[] = []
+  const black: number[] = []
+  for (let i = 0; i < width * height; i++) {
+    const a = data[i * 4 + 3]
+    if (a < 20) continue
+    const color = hex(data[i * 4], data[i * 4 + 1], data[i * 4 + 2])
+    if (GUN_RGB.has(color)) gun[i] = true
+    else if (color === '000000') black.push(i)
+    else body[i] = true
+  }
+  const near = [-width - 1, -width, -width + 1, -1, 1, width - 1, width, width + 1]
+  let changed = true
+  while (changed) {
+    changed = false
+    for (let n = black.length - 1; n >= 0; n--) {
+      const i = black[n]
+      let touchGun = false
+      let touchBody = false
+      for (const d of near) {
+        const j = i + d
+        const x = i % width
+        const nx = j % width
+        if (j < 0 || j >= width * height || Math.abs(nx - x) > 1) continue
+        if (gun[j]) touchGun = true
+        if (body[j]) touchBody = true
+      }
+      if (touchGun && !touchBody) {
+        gun[i] = true
+        black.splice(n, 1)
+        changed = true
+      }
+    }
+  }
+  for (let i = 0; i < gun.length; i++) {
+    if (!gun[i]) continue
+    data[i * 4 + 3] = 0
+  }
+  ctx.putImageData(image, 0, 0)
+  const bare = measure(canvas)
+  let gripX = 32
+  let gripY = 21
+  const ys: number[] = []
+  for (let y = 0; y < height; y++) {
+    for (let x = 30; x <= 36; x++) {
+      const i = y * width + x
+      const color = hex(data[i * 4], data[i * 4 + 1], data[i * 4 + 2])
+      if (data[i * 4 + 3] > 20 && SKIN_RGB.has(color)) ys.push(y)
+    }
+  }
+  if (ys.length) gripY = ys[ys.length >> 1]
+  HANDS.set(`player.bare.${HANDS.size}`, { dx: gripX - bare.ax, dy: bare.ay - gripY })
+  return bare
 }
 
 /** Pick a sheet frame when the CC0 rows are loaded. Otherwise keep the drawn sprite. */

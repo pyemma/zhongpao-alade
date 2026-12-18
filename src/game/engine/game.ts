@@ -319,6 +319,7 @@ export class Game implements AiCtx {
     if (p.hitstun > 0) return 'player.hurt'
     const a = this.action
     if (a?.skillId === 'kick') return 'player.kick'
+    if (this.heavyArm()) return a?.kind === 'charge' ? 'player.bare0' : 'player.bare'
     if (a?.kind === 'charge') return 'player.channel'
     if (a?.skillId === 'satellite') return 'player.channel'
     if (a?.skillId === 'cannon' || a?.skillId === 'flame' || a?.skillId === 'gatling') return 'player.fire'
@@ -327,6 +328,13 @@ export class Game implements AiCtx {
     if (this.dashT > 0) return 'player.dash'
     if (Math.abs(p.vx) > 40) return Math.floor(this.time * 10) % 2 === 0 ? 'player.run1' : 'player.run2'
     return 'player.idle'
+  }
+
+  /** Heavy weapons replace the baked-in pistol for the whole pose. */
+  private heavyArm(): boolean {
+    if (this.cannonFlash > 0) return true
+    const id = this.action?.skillId
+    return id === 'gatling' || id === 'flame' || id === 'cannon' || id === 'laser' || id === 'orb'
   }
 
   playerSuper(): boolean {
