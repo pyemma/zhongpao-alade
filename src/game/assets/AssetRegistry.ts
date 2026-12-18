@@ -1,5 +1,5 @@
 import { registerSprites } from './sprites'
-import { tintSprite, type SpriteAsset } from './pixel'
+import { shadeSprite, tintSprite, type SpriteAsset } from './pixel'
 
 /**
  * Procedural sprites live here by default.
@@ -10,6 +10,7 @@ import { tintSprite, type SpriteAsset } from './pixel'
 class AssetRegistry {
   private sprites = new Map<string, SpriteAsset>()
   private tints = new Map<string, SpriteAsset>()
+  private shades = new Map<string, SpriteAsset>()
   private audio = new Map<string, AudioBuffer>()
   private listeners = new Set<() => void>()
   private ready = false
@@ -54,6 +55,16 @@ class AssetRegistry {
     const tinted = tintSprite(this.get(key), hex)
     this.tints.set(id, tinted)
     return tinted
+  }
+
+  /** Hue shift that keeps the sprite's shadows. Used to tell species apart. */
+  shade(key: string, hex: string): SpriteAsset {
+    const id = `${key}|${hex}`
+    const cached = this.shades.get(id)
+    if (cached) return cached
+    const shaded = shadeSprite(this.get(key), hex)
+    this.shades.set(id, shaded)
+    return shaded
   }
 
   /** Replace a procedural sprite with a decoded image. Anchor defaults to the previous sprite. */

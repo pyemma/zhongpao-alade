@@ -14,6 +14,7 @@ import {
 } from '../consts'
 import { AFFIX_NUM } from '../data/affixes'
 import { getDungeon } from '../data/dungeons'
+import { rollRoute } from '../data/route'
 import { getEnemy } from '../data/enemies'
 import { createRandomItem } from '../data/items'
 import { SKILLS, SKILL_ORDER, TUNE } from '../data/skills'
@@ -31,6 +32,7 @@ import type {
   Loot,
   Particle,
   Phase,
+  RoomDef,
   SpriteFx,
   Warning,
 } from '../types'
@@ -184,6 +186,7 @@ export class Game implements AiCtx {
   private cooldowns: Record<string, number> = {}
   private cdMax: Record<string, number> = {}
   private dungeonId = ''
+  private route: RoomDef[] = []
   private diff = getDungeon('forest').difficulties[0]
   private combo = 0
   private comboTimer = 0
@@ -258,7 +261,8 @@ export class Game implements AiCtx {
     this.dungeonName = dungeon.name
     this.diffName = diff.name
     this.theme = dungeon.theme
-    this.roomCount = dungeon.rooms.length
+    this.route = rollRoute(dungeon.id, diff.id)
+    this.roomCount = this.route.length
     this.computed = profile.stats()
     this.player = this.makePlayer(this.computed)
     this.cooldowns = {}
@@ -274,7 +278,7 @@ export class Game implements AiCtx {
     this.session = { time: 0, dmgTaken: 0, dmgDealt: 0, maxCombo: 0, kills: 0, gold: 0, exp: 0 }
     this.phase = 'dungeon'
     this.enterRoom(0)
-    this.say('跳跃躲开地面红圈，上下走位躲开弹幕')
+    this.say('路线已重排。红圈落地前走开，先打掉萨满、维修机和狙击')
     this.onChange()
   }
 
@@ -515,6 +519,25 @@ export class Game implements AiCtx {
     const nx = (this.player.x - x) / Math.max(1, rx)
     const nz = (this.player.z - z) / Math.max(1, rz)
     return nx * nx + nz * nz <= 1
+  }
+
+  mend(caster: Actor, amount: number): boolean {
+    let best: Actor | null = null
+    let bestRatio = 0.94
+    for (const a of this.actors) {
+      if (a.dead || a.id === caster.id || a.team !== 'enemy') continue
+      if (dist2(a.x, a.z, caster.x, caster.z) > 300) continue
+      const ratio = a.hp / Math.max(1, a.maxHp)
+      if (ratio < bestRatio) {
+        bestRatio = ratio
+        best = a
+      }
+    }
+    if (!best) return false
+    const heal = Math.max(1, Math.round(amount))
+    best.hp = Math.min(best.maxHp, best.hp + heal)
+    this.floatText(best.x, best.z, best.y + best.height + 12, `+${heal}`, '#8dffb0', 14)
+    return true
   }
 
   private frame(now: number): void {
@@ -1885,8 +1908,7 @@ export class Game implements AiCtx {
   }
 
   private enterRoom(index: number): void {
-    const dungeon = getDungeon(this.dungeonId)
-    const room = dungeon.rooms[index]
+    const room = this.route[index]
     if (!room) return
     this.roomIndex = index
     this.roomName = room.name
@@ -1920,10 +1942,6 @@ export class Game implements AiCtx {
     this.fade = 1
     this.cam = clamp(this.player.x - 390, 0, ROOM_W - VIEW_W)
     for (const s of room.spawns) this.spawnEnemy(s.id, s.x, s.z)
-    if (!room.boss && this.diff.id !== 'normal') {
-      const extra = room.spawns[0]
-      if (extra) this.spawnEnemy(extra.id, 1540, 160)
-    }
     if (index > 0) {
       this.player.hp = Math.min(this.player.maxHp, this.player.hp + this.player.maxHp * 0.08)
       this.player.mp = Math.min(this.player.maxMp, this.player.mp + this.player.maxMp * 0.2)
@@ -1976,7 +1994,8 @@ export class Game implements AiCtx {
       broken: 0,
       ai: def.ai,
       sprite: def.sprite,
-      scale: def.scale,
+      scale: fittedScale(def.sprite, def.scale),
+      tint: def.tint,
       cd: 0.4 + Math.random() * 0.4,
       pattern: 0,
       patternT: def.ai === 'boss_goblin' ? 1.45 : def.ai === 'boss_mech' ? 1.55 : 0,
@@ -2769,6 +2788,24 @@ export class Game implements AiCtx {
   private rangeMul(): number {
     return this.computed.mods.affixes.has('charge_boost') ? AFFIX_NUM.chargeRange : 1
   }
+}
+
+const SCALE_HOST: Record<string, string> = {
+  'enemy.spear': 'goblin_spear',
+  'enemy.gunner': 'goblin_gun',
+  'enemy.minotaur': 'minotaur',
+  'enemy.sentry': 'sentry',
+  'enemy.suicide': 'suicide',
+  'enemy.guard': 'mech_guard',
+  'enemy.boss_goblin': 'boss_goblin',
+  'enemy.boss_mech': 'boss_mech',
+}
+
+/** Shared sheets get their on-screen size from the original species after the art loads. */
+function fittedScale(sprite: string, fallback: number): number {
+  const host = SCALE_HOST[sprite]
+  if (!host) return fallback
+  return getEnemy(host).scale || fallback
 }
 
 declare global {

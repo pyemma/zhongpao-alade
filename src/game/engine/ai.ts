@@ -12,6 +12,8 @@ export interface AiCtx {
   blast: (x: number, z: number, r: number, dmg: number, selfId: number) => void
   adds: () => number
   inZone: (x: number, z: number, rx: number, rz: number) => boolean
+  /** Heal the most wounded ally in range. Returns false when nobody needs it. */
+  mend: (caster: Actor, amount: number) => boolean
 }
 
 export function updateEnemyAI(e: Actor, ctx: AiCtx, dt: number): void {
@@ -35,6 +37,21 @@ export function updateEnemyAI(e: Actor, ctx: AiCtx, dt: number): void {
       break
     case 'charger':
       charger(e, ctx, dt, dx, dz, dist)
+      break
+    case 'mortar':
+      mortar(e, ctx, dt, dx, dz, dist)
+      break
+    case 'leaper':
+      leaper(e, ctx, dt, dx, dz, dist)
+      break
+    case 'support':
+      support(e, ctx, dt, dx, dz, dist)
+      break
+    case 'sniper':
+      sniper(e, ctx, dt, dx, dz, dist)
+      break
+    case 'mine':
+      mine(e, ctx, dt, dx, dz, dist)
       break
     case 'boss_goblin':
       bossGoblin(e, ctx, dt, dx, dz, dist)
@@ -193,6 +210,145 @@ function charger(e: Actor, ctx: AiCtx, dt: number, dx: number, dz: number, dist:
       e.cd = 1.7
     }
   }
+}
+
+function mortar(e: Actor, ctx: AiCtx, dt: number, dx: number, dz: number, dist: number): void {
+  e.cd -= dt
+  const near = 200
+  const far = 360
+  if (dist < near) chase(e, -dx, -dz, dist, e.speed)
+  else if (dist > far) chase(e, dx, dz, dist, e.speed * 0.8)
+  else hold(e)
+  if (e.cd > 0 || dist > 520) return
+  e.cd = 2.15
+  e.telegraph = 0.4
+  telegraph(
+    ctx,
+    { x: ctx.player.x, z: ctx.player.z, rx: 76, rz: 48, delay: 0.78, followPlayer: false, followId: 0, color: '#ffb15a' },
+    48,
+    e.atk,
+    e.x,
+  )
+}
+
+function leaper(e: Actor, ctx: AiCtx, dt: number, dx: number, dz: number, dist: number): void {
+  if (e.mode === 'windup') {
+    e.attackT -= dt
+    hold(e)
+    e.telegraph = Math.max(0, e.attackT)
+    if (e.attackT <= 0) {
+      const landX = clamp(e.x + e.facing * Math.min(240, Math.max(90, Math.abs(dx) * 0.85)), 140, ROOM_W - 140)
+      e.mode = 'leap'
+      e.vy = 860
+      e.vx = Math.sign(landX - e.x || e.facing) * Math.min(540, Math.abs(landX - e.x) / 0.46)
+      e.vz = (dz / dist) * 70
+      telegraph(
+        ctx,
+        { x: landX, z: ctx.player.z, rx: 58, rz: 38, delay: 0.46, followPlayer: false, followId: 0, color: '#b6ff8a' },
+        56,
+        e.atk,
+        e.x,
+      )
+    }
+    return
+  }
+  if (e.mode === 'leap') {
+    if (e.y <= 1) {
+      e.mode = 'recover'
+      e.attackT = 0.32
+      hold(e)
+    }
+    return
+  }
+  if (e.mode === 'recover') {
+    e.attackT -= dt
+    hold(e)
+    if (e.attackT <= 0) e.mode = 'chase'
+    return
+  }
+  e.cd -= dt
+  if (e.cd <= 0 && dist < 340 && dist > 70 && ctx.player.y < 50) {
+    e.mode = 'windup'
+    e.attackT = 0.36
+    e.cd = 1.7
+    hold(e)
+    return
+  }
+  if (dist > e.radius + 26) chase(e, dx, dz, dist, e.speed)
+  else hold(e)
+}
+
+function support(e: Actor, ctx: AiCtx, dt: number, dx: number, dz: number, dist: number): void {
+  e.cd -= dt
+  if (dist < 140) chase(e, -dx, -dz, dist, e.speed)
+  else if (dist > 320) chase(e, dx, dz, dist, e.speed * 0.75)
+  else hold(e)
+  if (e.cd > 0) return
+  const healed = ctx.mend(e, Math.round(e.maxHp * 0.16))
+  e.cd = healed ? 2.3 : 1.7
+  e.telegraph = 0.25
+  if (healed) return
+  telegraph(
+    ctx,
+    { x: ctx.player.x, z: ctx.player.z, rx: 70, rz: 46, delay: 0.7, followPlayer: false, followId: 0, color: '#d7a0ff' },
+    46,
+    Math.round(e.atk * 1.4),
+    e.x,
+  )
+}
+
+function sniper(e: Actor, ctx: AiCtx, dt: number, dx: number, dz: number, dist: number): void {
+  if (e.mode === 'windup') {
+    e.attackT -= dt
+    hold(e)
+    e.telegraph = Math.max(0, e.attackT)
+    if (e.attackT <= 0) e.mode = 'chase'
+    return
+  }
+  e.cd -= dt
+  if (dist < 170) chase(e, -dx, -dz, dist, e.speed)
+  else if (dist > 460) chase(e, dx, dz, dist, e.speed * 0.6)
+  else hold(e)
+  if (e.cd > 0 || dist > 620 || dist < 80) return
+  e.mode = 'windup'
+  e.attackT = 0.86
+  e.cd = 2.4
+  const midX = (e.x + ctx.player.x) / 2
+  telegraph(
+    ctx,
+    {
+      x: midX,
+      z: ctx.player.z,
+      rx: Math.abs(ctx.player.x - e.x) / 2 + 36,
+      rz: 16,
+      delay: 0.82,
+      followPlayer: false,
+      followId: 0,
+      color: '#9ad7ff',
+    },
+    60,
+    Math.round(e.atk * 1.65),
+    e.x,
+  )
+  void dz
+}
+
+function mine(e: Actor, ctx: AiCtx, dt: number, dx: number, dz: number, dist: number): void {
+  e.cd -= dt
+  if (e.cd <= 0 && dist < 460) {
+    e.cd = 1.65
+    telegraph(
+      ctx,
+      { x: e.x, z: e.z, rx: 60, rz: 40, delay: 1.05, followPlayer: false, followId: 0, color: '#ff7a4a' },
+      50,
+      e.atk,
+      e.x,
+    )
+    e.vx = (-dx / dist) * e.speed
+    e.vz = (-dz / dist) * e.speed * 0.6
+    return
+  }
+  chase(e, dx, dz, dist, e.speed)
 }
 
 function telegraph(

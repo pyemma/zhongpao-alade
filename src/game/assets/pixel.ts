@@ -100,6 +100,30 @@ export function outline(ctx: CanvasRenderingContext2D, w: number, h: number, col
   ctx.putImageData(img, 0, 0)
 }
 
+/** Recolor by brightness so the silhouette and shading stay readable. */
+export function shadeSprite(src: SpriteAsset, hex: string): SpriteAsset {
+  const c = document.createElement('canvas')
+  c.width = src.image.width
+  c.height = src.image.height
+  const ctx = c.getContext('2d')!
+  ctx.drawImage(src.image, 0, 0)
+  const img = ctx.getImageData(0, 0, c.width, c.height)
+  const d = img.data
+  const n = parseInt(hex.slice(1), 16)
+  const r = (n >> 16) & 255
+  const g = (n >> 8) & 255
+  const b = n & 255
+  for (let i = 0; i < d.length; i += 4) {
+    if (d[i + 3] < 8) continue
+    const lum = (d[i] * 0.25 + d[i + 1] * 0.6 + d[i + 2] * 0.15) / 255
+    d[i] = Math.min(255, Math.round(lum * r * 1.35))
+    d[i + 1] = Math.min(255, Math.round(lum * g * 1.35))
+    d[i + 2] = Math.min(255, Math.round(lum * b * 1.35))
+  }
+  ctx.putImageData(img, 0, 0)
+  return { image: c, ax: src.ax, ay: src.ay }
+}
+
 export function tintSprite(src: SpriteAsset, hex: string): SpriteAsset {
   const c = document.createElement('canvas')
   c.width = src.image.width

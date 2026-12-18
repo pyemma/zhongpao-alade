@@ -92,7 +92,7 @@ export interface ClassDef {
 export interface EnemyDef {
   id: string
   name: string
-  ai: 'melee' | 'ranged' | 'suicide' | 'charger' | 'boss_goblin' | 'boss_mech'
+  ai: 'melee' | 'ranged' | 'suicide' | 'charger' | 'mortar' | 'leaper' | 'support' | 'sniper' | 'mine' | 'boss_goblin' | 'boss_mech'
   hp: number
   atk: number
   defense: number
@@ -104,6 +104,8 @@ export interface EnemyDef {
   breakMax?: number
   sprite: string
   scale: number
+  /** Recolor so a shared sheet still reads as its own species. */
+  tint?: string
 }
 
 export interface SpawnPoint {
@@ -180,6 +182,7 @@ export interface Actor {
   ai: string
   sprite: string
   scale: number
+  tint?: string
   cd: number
   pattern: number
   patternT: number

@@ -44,6 +44,7 @@ function blitKey(
   scale: number,
   flip: boolean,
   outline?: string,
+  bodyTint?: string,
 ): void {
   if (outline) {
     const tinted = assets.tint(key, outline)
@@ -52,7 +53,7 @@ function blitKey(
     blit(ctx, tinted, sx, feet - 1, scale, flip)
     blit(ctx, tinted, sx, feet + 1, scale, flip)
   }
-  blit(ctx, assets.get(key), sx, feet, scale, flip)
+  blit(ctx, bodyTint ? assets.shade(key, bodyTint) : assets.get(key), sx, feet, scale, flip)
 }
 
 export function renderGame(canvas: HTMLCanvasElement, g: Game): void {
@@ -586,7 +587,7 @@ function drawActor(ctx: CanvasRenderingContext2D, a: Actor, cam: number, time: n
   if (a.flash > 0) outline = '#ffffff'
   const moving = Math.abs(a.vx) + Math.abs(a.vz) > 12
   const sprite = enemyFrame(a.sprite, time, a.id, moving && !a.dead)
-  blitKey(ctx, sprite, p.sx, p.sy, scale, a.facing < 0, outline)
+  blitKey(ctx, sprite, p.sx, p.sy, scale, a.facing < 0, outline, a.tint)
   if (!a.dead) {
     const w = a.boss ? 64 : 36
     const pct = clamp(a.hp / a.maxHp, 0, 1)

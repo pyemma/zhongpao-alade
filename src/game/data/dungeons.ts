@@ -7,7 +7,7 @@ export const DUNGEONS: DungeonDef[] = [
     subtitle: '藤蔓吞没的旧哨站',
     theme: 'forest',
     recommend: '推荐等级 8+',
-    desc: '废弃哨站里盘踞着哥布林枪兵与牛头怪。四间连通的房间，最后是酋长格鲁尔。',
+    desc: '哨站每次进入都会改道。房间里会混进突进、掷弹，还有给同伴回血的萨满，尽头才是酋长格鲁尔。',
     difficulties: [
       { id: 'normal', name: '普通', hp: 1, atk: 1, luck: 0 },
       { id: 'hard', name: '困难', hp: 1.58, atk: 1.32, luck: 1 },
@@ -59,7 +59,7 @@ export const DUNGEONS: DungeonDef[] = [
     subtitle: '仍在运转的天界产线',
     theme: 'factory',
     recommend: '推荐等级 16+',
-    desc: '深渊难度的机械工厂。自爆兵、哨兵与重装机兵守护着机甲领主的核心舱。',
+    desc: '产线每次进入都会改道。狙击、布雷和维修机会跟自爆兵搅在一起，尽头是机甲领主。',
     difficulties: [{ id: 'abyss', name: '深渊', hp: 1.78, atk: 1.4, luck: 2 }],
     rooms: [
       {

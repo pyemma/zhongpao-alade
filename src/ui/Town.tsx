@@ -506,7 +506,7 @@ function DungeonBoard() {
           <p className="meta">{dungeon.subtitle}</p>
           <p>{dungeon.desc}</p>
           <p className="meta">
-            {dungeon.recommend} · {dungeon.rooms.length} 个房间（含首领）
+            {dungeon.recommend} · 每次进入都会重排路线
           </p>
           <div className="row-actions">
             {dungeon.difficulties.map((diff) => {
