@@ -145,7 +145,20 @@ export function frameKey(base: string, time: number): string {
   return `${loop.key}.${Math.floor(time * loop.fps) % loop.n}`
 }
 
+const ENEMY_LOOPS = new Map<string, number>()
+
+/** Walk cycle length for a sheet that is not the 8-frame goblin layout. */
+export function setEnemyLoop(base: string, count: number): void {
+  ENEMY_LOOPS.set(base, count)
+}
+
 export function enemyFrame(base: string, time: number, id: number, moving: boolean): string {
+  const custom = ENEMY_LOOPS.get(base)
+  if (custom) {
+    if (!assets.has(`${base}.0`)) return base
+    if (!moving || custom < 2) return `${base}.0`
+    return `${base}.${Math.floor(time * 8 + id) % custom}`
+  }
   if (!assets.has(`${base}.1`)) return base
   if (!moving) return `${base}.0`
   return `${base}.${1 + (Math.floor(time * 10 + id) % 7)}`

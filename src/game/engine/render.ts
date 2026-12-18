@@ -693,10 +693,12 @@ function drawBullet(ctx: CanvasRenderingContext2D, b: Bullet, cam: number, time:
   if (b.kind === 'shell') {
     const flip = b.vx < 0
     const blink = b.fuse > 0 && Math.floor(time * 14) % 2 === 0
-    blit(ctx, assets.get('prop.shell'), p.sx, p.sy, 2.15, flip)
+    const shellKey = assets.has('gear.shell') ? 'gear.shell' : 'prop.shell'
+    const shellScale = shellKey === 'gear.shell' ? 2.55 : 2.15
+    blit(ctx, assets.get(shellKey), p.sx, p.sy, shellScale, flip)
     if (b.fuse > 0) {
       ctx.globalAlpha = 0.4
-      blit(ctx, assets.tint('prop.shell', blink ? '#ff3a32' : '#ffe14a'), p.sx, p.sy, 2.15, flip)
+      blit(ctx, assets.tint(shellKey, blink ? '#ff3a32' : '#ffe14a'), p.sx, p.sy, shellScale, flip)
       ctx.globalAlpha = 1
     }
     if (b.fuse > 0) {
@@ -948,20 +950,50 @@ function drawCastFx(ctx: CanvasRenderingContext2D, g: Game, cam: number): void {
     }
   }
   if (g.bbq > 0) drawBbq(ctx, tip.x, tip.y, a.facing, g.bbq, g.buffT > 0)
+  const gatling = act?.skillId === 'gatling' && act.kind === 'channel' ? heldMuzzle(ctx, 'gear.gatling', 2.45, tip.x, tip.y, a.facing) : null
+  const flameGun = act?.skillId === 'flame' && act.kind === 'channel' ? heldMuzzle(ctx, 'gear.flame', 2.55, tip.x, tip.y, a.facing) : null
+  const laserGun =
+    act?.skillId === 'laser' && (act.kind === 'charge' || act.kind === 'recoil')
+      ? heldMuzzle(ctx, 'gear.laser', 1.55, tip.x, tip.y, a.facing)
+      : null
   if (act?.skillId === 'gatling' && act.kind === 'channel') {
+    const flash = gatling ?? tip
     const clip = g.buffT > 0 ? 'muzzle-ion' : 'muzzle-fire'
     const n = vfxCount(clip)
-    if (!n || !drawVfx(ctx, clip, Math.floor(g.time * 22), tip.x, tip.y, 1.9, a.facing, 1, true)) {
-      drawStar(ctx, tip.x, tip.y, a.facing, 0.9)
+    if (!n || !drawVfx(ctx, clip, Math.floor(g.time * 22), flash.x, flash.y, 1.9, a.facing, 1, true)) {
+      drawStar(ctx, flash.x, flash.y, a.facing, 0.9)
     }
   }
-  if (act?.skillId === 'flame' && act.kind === 'channel') drawFlame(ctx, tip.x, tip.y, a.facing, g.time, g.buffT > 0)
-  if (g.cannonFlash > 0) blit(ctx, assets.get('prop.cannon'), tip.x, tip.y, 2.35, a.facing < 0)
+  if (act?.skillId === 'flame' && act.kind === 'channel') {
+    const nozzle = flameGun ?? tip
+    drawFlame(ctx, nozzle.x, nozzle.y, a.facing, g.time, g.buffT > 0)
+  }
+  if (g.cannonFlash > 0) {
+    const real = assets.has('gear.cannon')
+    blit(ctx, assets.get(real ? 'gear.cannon' : 'prop.cannon'), tip.x, tip.y, real ? 2.45 : 2.35, a.facing < 0)
+  }
   if (act?.skillId === 'orb' && (act.kind === 'charge' || act.kind === 'recoil')) {
     const kick = act.kind === 'recoil' ? (1 - act.t / Math.max(0.01, act.dur)) * 22 : 0
     drawExtruder(ctx, tip.x - a.facing * kick, tip.y, a.facing, clamp(act.kind === 'charge' ? act.t / 0.8 : 1, 0, 1), g.time)
   }
-  if (act?.kind === 'charge') drawCharge(ctx, tip.x, tip.y, act.skillId, clamp(act.t / (act.skillId === 'laser' ? 0.86 : 0.8), 0, 1), g.time)
+  if (act?.kind === 'charge') {
+    const at = act.skillId === 'laser' && laserGun ? laserGun : tip
+    drawCharge(ctx, at.x, at.y, act.skillId, clamp(act.t / (act.skillId === 'laser' ? 0.86 : 0.8), 0, 1), g.time)
+  }
+}
+
+function heldMuzzle(
+  ctx: CanvasRenderingContext2D,
+  key: string,
+  scale: number,
+  x: number,
+  y: number,
+  facing: number,
+): { x: number; y: number } | null {
+  if (!assets.has(key)) return null
+  const spr = assets.get(key)
+  blit(ctx, spr, x, y, scale, facing < 0)
+  return { x: x + facing * (spr.image.width - spr.ax) * scale, y }
 }
 
 function drawArc(ctx: CanvasRenderingContext2D, arc: { points: { x: number; z: number; y: number }[]; life: number; max: number }, cam: number, time: number): void {
@@ -1151,10 +1183,14 @@ function drawReticle(
   }
   ctx.restore()
   const nose = 36 + (c.gy - 36) * u
-  blit(ctx, assets.get('prop.missile'), c.sx, nose, 2.7, false)
-  const flicker = Math.floor(time * 18) % 2
-  ctx.fillStyle = flicker ? '#fff6ea' : '#ff7a22'
-  ctx.fillRect(c.sx - 5, nose - 214, 10, 12)
+  const missileKey = assets.has('gear.missile') ? 'gear.missile' : 'prop.missile'
+  const missileScale = missileKey === 'gear.missile' ? 4.1 : 2.7
+  blit(ctx, assets.get(missileKey), c.sx, nose, missileScale, false)
+  if (missileKey !== 'gear.missile') {
+    const flicker = Math.floor(time * 18) % 2
+    ctx.fillStyle = flicker ? '#fff6ea' : '#ff7a22'
+    ctx.fillRect(c.sx - 5, nose - 214, 10, 12)
+  }
   ctx.globalAlpha = 1
 }
 
@@ -1418,8 +1454,17 @@ function drawFlame(ctx: CanvasRenderingContext2D, x: number, y: number, dir: num
 }
 
 function drawExtruder(ctx: CanvasRenderingContext2D, x: number, y: number, facing: number, ratio: number, time: number): void {
-  blit(ctx, assets.get('prop.extruder'), x, y, 2.2, facing < 0)
-  const mouth = x + facing * 150
+  const real = assets.has('gear.extruder')
+  const gun = assets.get(real ? 'gear.extruder' : 'prop.extruder')
+  const scale = real ? 2.45 : 2.2
+  blit(ctx, gun, x, y, scale, facing < 0)
+  if (assets.has('gear.core.0')) {
+    const n = 11
+    const frame = Math.floor(time * (7 + ratio * 12)) % n
+    const core = assets.get(`gear.core.${frame}`)
+    blit(ctx, core, x + facing * 60, y, 0.82, false)
+  }
+  const mouth = x + facing * (real ? (gun.image.width - gun.ax) * scale : 150)
   ctx.save()
   ctx.translate(mouth, y)
   ctx.strokeStyle = ratio > 0.72 ? '#ffb43a' : '#7ef0ff'

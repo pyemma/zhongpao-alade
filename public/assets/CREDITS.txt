@@ -16,3 +16,22 @@ ansimuz — Sideview Sci-Fi explosion, sv-explosion.png.
 9KeyStudio — large and medium explosion animations.
 CodeManu — Pixel FX pack (OpenGameArt CC0): flame, lightning, shockwave, energy ring.
 Master484 — lightning weapon segments, with the red guide lines left out.
+
+Weapons in public/assets/weapons/ and mechs in public/assets/enemies/ replace the drawn heavy guns and factory machines.
+
+Reactorcore — Big Mecha Weapons (CC0): siege cannon, particle cannon, electro railgun, plasma torch flamer, assault SMG.
+https://reactorcore.itch.io/
+
+Reactorcore — Core Reactor Machines (CC0): animated reactor core.
+https://reactorcore.itch.io/
+
+Reactorcore — Eradication Wars micro projectile, the anti-tank shell. CC BY 4.0.
+Credit: Reactorcore, http://www.reactorcoregames.com
+https://creativecommons.org/licenses/by/4.0/
+
+MSavioti — 32×32 missile (CC0), the body of the falling quantum missile.
+
+ansimuz — Sideview Sci-Fi (public domain): biped robot, mech unit, and tank.
+http://www.pixelgameart.org
+
+TheNess — side-view gun robot (CC0), the mech boss.

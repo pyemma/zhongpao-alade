@@ -958,7 +958,7 @@ export class Game implements AiCtx {
     this.muzzle = 0.1
     this.muzzleColor = '#ffe7a0'
     this.muzzleLen = 22
-    this.cannonFlash = 0.18
+    this.cannonFlash = 0.36
     this.recoilVis = 0.12
     this.maybeMissiles()
     audio.grenade()

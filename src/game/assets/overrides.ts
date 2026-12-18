@@ -1,4 +1,5 @@
 import { installCc0Sheets } from './cc0'
+import { installGearSheets } from './gear'
 import { installVfxSheets } from './vfx'
 
 /**
@@ -8,5 +9,5 @@ import { installVfxSheets } from './vfx'
  */
 export async function applyAssetOverrides(ctx: AudioContext | null): Promise<void> {
   void ctx
-  await Promise.all([installCc0Sheets(), installVfxSheets()])
+  await Promise.all([installCc0Sheets(), installVfxSheets(), installGearSheets()])
 }
