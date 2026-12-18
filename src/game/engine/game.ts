@@ -2353,7 +2353,7 @@ export class Game implements AiCtx {
       broken: 0,
       ai: 'player',
       sprite: 'player.idle',
-      scale: 2.05,
+      scale: 0.52,
       cd: 0,
       pattern: 0,
       patternT: 0,

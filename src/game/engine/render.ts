@@ -13,6 +13,7 @@ import {
 } from '../consts'
 import { RARITY_COLOR } from '../types'
 import type { Actor, Bullet } from '../types'
+import { LAUNCHER } from '../assets/sprites'
 import type { Game } from './game'
 
 export function project(x: number, z: number, y: number, cam: number): { sx: number; sy: number; gy: number; depth: number } {
@@ -61,7 +62,8 @@ export function renderGame(canvas: HTMLCanvasElement, g: Game): void {
   const ctx = canvas.getContext('2d')
   if (!ctx) return
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-  ctx.imageSmoothingEnabled = false
+  ctx.imageSmoothingEnabled = true
+  ctx.imageSmoothingQuality = 'high'
   const cam = Math.round(g.cam)
   ctx.save()
   ctx.translate(Math.round(g.shakeX), Math.round(g.shakeY))
@@ -81,7 +83,7 @@ export function renderGame(canvas: HTMLCanvasElement, g: Game): void {
       draw: () => {
         const p = project(ghost.x, ghost.z, ghost.y, cam)
         ctx.globalAlpha = clamp(ghost.life / 0.16, 0, 0.45)
-        blitKey(ctx, ghost.pose, p.sx, p.sy, 2.05 * p.depth, ghost.facing < 0)
+        blitKey(ctx, ghost.pose, p.sx, p.sy, LAUNCHER.scale * p.depth, ghost.facing < 0)
         ctx.globalAlpha = 1
       },
     })
@@ -514,7 +516,7 @@ function drawActor(ctx: CanvasRenderingContext2D, a: Actor, cam: number, time: n
 function drawPlayer(ctx: CanvasRenderingContext2D, g: Game, cam: number): void {
   const a = g.player
   const p = project(a.x, a.z, a.y, cam)
-  const scale = 2.05 * p.depth * (g.landT > 0 ? 0.92 : 1)
+  const scale = LAUNCHER.scale * p.depth * (g.landT > 0 ? 0.92 : 1)
   shadow(ctx, p.sx, p.gy, 16 * p.depth)
   if (g.buffT > 0) {
     ctx.save()
@@ -545,7 +547,7 @@ function drawPlayer(ctx: CanvasRenderingContext2D, g: Game, cam: number): void {
     const tip = barrelTip(p.sx, p.sy, a.facing, scale)
     const mx = tip.x
     const my = tip.y
-    const len = g.muzzleLen * scale * 0.55
+    const len = g.muzzleLen * 1.15
     ctx.fillStyle = g.muzzleColor
     ctx.globalAlpha = clamp(g.muzzle / 0.08, 0.4, 1)
     ctx.fillRect(mx, my, a.facing * len, 4)
@@ -557,15 +559,16 @@ function drawPlayer(ctx: CanvasRenderingContext2D, g: Game, cam: number): void {
   }
   if (g.action?.kind === 'charge') {
     const ratio = clamp(g.action.t / (g.action.skillId === 'laser' ? 0.86 : 0.8), 0, 1)
+    const barY = p.sy - LAUNCHER.crown * scale
     ctx.fillStyle = '#000a'
-    ctx.fillRect(p.sx - 18, p.sy - 66 * scale, 36, 4)
+    ctx.fillRect(p.sx - 22, barY, 44, 5)
     ctx.fillStyle = g.action.skillId === 'laser' ? '#9be7ff' : '#d7b0ff'
-    ctx.fillRect(p.sx - 18, p.sy - 66 * scale, 36 * ratio, 4)
+    ctx.fillRect(p.sx - 22, barY, 44 * ratio, 5)
   }
 }
 
 function barrelTip(sx: number, feet: number, facing: number, scale: number): { x: number; y: number } {
-  return { x: sx + facing * 46 * scale, y: feet - 32 * scale }
+  return { x: sx + facing * LAUNCHER.muzzleX * scale, y: feet - LAUNCHER.muzzleY * scale }
 }
 
 function shadow(ctx: CanvasRenderingContext2D, sx: number, gy: number, rx: number): void {
@@ -739,24 +742,24 @@ function drawCastFx(ctx: CanvasRenderingContext2D, g: Game, cam: number): void {
   if (!a || g.phase === 'town') return
   const p = project(a.x, a.z, a.y, cam)
   const act = g.action
-  const body = 2.05 * p.depth
+  const body = LAUNCHER.scale * p.depth
   const feet = p.sy
   const tip = barrelTip(p.sx, feet, a.facing, body)
   if (g.dashT > 0) {
     ctx.globalAlpha = 0.7
     ctx.fillStyle = '#efe7d6'
-    for (let i = 0; i < 4; i++) ctx.fillRect(p.sx - a.facing * (18 + i * 12) * (body / 2), feet - 28 * body - i * 3, 8, 2)
+    for (let i = 0; i < 4; i++) ctx.fillRect(p.sx - a.facing * (16 + i * 14), feet - 48 - i * 4, 10, 2)
     ctx.globalAlpha = 1
   }
   if (act?.skillId === 'kick' && act.t > 0.08 && act.t < 0.26) {
     ctx.save()
-    ctx.translate(p.sx + a.facing * 22 * body, feet - 14 * body)
+    ctx.translate(p.sx + a.facing * 118 * body, feet - 96 * body)
     ctx.strokeStyle = '#fff6e0'
     ctx.lineWidth = 3
     ctx.globalAlpha = 0.9
     ctx.beginPath()
     const start = a.facing > 0 ? -1.15 : Math.PI - 1.15
-    ctx.arc(0, 0, 16 + act.t * 20, start, start + 2.3)
+    ctx.arc(0, 0, 28 + act.t * 40, start, start + 2.3)
     ctx.stroke()
     ctx.restore()
     ctx.globalAlpha = 1
@@ -765,20 +768,20 @@ function drawCastFx(ctx: CanvasRenderingContext2D, g: Game, cam: number): void {
     const spin = Math.floor(g.time * 36) % 3
     ctx.fillStyle = '#ffe7a0'
     ctx.globalAlpha = 0.85
-    ctx.fillRect(tip.x, tip.y - spin, a.facing * (14 + spin * 8), 3 + spin)
+    ctx.fillRect(tip.x, tip.y - 2 - spin, a.facing * (18 + spin * 10), 4 + spin)
     ctx.fillStyle = '#fff'
-    ctx.fillRect(tip.x, tip.y + 1, a.facing * 8, 2)
+    ctx.fillRect(tip.x, tip.y, a.facing * 10, 3)
     ctx.globalAlpha = 1
   }
   if (act?.skillId === 'flame' && act.kind === 'channel') {
     const dir = a.facing
     for (let i = 8; i >= 0; i--) {
       const t = i / 8
-      const reach = (8 + i * 18) * body * 0.48
-      const fat = Math.sin(t * Math.PI) * 0.85 + 0.4
-      const rx = Math.max(5, 22 * fat * (body / 2))
-      const ry = Math.max(4, 14 * fat * (body / 2))
-      const wobble = Math.sin(g.time * 28 + i * 1.3) * (2 + i * 0.8)
+      const reach = 12 + i * 20
+      const fat = Math.sin(t * Math.PI) * 0.85 + 0.45
+      const rx = Math.max(6, 26 * fat)
+      const ry = Math.max(5, 16 * fat)
+      const wobble = Math.sin(g.time * 28 + i * 1.3) * (2 + i * 0.7)
       ctx.globalAlpha = 0.2 + (8 - i) * 0.07
       ctx.fillStyle = i > 6 ? '#ff3c18' : i > 3 ? '#ff9228' : '#ffe7a4'
       ctx.beginPath()
@@ -796,7 +799,7 @@ function drawCastFx(ctx: CanvasRenderingContext2D, g: Game, cam: number): void {
     const cap = act.skillId === 'laser' ? 0.86 : 0.8
     const ratio = clamp(act.t / cap, 0, 1)
     const col = act.skillId === 'laser' ? '#9be7ff' : '#d7b0ff'
-    const r = (5 + ratio * 12) * (body / 2)
+    const r = 6 + ratio * 16
     const cx = tip.x
     const cy = tip.y
     ctx.fillStyle = col
@@ -835,7 +838,7 @@ function drawCutin(ctx: CanvasRenderingContext2D, g: Game): void {
   ctx.fillRect(0, 150, VIEW_W, 3)
   ctx.fillRect(0, 297, VIEW_W, 3)
   const pose = assets.get('player.fire')
-  blit(ctx, pose, 210, 290, 3.1, false)
+  blit(ctx, pose, 168, 308, 0.62, false)
   ctx.textAlign = 'left'
   ctx.fillStyle = '#ffd36a'
   ctx.font = `800 18px ${FONT}`

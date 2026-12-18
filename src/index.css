@@ -37,11 +37,9 @@ button:focus-visible, input:focus-visible { outline: 1px solid #ffe7a8; outline-
   inset: 0;
   width: 100%;
   height: 100%;
-  image-rendering: pixelated;
-  image-rendering: crisp-edges;
 }
 .game-canvas.hide { visibility: hidden; }
-.pix, .hero { image-rendering: pixelated; image-rendering: crisp-edges; display: block; }
+.pix, .hero { display: block; }
 
 .town {
   position: absolute;
