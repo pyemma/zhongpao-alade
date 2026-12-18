@@ -1,8 +1,10 @@
 These sprites replace the drawn player and goblins. Both are CC0.
 
-Pixel character with gun
-Original character by thekingphoenix (CC0).
-Spritesheets and color variations by Bonsaiheldin.
+Player
+Martial Hero by LuizMelo (CC0). Idle, run, jump, fall, strike, hit and death.
+https://luizmelo.itch.io/martial-hero
+The sword and the slash flashes are left out so the launcher's own guns sit in the hand.
+The pistol is the sidearm from the pixel character with gun, original character by thekingphoenix (CC0), spritesheets by Bonsaiheldin.
 https://opengameart.org/content/pixel-character-with-gun
 
 Goblin monster
@@ -36,7 +38,10 @@ http://www.pixelgameart.org
 
 TheNess — side-view gun robot (CC0), the mech boss.
 
-The focused flamethrower jet and the quantum black hole are rendered from pixelfx (MIT).
+The focused flamethrower jet is rendered from pixelfx (MIT).
 Copyright (c) 2026 Patch. Copyright (c) 2026 Hugo Duprez.
 https://github.com/patch-gg/pixelfx
-The jet is their pressurised flamethrower, with the nozzle recolored to a white-hot core and the mid-loop sputter held open so the column stays focused. The plasma tint is the same jet on a cyan ramp. The projectile is their accretion-disk black hole.
+The jet is their pressurised flamethrower, with the nozzle recolored to a white-hot core and the mid-loop sputter held open so the column stays focused. The plasma tint is the same jet on a cyan ramp.
+
+The quantum black hole is CodeManu's vortex from the Free Pixel Effects Pack (CC0), recolored into a gold and violet disk, with a dark core and a photon ring. The disk is spun so the debris orbits.
+https://opengameart.org/content/free-pixel-effects-pack

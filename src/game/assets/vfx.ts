@@ -67,7 +67,7 @@ const SPECS: Record<string, Spec> = {
   bolt: { url: '/assets/vfx/bolt.png', fw: 96, fh: 128, cols: 4, count: 4, ax: 48, ay: 64 },
   'flame-jet': { url: '/assets/vfx/flame-jet.png', fw: 184, fh: 104, cols: 4, count: 19, ax: 30, ay: 60 },
   'flame-jet-ion': { url: '/assets/vfx/flame-jet-ion.png', fw: 184, fh: 104, cols: 4, count: 19, ax: 30, ay: 60 },
-  'black-hole': { url: '/assets/vfx/black-hole.png', fw: 184, fh: 132, cols: 6, count: 40, ax: 91, ay: 51 },
+  'black-hole': { url: '/assets/vfx/black-hole.png', fw: 200, fh: 200, cols: 4, count: 16, ax: 100, ay: 100 },
 }
 
 const clips = new Map<string, VfxClip>()

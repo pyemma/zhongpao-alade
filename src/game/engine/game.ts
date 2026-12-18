@@ -162,6 +162,8 @@ export class Game implements AiCtx {
   cutin = 0
   landT = 0
   dashT = 0
+  /** Seconds since the launcher went down, so the death strip plays once. */
+  deadT = 0
   buffT = 0
   computed: Computed
   reward: RewardInfo | null = null
@@ -315,16 +317,32 @@ export class Game implements AiCtx {
 
   poseKey(): string {
     const p = this.player
-    if (!p || p.dead || this.phase === 'dead') return 'player.down'
+    if (!p || p.dead || this.phase === 'dead') {
+      if (assets.has('player.down.1')) {
+        const i = Math.min(5, Math.floor(this.deadT * 12))
+        return `player.down.${i}`
+      }
+      return 'player.down'
+    }
     if (p.hitstun > 0) return 'player.hurt'
     const a = this.action
-    if (a?.skillId === 'kick') return 'player.kick'
+    if (a?.skillId === 'kick') {
+      if (assets.has('player.kick.1')) {
+        const i = Math.min(5, Math.floor((a.t / Math.max(0.01, a.dur)) * 6))
+        return `player.kick.${i}`
+      }
+      return 'player.kick'
+    }
     if (this.heavyArm()) return a?.kind === 'charge' ? 'player.bare0' : 'player.bare'
     if (a?.kind === 'charge') return 'player.channel'
     if (a?.skillId === 'satellite') return 'player.channel'
     if (a?.skillId === 'cannon' || a?.skillId === 'flame' || a?.skillId === 'gatling') return 'player.fire'
     if (a && (a.kind === 'basic' || a.kind === 'air' || a.kind === 'dashshot' || this.muzzle > 0.01)) return 'player.fire'
-    if (p.y > 6) return 'player.jump'
+    if (p.y > 6) {
+      if (p.vy > 40 && assets.has('player.jump.0')) return 'player.jump'
+      if (assets.has('player.fall.0')) return 'player.fall'
+      return 'player.jump'
+    }
     if (this.dashT > 0) return 'player.dash'
     if (Math.abs(p.vx) > 40) return Math.floor(this.time * 10) % 2 === 0 ? 'player.run1' : 'player.run2'
     return 'player.idle'
@@ -549,6 +567,8 @@ export class Game implements AiCtx {
 
   private fixed(dt: number, edge: boolean): void {
     this.time += dt
+    if (this.player?.dead) this.deadT += dt
+    else this.deadT = 0
     this.shake = Math.max(0, this.shake - dt * 1.8)
     this.flash = Math.max(0, this.flash - dt * 1.5)
     this.buffPop = Math.max(0, this.buffPop - dt)

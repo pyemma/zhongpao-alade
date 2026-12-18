@@ -22,9 +22,109 @@ export function installCc0Sheets(): Promise<void> {
 
 async function load(): Promise<void> {
   assets.ensure()
-  const [gunner, goblin] = await Promise.all([loadImage('/assets/gunner.png'), loadImage('/assets/goblin.png')])
-  installGunner(gunner)
+  const goblin = await loadImage('/assets/goblin.png')
   installGoblins(goblin)
+  const hero = await installHero()
+  if (hero) return
+  installGunner(await loadImage('/assets/gunner.png'))
+}
+
+const HERO = 200
+
+/** LuizMelo's Martial Hero strips. Returns false when a sheet is missing, so the old gunner stays. */
+async function installHero(): Promise<boolean> {
+  const names = ['idle', 'run', 'jump', 'fall', 'hit', 'death', 'kick', 'bare'] as const
+  let sheets: HTMLImageElement[]
+  try {
+    sheets = await Promise.all(names.map((name) => loadImage(`/assets/player/${name}.png`)))
+  } catch {
+    return false
+  }
+  const [idle, run, jump, fall, hit, death, kick, bare] = sheets.map((img, i) =>
+    strip(img, names[i] === 'bare' ? 1 : img.width / HERO),
+  )
+  registerRow('player.idle', idle)
+  registerRow('player.run', run)
+  registerRow('player.jump', jump)
+  registerRow('player.fall', fall)
+  registerRow('player.hurt', hit)
+  registerRow('player.down', death)
+  assets.register('player.down', death[death.length - 1])
+  registerRow('player.kick', kick)
+  registerRow('player.bare', bare)
+  assets.register('player.run1', run[0])
+  assets.register('player.run2', run[Math.min(2, run.length - 1)])
+  assets.register('player.fire', idle[0])
+  assets.register('player.channel', idle[0])
+  assets.register('player.dash', run[0])
+  HANDS.set('player.bare.0', armPoint(bare[0]))
+
+  const stand = idle[0]
+  const aim = idle[0]
+  const crown = Math.max(1, stand.ay - stand.top)
+  LAUNCHER.scale = 148 / crown
+  LAUNCHER.muzzleX = aim.right - aim.ax
+  LAUNCHER.muzzleY = aim.ay - aim.rightY
+  LAUNCHER.crown = crown
+
+  LOOPS['player.idle'] = { key: 'player.idle', n: idle.length, fps: 8 }
+  LOOPS['player.run1'] = { key: 'player.run', n: run.length, fps: 12 }
+  LOOPS['player.run2'] = { key: 'player.run', n: run.length, fps: 12 }
+  LOOPS['player.dash'] = { key: 'player.run', n: run.length, fps: 16 }
+  LOOPS['player.fire'] = { key: 'player.idle', n: idle.length, fps: 8 }
+  LOOPS['player.channel'] = { key: 'player.idle', n: idle.length, fps: 8 }
+  LOOPS['player.jump'] = { key: 'player.jump', n: jump.length, fps: 8 }
+  LOOPS['player.fall'] = { key: 'player.fall', n: fall.length, fps: 8 }
+  LOOPS['player.hurt'] = { key: 'player.hurt', n: hit.length, fps: 14 }
+  LOOPS['player.bare'] = { key: 'player.bare', n: 1, fps: 1 }
+  LOOPS['player.bare0'] = { key: 'player.bare', n: 1, fps: 1 }
+  return true
+}
+
+function strip(img: HTMLImageElement, count: number): Measured[] {
+  const frames: Measured[] = []
+  for (let i = 0; i < count; i++) {
+    const canvas = document.createElement('canvas')
+    canvas.width = HERO
+    canvas.height = HERO
+    const ctx = canvas.getContext('2d')!
+    ctx.imageSmoothingEnabled = false
+    ctx.drawImage(img, i * HERO, 0, HERO, HERO, 0, 0, HERO, HERO)
+    frames.push(measure(canvas))
+  }
+  return frames
+}
+
+/** Forward hand on an unarmed frame, in pixels right of the feet and above them. */
+function armPoint(frame: Measured): { dx: number; dy: number } {
+  const img = frame.image
+  const ctx = img.getContext('2d')
+  if (!ctx) return { dx: 18, dy: 16 }
+  const { data, width, height } = ctx.getImageData(0, 0, img.width, img.height)
+  let top = height
+  let bottom = 0
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (data[(y * width + x) * 4 + 3] < 20) continue
+      if (y < top) top = y
+      if (y > bottom) bottom = y
+    }
+  }
+  const y0 = top + (((bottom - top) * 0.56) | 0)
+  const y1 = top + (((bottom - top) * 0.68) | 0)
+  let bx = 0
+  let by = y0
+  for (let y = y0; y <= y1; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4
+      if (data[i + 3] < 20) continue
+      if (x >= bx) {
+        bx = x
+        by = y
+      }
+    }
+  }
+  return { dx: bx - frame.ax, dy: frame.ay - by }
 }
 
 function installGunner(img: HTMLImageElement): void {
