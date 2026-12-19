@@ -1,7 +1,8 @@
-Launcher v2
-The launcher animation strips in public/assets/player-v2/ and the matching
-heavy weapons in public/assets/weapons-v2/ were generated for this project,
-then keyed, palette-limited, and aligned to a shared 160x160 pixel grid.
+Launcher and monsters v2
+The launcher animation strips in public/assets/player-v2/, the matching
+heavy weapons in public/assets/weapons-v2/, and the monster strips in
+public/assets/enemies-v2/ were generated for this project, then keyed,
+palette-limited, and aligned to shared pixel grids and feet anchors.
 
 Priest and fallback gunner
 Hero Knight by LuizMelo (CC0). The priest uses this silver knight: idle, run, jump, fall, two sword attacks, hit and death.
@@ -9,7 +10,7 @@ https://luizmelo.itch.io/hero-knight
 The fallback gunner is the pixel character with gun, original character by thekingphoenix (CC0), spritesheets by Bonsaiheldin.
 https://opengameart.org/content/pixel-character-with-gun
 
-Goblin monster
+Legacy goblin monster (fallback)
 by Imogia, remixed from MoikMellah's Goblin Corps (CC0).
 https://opengameart.org/content/goblin-monster
 
@@ -21,7 +22,7 @@ ansimuz — Sideview Sci-Fi explosion, sv-explosion.png.
 CodeManu — Pixel FX pack (OpenGameArt CC0): flame, lightning, shockwave, energy ring.
 Master484 — lightning weapon segments, with the red guide lines left out.
 
-Legacy weapon props in public/assets/weapons/ and mechs in public/assets/enemies/ replace the drawn factory machines and projectile props.
+Legacy weapon props in public/assets/weapons/ and mechs in public/assets/enemies/ are retained as fallback/reference material.
 
 Reactorcore — Big Mecha Weapons (CC0): legacy siege cannon, particle cannon, electro railgun, plasma torch flamer, assault SMG.
 https://reactorcore.itch.io/

@@ -25,6 +25,7 @@ async function load(): Promise<void> {
   assets.ensure()
   const goblin = await loadImage('/assets/goblin.png')
   installGoblins(goblin)
+  await installMonsters()
   const hero = await installHero()
   await installPriest()
   if (hero) return
@@ -170,15 +171,16 @@ function strip(
   frame: number,
   count: number,
   anchor?: { ax: number; ay: number },
+  frameHeight = frame,
 ): Measured[] {
   const frames: Measured[] = []
   for (let i = 0; i < count; i++) {
     const canvas = document.createElement('canvas')
     canvas.width = frame
-    canvas.height = frame
+    canvas.height = frameHeight
     const ctx = canvas.getContext('2d')!
     ctx.imageSmoothingEnabled = false
-    ctx.drawImage(img, i * frame, 0, frame, frame, 0, 0, frame, frame)
+    ctx.drawImage(img, i * frame, 0, frame, frameHeight, 0, 0, frame, frameHeight)
     const measured = measure(canvas)
     if (anchor) {
       measured.ax = anchor.ax
@@ -258,6 +260,58 @@ function fit(id: string, frame: Measured, scale: number): void {
   const def = ENEMIES[id]
   def.scale = scale
   def.height = Math.round((frame.ay - frame.top) * scale)
+}
+
+const MONSTER_W = 192
+const MONSTER_H = 160
+const MONSTER_AX = 96
+const MONSTER_AY = 156
+
+/**
+ * Generated monster strips in `public/assets/enemies-v2/`.
+ * Each strip is move x4, attack windup, attack strike, hurt, down.
+ * All frames share a feet anchor; target is the on-screen move-frame height.
+ */
+async function installMonsters(): Promise<void> {
+  const specs = [
+    { file: 'spear', key: 'enemy.spear', id: 'goblin_spear', target: 112, radius: 20 },
+    { file: 'gunner', key: 'enemy.gunner', id: 'goblin_gun', target: 108, radius: 19 },
+    { file: 'minotaur', key: 'enemy.minotaur', id: 'minotaur', target: 154, radius: 30 },
+    { file: 'boss-goblin', key: 'enemy.boss_goblin', id: 'boss_goblin', target: 150, radius: 36 },
+    { file: 'suicide', key: 'enemy.suicide', id: 'suicide', target: 96, radius: 20 },
+    { file: 'sentry', key: 'enemy.sentry', id: 'sentry', target: 104, radius: 24 },
+    { file: 'guard', key: 'enemy.guard', id: 'mech_guard', target: 158, radius: 30 },
+    { file: 'boss-mech', key: 'enemy.boss_mech', id: 'boss_mech', target: 196, radius: 42 },
+  ] as const
+  let sheets: HTMLImageElement[]
+  try {
+    sheets = await Promise.all(specs.map((spec) => loadImage(`/assets/enemies-v2/${spec.file}.png`)))
+  } catch {
+    return
+  }
+  specs.forEach((spec, i) => {
+    const frames = strip(sheets[i], MONSTER_W, 8, { ax: MONSTER_AX, ay: MONSTER_AY }, MONSTER_H)
+    const [move0, move1, move2, move3, windup, strike, hurt, down] = frames
+    registerRow(`${spec.key}.move`, [move0, move1, move2, move3])
+    registerRow(spec.key, [move0, move1, move2, move3])
+    assets.register(`${spec.key}.windup`, windup)
+    assets.register(`${spec.key}.strike`, strike)
+    assets.register(`${spec.key}.hurt`, hurt)
+    assets.register(`${spec.key}.down`, down)
+    const def = ENEMIES[spec.id]
+    const nativeHeight = Math.max(1, move0.ay - move0.top)
+    def.scale = spec.target / nativeHeight
+    def.height = spec.target
+    def.radius = spec.radius
+    // Variant species share the base sprite; keep their health-bar height
+    // and collision radius in step with the new artwork too.
+    for (const variant of Object.values(ENEMIES)) {
+      if (variant.sprite !== spec.key || variant.id === spec.id) continue
+      variant.scale = def.scale
+      variant.height = spec.target
+      variant.radius = spec.radius
+    }
+  })
 }
 
 interface Measured extends SpriteAsset {
@@ -425,15 +479,22 @@ export function setEnemyLoop(base: string, count: number): void {
   ENEMY_LOOPS.set(base, count)
 }
 
-export function enemyFrame(base: string, time: number, id: number, moving: boolean): string {
+export type EnemyPose = 'idle' | 'move' | 'windup' | 'strike' | 'hurt' | 'down'
+
+export function enemyFrame(base: string, time: number, id: number, pose: EnemyPose): string {
+  if (assets.has(`${base}.move.0`)) {
+    if (pose === 'move') return `${base}.move.${Math.floor(time * 8 + id) % 4}`
+    if (pose !== 'idle' && assets.has(`${base}.${pose}`)) return `${base}.${pose}`
+    return `${base}.move.0`
+  }
   const custom = ENEMY_LOOPS.get(base)
   if (custom) {
     if (!assets.has(`${base}.0`)) return base
-    if (!moving || custom < 2) return `${base}.0`
+    if (pose !== 'move' || custom < 2) return `${base}.0`
     return `${base}.${Math.floor(time * 8 + id) % custom}`
   }
   if (!assets.has(`${base}.1`)) return base
-  if (!moving) return `${base}.0`
+  if (pose !== 'move') return `${base}.0`
   return `${base}.${1 + (Math.floor(time * 10 + id) % 7)}`
 }
 
