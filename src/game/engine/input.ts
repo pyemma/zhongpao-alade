@@ -71,6 +71,7 @@ export interface Binds {
 
 export function binds(wasd: boolean, classId = 'launcher'): Binds {
   if (classId === 'priest') return priestBinds(wasd)
+  if (classId === 'berserker') return berserkerBinds(wasd)
   if (!wasd) {
     return {
       left: 'ArrowLeft',
@@ -171,11 +172,29 @@ function priestBinds(wasd: boolean): Binds {
   }
 }
 
+function berserkerBinds(wasd: boolean): Binds {
+  const move = wasd
+    ? { left: 'KeyA', right: 'KeyD', up: 'KeyW', down: 'KeyS' }
+    : { left: 'ArrowLeft', right: 'ArrowRight', up: 'ArrowUp', down: 'ArrowDown' }
+  return {
+    ...move,
+    attack: 'KeyX',
+    jump: 'KeyC',
+    kick: 'KeyZ',
+    skills: wasd
+      ? { bcross:'Digit1', bhand:'Digit2', brage:'Digit3', bblade:'KeyF', bseal:'KeyQ', bblood:'KeyR', bdeath:'KeyE', bcrash:'KeyV' }
+      : { bcross:'KeyA', bhand:'KeyS', brage:'KeyD', bblade:'KeyF', bseal:'KeyQ', bblood:'KeyW', bdeath:'KeyE', bcrash:'KeyV' },
+    buff: 'Space',
+    pickup: 'KeyG',
+    pause: 'Escape',
+  }
+}
+
 export function labelFor(id: string, wasd: boolean): string {
-  const b = binds(wasd, id.startsWith('h') ? 'priest' : 'launcher')
-  if (id === 'basic' || id === 'hbasic') return keyLabel(b.attack)
-  if (id === 'kick' || id === 'hstrike') return keyLabel(b.kick)
-  if (id === 'buff' || id === 'hbless') return keyLabel(b.buff)
+  const b = binds(wasd, id.startsWith('h') ? 'priest' : id.startsWith('b') && id !== 'basic' && id !== 'buff' ? 'berserker' : 'launcher')
+  if (id === 'basic' || id === 'hbasic' || id === 'bbasic') return keyLabel(b.attack)
+  if (id === 'kick' || id === 'hstrike' || id === 'bmountain') return keyLabel(b.kick)
+  if (id === 'buff' || id === 'hbless' || id === 'bfrenzy') return keyLabel(b.buff)
   return keyLabel(b.skills[id] ?? '')
 }
 
@@ -216,6 +235,25 @@ export const PRIEST_HELP: { name: string; normal: string; wasd: string }[] = [
   { name: '暂停', normal: 'Esc', wasd: 'Esc' },
 ]
 
+export const BERSERKER_HELP: { name: string; normal: string; wasd: string }[] = [
+  { name: '移动', normal: '方向键', wasd: 'W A S D' },
+  { name: '冲刺', normal: '双击 ← / →', wasd: '双击 A / D' },
+  { name: '血气连斩', normal: 'X', wasd: 'X' },
+  { name: '跳跃', normal: 'C', wasd: 'C' },
+  { name: '崩山击', normal: 'Z', wasd: 'Z' },
+  { name: '十字斩', normal: 'A', wasd: '1' },
+  { name: '嗜魂之手', normal: 'S', wasd: '2' },
+  { name: '怒气爆发', normal: 'D', wasd: '3' },
+  { name: '血气之刃', normal: 'F', wasd: 'F' },
+  { name: '嗜魂封魔斩', normal: 'Q', wasd: 'Q' },
+  { name: '嗜血', normal: 'W', wasd: 'R' },
+  { name: '死亡抗拒', normal: 'E', wasd: 'E' },
+  { name: '崩山裂地斩', normal: 'V', wasd: 'V' },
+  { name: '暴走', normal: '空格', wasd: '空格' },
+  { name: '拾取', normal: 'G', wasd: 'G' },
+  { name: '暂停', normal: 'Esc', wasd: 'Esc' },
+]
+
 export function controlHelp(classId: string): { name: string; normal: string; wasd: string }[] {
-  return classId === 'priest' ? PRIEST_HELP : CONTROL_HELP
+  return classId === 'priest' ? PRIEST_HELP : classId === 'berserker' ? BERSERKER_HELP : CONTROL_HELP
 }

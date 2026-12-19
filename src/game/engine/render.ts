@@ -673,7 +673,7 @@ function drawPlayer(ctx: CanvasRenderingContext2D, g: Game, cam: number): void {
     drawCross(ctx, barrelTip(p.sx - kick, p.sy, a.facing, scale), a.facing)
   }
   ctx.restore()
-  if (profile.classId === 'priest') drawHolyRings(ctx, p.sx, p.gy, g)
+  if (profile.classId === 'priest' || profile.classId === 'berserker') drawHolyRings(ctx, p.sx, p.gy, g)
   if (g.muzzle > 0) {
     drawMuzzle(ctx, barrelTip(p.sx - kick, p.sy, a.facing, scale), a.facing, g.muzzle, g.muzzleColor, g.muzzleLen, g.time, g.buffT > 0)
   }
@@ -713,6 +713,9 @@ function drawHolyRings(ctx: CanvasRenderingContext2D, sx: number, gy: number, g:
     g.swiftT > 0 ? '#b6ff8a' : '',
     g.mightT > 0 ? '#ff8a6a' : '',
     g.auraT > 0 ? '#fff6d0' : '',
+    g.frenzyT > 0 ? '#ff3344' : '',
+    g.bloodT > 0 ? '#c1122f' : '',
+    g.deathT > 0 ? '#ff6a5a' : '',
   ].filter((color) => color)
   if (!rings.length && g.shield <= 0) return
   ctx.save()
@@ -867,6 +870,15 @@ function drawBullet(ctx: CanvasRenderingContext2D, b: Bullet, cam: number, time:
     drawVfx(ctx, 'ring', Math.floor(time * 10), p.sx, p.sy, 0.42, 1, 0.9, true)
     drawVfx(ctx, 'slash', Math.floor(time * 12), p.sx, p.sy, 0.55, dir, 0.55, true)
     return
+  }
+  if (b.skillId === 'bblade') {
+    ctx.save(); ctx.translate(p.sx,p.sy)
+    ctx.fillStyle='rgba(224,17,47,0.32)'; ctx.fillRect(-dir*78,-30,dir*78,60)
+    ctx.fillStyle='#8f0f22'; ctx.beginPath(); ctx.moveTo(dir*58,0); ctx.lineTo(-dir*34,-34); ctx.lineTo(-dir*12,0); ctx.lineTo(-dir*34,34); ctx.closePath(); ctx.fill()
+    ctx.fillStyle='#e0112f'; ctx.beginPath(); ctx.moveTo(dir*52,0); ctx.lineTo(-dir*24,-22); ctx.lineTo(-dir*6,0); ctx.lineTo(-dir*24,22); ctx.closePath(); ctx.fill()
+    ctx.fillStyle='#ffd0c8'; ctx.fillRect(-dir*30,-3,dir*72,6)
+    drawVfx(ctx,'slash',Math.floor(time*14),0,0,0.85,dir,0.8,true)
+    ctx.restore(); return
   }
   if (b.skillId === 'gatling') {
     ctx.fillStyle = '#ff9a2a'

@@ -10,12 +10,13 @@ export function Hud({ snap }: { snap: GameSnap }) {
   const mp = Math.max(0, snap.mp / Math.max(1, snap.maxMp))
   const job = getClass(profile.classId)
   const priest = job.id === 'priest'
+  const berserker = job.id === 'berserker'
   return (
     <div className={`hud ${snap.lowHp ? 'danger' : ''}`}>
       <div className="vignette" />
       <header className="top">
         <div className="plate">
-          <PixIcon id={priest ? 'priest.idle' : 'player.idle'} size={36} />
+          <PixIcon id={priest ? 'priest.idle' : berserker ? 'berserker.idle' : 'player.idle'} size={36} />
           <div className="bars">
             <div className="who">
               <b>{job.name}</b>
@@ -120,7 +121,11 @@ export function Hud({ snap }: { snap: GameSnap }) {
         })}
       </footer>
       <p className="hintline">
-        {priest
+        {berserker
+          ? profile.settings.wasd
+            ? '狂战士 · X 血气连斩 · Z 崩山击 · 1 十字斩 · 2 嗜魂之手 · 3 怒气爆发 · F 血气之刃 · Q 嗜魂封魔斩 · R 嗜血 · E 死亡抗拒 · V 崩山裂地斩 · 空格 暴走'
+            : '狂战士 · X 血气连斩 · Z 崩山击 · A 十字斩 · S 嗜魂之手 · D 怒气爆发 · F 血气之刃 · Q 嗜魂封魔斩 · W 嗜血 · E 死亡抗拒 · V 崩山裂地斩 · 空格 暴走'
+          : priest
           ? profile.settings.wasd
             ? '圣职 · X 圣灵之槌 · Z 忏悔之锤 · 1 生命源泉 · 2 守护徽章 · 3 圣佑结界 · F 圣光十字 · Q 正义审判 · R 圣光球 · E 圣愈之风 · V 荣誉祝福 · 空格 天籁之音'
             : '圣职 · X 圣灵之槌 · Z 忏悔之锤 · A 生命源泉 · S 守护徽章 · D 圣佑结界 · F 圣光十字 · Q 正义审判 · W 圣光球 · E 圣愈之风 · V 荣誉祝福 · 空格 天籁之音'

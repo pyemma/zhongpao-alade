@@ -43,7 +43,7 @@ export function App() {
     game.start()
     const q = new URLSearchParams(location.search)
     const job = q.get('class')
-    if (job === 'priest' || job === 'launcher') profile.setClass(job)
+    if (job === 'priest' || job === 'launcher' || job === 'berserker') profile.setClass(job)
     const boot = q.get('boot')
     if (boot === 'forest') game.enterDungeon('forest', q.get('diff') === 'hard' ? 'hard' : 'normal')
     if (boot === 'factory') game.enterDungeon('factory', 'abyss')

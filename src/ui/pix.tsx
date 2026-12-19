@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { assets } from '../game/assets/AssetRegistry'
-import { frameKey } from '../game/assets/cc0'
+import { bodyKey, frameKey } from '../game/assets/cc0'
 import { drawPortrait } from '../game/assets/sprites'
 
 export function PixIcon({ id, size = 32 }: { id: string; size?: number }) {
@@ -63,7 +63,8 @@ export function HeroStage() {
       if (ctx) {
         ctx.imageSmoothingEnabled = false
         drawPortrait(ctx, canvas.width, canvas.height, t)
-        const pose = frameKey(Math.floor(t / 500) % 2 === 0 ? 'player.idle' : 'player.run1', t / 1000)
+        const body = bodyKey()
+        const pose = frameKey(Math.floor(t / 500) % 2 === 0 ? `${body}.idle` : `${body}.run1`, t / 1000)
         const spr = assets.get(pose)
         const left = spr.ax
         const right = Math.max(1, spr.image.width - spr.ax)
