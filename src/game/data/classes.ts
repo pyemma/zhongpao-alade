@@ -17,7 +17,7 @@ export const PRIEST_SKILLS = [
 ] as const
 
 export const BERSERKER_SKILLS = [
-  'bbasic','bmountain','bcross','bhand','brage','bblade','bseal','bblood','bdeath','bcrash','bfrenzy',
+  'bbasic','bmountain','bcross','bhand','brage','bblade','bfury','bblood','bdeath','bcrash','bfrenzy',
 ] as const
 
 const launcherBase = emptyStats()
@@ -81,7 +81,7 @@ export const CLASSES: ClassDef[] = [
     name: '狂战士',
     title: '狂战',
     weapon: '巨剑',
-    desc: '以血气唤醒、暴走和嗜血越战越狂。崩山击起手，十字斩、嗜魂之手、怒气爆发、血气之刃和嗜魂封魔斩撕开怪群，最后以崩山裂地斩收尾。',
+    desc: '以血气唤醒、暴走、嗜血和狂暴之力越战越狂。狂暴之力开启经典双刀形态，崩山击起手，十字斩、嗜魂之手、怒气爆发和血气之刃撕开怪群，最后以崩山裂地斩收尾。',
     playable: true,
     skillIds: [...BERSERKER_SKILLS],
     preview: [],

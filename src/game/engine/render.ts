@@ -872,13 +872,15 @@ function drawBullet(ctx: CanvasRenderingContext2D, b: Bullet, cam: number, time:
     return
   }
   if (b.skillId === 'bblade') {
-    ctx.save(); ctx.translate(p.sx,p.sy)
-    ctx.fillStyle='rgba(224,17,47,0.32)'; ctx.fillRect(-dir*78,-30,dir*78,60)
-    ctx.fillStyle='#8f0f22'; ctx.beginPath(); ctx.moveTo(dir*58,0); ctx.lineTo(-dir*34,-34); ctx.lineTo(-dir*12,0); ctx.lineTo(-dir*34,34); ctx.closePath(); ctx.fill()
-    ctx.fillStyle='#e0112f'; ctx.beginPath(); ctx.moveTo(dir*52,0); ctx.lineTo(-dir*24,-22); ctx.lineTo(-dir*6,0); ctx.lineTo(-dir*24,22); ctx.closePath(); ctx.fill()
-    ctx.fillStyle='#ffd0c8'; ctx.fillRect(-dir*30,-3,dir*72,6)
-    drawVfx(ctx,'slash',Math.floor(time*14),0,0,0.85,dir,0.8,true)
-    ctx.restore(); return
+    // Thin piercing blood blade: long orange-red spear wave with a red wake.
+    drawVfx(ctx, 'blood-slash-red', Math.floor(time * 14), p.sx - dir * 54, p.sy - 6, 0.85, dir, 0.75, true)
+    if (!drawVfx(ctx, 'blood-cross-h', Math.floor(time * 16), p.sx, p.sy, 1.18, dir, 0.98, true)) {
+      ctx.save(); ctx.translate(p.sx,p.sy)
+      ctx.fillStyle='#8f0f22'; ctx.beginPath(); ctx.moveTo(dir*72,0); ctx.lineTo(-dir*40,-26); ctx.lineTo(-dir*14,0); ctx.lineTo(-dir*40,26); ctx.closePath(); ctx.fill()
+      ctx.fillStyle='#ffd0c8'; ctx.fillRect(-dir*36,-3,dir*96,6)
+      ctx.restore()
+    }
+    return
   }
   if (b.skillId === 'gatling') {
     ctx.fillStyle = '#ff9a2a'
@@ -1189,7 +1191,7 @@ function drawGroundFx(ctx: CanvasRenderingContext2D, g: Game, cam: number): void
   for (const d of g.decals) {
     const fade = clamp(d.life / d.max, 0, 1)
     if (d.kind === 'shock') drawShock(ctx, d.x, d.z, d.rx * (0.4 + (1 - fade) * 0.8), cam, fade)
-    else drawScorch(ctx, d.x, d.z, d.rx, cam, g.time, fade)
+    else drawScorch(ctx, d.x, d.z, d.rx, cam, g.time, fade, d.color)
   }
 }
 
@@ -1249,18 +1251,19 @@ function drawStripe(ctx: CanvasRenderingContext2D, x: number, z: number, rx: num
   ctx.restore()
 }
 
-function drawScorch(ctx: CanvasRenderingContext2D, x: number, z: number, rx: number, cam: number, time: number, fade: number): void {
+function drawScorch(ctx: CanvasRenderingContext2D, x: number, z: number, rx: number, cam: number, time: number, fade: number, color = '#ff4a1a'): void {
+  const blood = color === '#8f0f22'
   const c = project(x, z, 0, cam)
   ctx.save()
   ctx.translate(c.sx, c.gy)
   ctx.scale(1, 0.48)
-  ctx.globalAlpha = 0.5 * fade
-  ctx.fillStyle = '#ff4a1a'
+  ctx.globalAlpha = (blood ? 0.34 : 0.5) * fade
+  ctx.fillStyle = blood ? '#4a0812' : '#ff4a1a'
   ctx.beginPath()
   ctx.ellipse(0, 0, rx, rx, 0, 0, Math.PI * 2)
   ctx.fill()
-  ctx.globalAlpha = 0.35 * fade
-  ctx.fillStyle = '#ffd15a'
+  ctx.globalAlpha = (blood ? 0.3 : 0.35) * fade
+  ctx.fillStyle = blood ? '#c1122f' : '#ffd15a'
   ctx.beginPath()
   ctx.ellipse(0, 0, rx * 0.42, rx * 0.42, 0, 0, Math.PI * 2)
   ctx.fill()
@@ -1268,7 +1271,7 @@ function drawScorch(ctx: CanvasRenderingContext2D, x: number, z: number, rx: num
   for (let i = 0; i < 7; i++) {
     const ph = (time * 0.55 + i * 0.13) % 1
     ctx.globalAlpha = (1 - ph) * fade
-    ctx.fillStyle = i % 2 ? '#ffb43a' : '#ff4a1a'
+    ctx.fillStyle = blood ? (i % 2 ? '#ff6a5a' : '#c1122f') : i % 2 ? '#ffb43a' : '#ff4a1a'
     const ang = i * 0.9
     ctx.fillRect(c.sx + Math.cos(ang) * rx * 0.35, c.gy - ph * 26, 3, 3)
   }

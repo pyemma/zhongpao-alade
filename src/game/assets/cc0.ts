@@ -29,6 +29,7 @@ async function load(): Promise<void> {
   const hero = await installHero()
   await installPriest()
   await installBerserker()
+  await installBerserkerDual()
   if (hero) return
   installGunner(await loadImage('/assets/gunner.png'))
 }
@@ -207,6 +208,30 @@ async function installBerserker(): Promise<void> {
   LOOPS['berserker.jump']={key:'berserker.jump',n:jump.length,fps:8}
   LOOPS['berserker.fall']={key:'berserker.fall',n:fall.length,fps:8}
   LOOPS['berserker.hurt']={key:'berserker.hurt',n:hit.length,fps:14}
+}
+
+/** Dual-blade frenzy form: same berserker, left demon hand holds the blood short blade. */
+async function installBerserkerDual(): Promise<void> {
+  const names = ['idle','run','dash','jump','fall','channel','cast','attack','strike','hit','death','victory'] as const
+  let sheets: HTMLImageElement[]
+  try { sheets = await Promise.all(names.map((name) => loadImage(`/assets/berserker-dual/${name}.png`))) } catch { return }
+  const [idle,run,dash,jump,fall,channel,cast,attack,strike,hit,death,victory] = sheets.map((img) => strip(img,224,img.width/224,{ax:112,ay:172},176))
+  registerRow('berserkerDual.idle',idle); registerRow('berserkerDual.run',run); registerRow('berserkerDual.dash',dash)
+  registerRow('berserkerDual.jump',jump); registerRow('berserkerDual.fall',fall); registerRow('berserkerDual.channel',channel)
+  registerRow('berserkerDual.cast',cast); registerRow('berserkerDual.kick',attack); registerRow('berserkerDual.strike',strike)
+  registerRow('berserkerDual.hurt',hit); registerRow('berserkerDual.down',death); registerRow('berserkerDual.victory',victory)
+  assets.register('berserkerDual.down',death[death.length-1])
+  assets.register('berserkerDual.run1',run[0]); assets.register('berserkerDual.run2',run[Math.min(2,run.length-1)])
+  assets.register('berserkerDual.fire',cast[0])
+  LOOPS['berserkerDual.idle']={key:'berserkerDual.idle',n:idle.length,fps:9}
+  LOOPS['berserkerDual.run1']={key:'berserkerDual.run',n:run.length,fps:14}
+  LOOPS['berserkerDual.run2']={key:'berserkerDual.run',n:run.length,fps:14}
+  LOOPS['berserkerDual.dash']={key:'berserkerDual.dash',n:dash.length,fps:16}
+  LOOPS['berserkerDual.fire']={key:'berserkerDual.cast',n:cast.length,fps:9}
+  LOOPS['berserkerDual.channel']={key:'berserkerDual.channel',n:channel.length,fps:9}
+  LOOPS['berserkerDual.jump']={key:'berserkerDual.jump',n:jump.length,fps:8}
+  LOOPS['berserkerDual.fall']={key:'berserkerDual.fall',n:fall.length,fps:8}
+  LOOPS['berserkerDual.hurt']={key:'berserkerDual.hurt',n:hit.length,fps:14}
 }
 
 export function berserkerArt(): boolean {

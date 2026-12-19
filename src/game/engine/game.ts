@@ -181,6 +181,7 @@ export class Game implements AiCtx {
   auraT = 0
   honorT = 0
   frenzyT = 0
+  furyT = 0
   bloodT = 0
   deathT = 0
   computed: Computed
@@ -296,6 +297,7 @@ export class Game implements AiCtx {
     this.auraT = 0
     this.honorT = 0
     this.frenzyT = 0
+    this.furyT = 0
     this.bloodT = 0
     this.deathT = 0
     this.action = null
@@ -310,7 +312,7 @@ export class Game implements AiCtx {
       this.isPriest()
         ? '先开天籁之音、荣誉祝福和守护徽章，再用圣光十字、圣光球和正义审判清场。'
         : this.isBerserker()
-          ? '先开暴走和嗜血，崩山击贴脸，怒气爆发解围，血量越低血气唤醒越强。'
+          ? '先开暴走、狂暴之力和嗜血，崩山击贴脸，怒气爆发解围，血量越低血气唤醒越强。'
           : '路线已重排。红圈落地前走开，先打掉萨满、维修机和狙击',
     )
     this.onChange()
@@ -355,7 +357,7 @@ export class Game implements AiCtx {
 
   poseKey(): string {
     const p = this.player
-    const body = bodyKey()
+    const body = bodyKey() === 'berserker' && this.furyT > 0 && assets.has('berserkerDual.idle.0') ? 'berserkerDual' : bodyKey()
     if (!p || p.dead || this.phase === 'dead') {
       const down = `${body}.down`
       const n = rowLen(down)
@@ -367,8 +369,19 @@ export class Game implements AiCtx {
     }
     if (p.hitstun > 0) return `${body}.hurt`
     const a = this.action
-    if (a && ['kick','hstrike','hbasic','hpillar','hcross','horb','bbasic','bmountain','bcross','bhand','brage','bblade','bseal','bcrash'].includes(a.skillId)) {
-      const heavy = (body === 'priest' && ['hstrike','hpillar','hcross','horb'].includes(a.skillId)) || (body === 'berserker' && ['bmountain','brage','bseal','bcrash'].includes(a.skillId))
+    if (a && ['kick','hstrike','hbasic','hpillar','hcross','horb','bbasic','bmountain','bcross','bhand','brage','bblade','bcrash'].includes(a.skillId)) {
+      const heavy = (body === 'priest' && ['hstrike','hpillar','hcross','horb'].includes(a.skillId)) || ((body === 'berserker' || body === 'berserkerDual') && ['bmountain','brage','bcrash'].includes(a.skillId))
+      if (body === 'berserker' || body === 'berserkerDual') {
+        const u = clamp(a.t / Math.max(0.01, a.dur), 0, 0.999)
+        if (a.skillId === 'bbasic') {
+          const ranges = [[0,1,2],[3,4,5],[6,7]] as const
+          const range = ranges[Math.min(2, a.step)]
+          return `${body}.kick.${range[Math.min(range.length - 1, Math.floor(u * range.length))]}`
+        }
+        if (a.skillId === 'bhand') return `${body}.channel.${Math.min(3, Math.floor(u * 4))}`
+        if (a.skillId === 'bcross') return `${body}.kick.${[4,5,6,7][Math.min(3, Math.floor(u * 4))]}`
+        if (a.skillId === 'bblade') return `${body}.kick.${u < 0.35 ? 4 : u < 0.7 ? 5 : 7}`
+      }
       const swing = heavy && assets.has(`${body}.strike.1`) ? `${body}.strike` : `${body}.kick`
       const n = rowLen(swing)
       if (n > 1) {
@@ -389,7 +402,7 @@ export class Game implements AiCtx {
       }
       return 'player.bare'
     }
-    if (a && ((body === 'priest' && ['hbless','hheal','hguard','hfort','hswift','hmight','hhonor','haura'].includes(a.skillId)) || (body === 'berserker' && ['bfrenzy','bblood','bdeath'].includes(a.skillId)))) {
+    if (a && ((body === 'priest' && ['hbless','hheal','hguard','hfort','hswift','hmight','hhonor','haura'].includes(a.skillId)) || ((body === 'berserker' || body === 'berserkerDual') && ['bfrenzy','bfury','bblood','bdeath'].includes(a.skillId)))) {
       const n = rowLen(`${body}.channel`)
       if (n > 1) return `${body}.channel.${Math.min(n - 1, Math.floor((a.t / Math.max(0.01, a.dur)) * n))}`
       return `${body}.channel`
@@ -492,7 +505,7 @@ export class Game implements AiCtx {
           ? this.isPriest()
             ? '先开天籁之音、荣誉祝福和守护徽章，正义审判会落在前方敌人脚下'
             : this.isBerserker()
-              ? '空格暴走，Z 崩山击贴脸，D 怒气爆发解围，V 崩山裂地斩收尾'
+              ? '空格暴走，Q 狂暴之力双刀，Z 崩山击贴脸，D 怒气爆发解围，V 崩山裂地斩收尾'
               : '跳跃躲开地面红圈，上下走位躲开弹幕'
           : '',
       error: this.error,
@@ -1401,7 +1414,7 @@ export class Game implements AiCtx {
     a.t += dt
     if (a.kind === 'basic' && a.skillId === 'hbasic') { this.tickHolyBasic(a); return }
     if (a.kind === 'basic' && a.skillId === 'bbasic') { this.tickBloodBasic(a); return }
-    if (a.kind === 'recoil' && a.skillId.startsWith('b')) { this.tickBloodSkill(a); return }
+    if (a.kind === 'recoil' && a.skillId.startsWith('b')) { this.tickBloodSkill(a, dt); return }
     if (a.kind === 'basic') {
       if (!a.fired && a.t >= 0.05) {
         a.fired = true
@@ -1428,7 +1441,7 @@ export class Game implements AiCtx {
       return
     }
     if (a.kind === 'kick' && a.skillId === 'hstrike') { this.tickHolyStrike(a); return }
-    if (a.kind === 'kick' && a.skillId === 'bmountain') { this.tickMountain(a); return }
+    if (a.kind === 'kick' && a.skillId === 'bmountain') { this.tickMountain(a, dt); return }
     if (a.kind === 'kick') {
       if (!a.fired && a.t >= 0.1) {
         a.fired = true
@@ -1862,7 +1875,7 @@ export class Game implements AiCtx {
     for (const e of this.actors) {
       if (e.dead) continue
       const d = Math.hypot(e.x - x, (e.z - z) * 1.15)
-      const air = ['hpillar','horb','hstrike','bmountain','brage','bseal','bcrash'].includes(spec.skillId) ? 320 : 140
+      const air = ['hpillar','horb','hstrike','bmountain','brage','bcrash'].includes(spec.skillId) ? 320 : 140
       if (d <= radius + e.radius * 0.25 && e.y < air) {
         const fall = 1 - (d / Math.max(1, radius)) * 0.28
         if (spec.flat) {
@@ -1877,14 +1890,14 @@ export class Game implements AiCtx {
     const boomColor = spec.skillId.startsWith('b') ? '#e0112f' : nuke ? '#9be7ff' : sun ? '#ffd15a' : spec.element === 'elec' ? '#d7c2ff' : spec.element === 'light' ? '#fff3bf' : '#ffb15a'
     const style = nuke ? 'dome' : sun ? 'sun' : spec.skillId === 'cannon' ? 'blast' : spec.element === 'fire' ? 'fire' : undefined
     const boomLife = nuke ? 0.55 : sun ? 0.48 : 0.54
-    this.booms.push({ x, z, r: radius, life: boomLife, max: boomLife, color: boomColor, style })
+    if (!spec.skillId.startsWith('b')) this.booms.push({ x, z, r: radius, life: boomLife, max: boomLife, color: boomColor, style })
     if (nuke) {
       this.decals.push({ kind: 'shock', x, z, rx: radius, life: 0.45, max: 0.45, color: '#fff6d0' })
     }
     if (sun) {
       this.decals.push({ kind: 'scorch', x, z, rx: radius * 0.72, life: 2.1, max: 2.1, color: '#ff6a2a' })
     }
-    if ((nuke || radius > 70) && spec.skillId !== 'cannon') {
+    if ((nuke || radius > 70) && spec.skillId !== 'cannon' && !spec.skillId.startsWith('b')) {
       this.booms.push({ x, z, r: radius * 0.55, life: 0.22, max: 0.22, color: '#fff6d0' })
     }
     if (nuke) {
@@ -2259,6 +2272,7 @@ export class Game implements AiCtx {
         const missing = 1 - this.player.hp / Math.max(1, this.player.maxHp)
         dmg *= 1 + missing * 0.42
         if (this.frenzyT > 0) dmg *= 1 + BLOOD.frenzy.power
+      if (this.furyT > 0) dmg *= 1 + BLOOD.fury.power
         if (this.bloodT > 0) dmg *= 1 + BLOOD.bloodlust.power
       }
       if (this.auraT > 0 && spec.basic) dmg *= 1 + HOLY.aura.basic
@@ -2266,7 +2280,7 @@ export class Game implements AiCtx {
       if (e.shock > 0) dmg *= 1.12 + mods.shockBonus
       if (!spec.noCrit) {
         const chance = clamp(
-          s.critRate + (this.buffT > 0 && !spec.basic ? TUNE.buff.crit : 0) + (this.mightT > 0 ? HOLY.might.crit : 0) + (this.frenzyT > 0 ? BLOOD.frenzy.crit : 0) + (this.isBerserker() ? (1 - this.player.hp / Math.max(1, this.player.maxHp)) * 0.12 : 0),
+          s.critRate + (this.buffT > 0 && !spec.basic ? TUNE.buff.crit : 0) + (this.mightT > 0 ? HOLY.might.crit : 0) + (this.frenzyT > 0 ? BLOOD.frenzy.crit : 0) + (this.furyT > 0 ? BLOOD.fury.crit : 0) + (this.isBerserker() ? (1 - this.player.hp / Math.max(1, this.player.maxHp)) * 0.12 : 0),
           0,
           0.9,
         )
@@ -2913,7 +2927,8 @@ export class Game implements AiCtx {
     const y = e.y + e.height * 0.55
     const plasma = this.buffT > 0
     if (skillId === 'laser') this.stamp('hits', e.x, e.z, y, 0.22, 1.3, true, facing)
-    else if (skillId === 'kick' || skillId.startsWith('b')) this.stamp('slash', e.x, e.z, y, 0.18, skillId === 'bcrash' ? 1.7 : 1.25, true, facing)
+    else if (skillId.startsWith('b')) this.stamp('blood-slash-red', e.x, e.z, y, 0.16, skillId === 'bcrash' ? 0.9 : 0.55, true, facing)
+    else if (skillId === 'kick') this.stamp('slash', e.x, e.z, y, 0.18, 1.25, true, facing)
     else if (skillId === 'basic' || (skillId === 'gatling' && Math.random() < 0.55)) {
       this.stamp(plasma ? 'muzzle-ion' : 'muzzle-fire', e.x, e.z, y, 0.1, skillId === 'gatling' ? 0.65 : 0.75, true, facing)
     }
@@ -2951,7 +2966,16 @@ export class Game implements AiCtx {
     if (this.swiftT > 0) this.swiftT -= dt
     if (this.mightT > 0) this.mightT -= dt
     if (this.honorT > 0) this.honorT -= dt
-    if (this.frenzyT > 0) this.frenzyT -= dt
+    if (this.frenzyT > 0) {
+      this.frenzyT -= dt
+      if (Math.random() < 0.75) this.fx({ x:p.x+rand(-30,30), z:p.z+rand(-12,12), y:rand(2,70), vx:rand(-36,36), vy:rand(70,190), color:Math.random()>0.35?'#e0112f':'#ffb0a0', life:0.34, size:3 })
+    }
+    if (this.furyT > 0) {
+      this.furyT -= dt
+      p.hp = Math.max(1, p.hp - p.maxHp * BLOOD.fury.drain * dt)
+      if (Math.random() < 0.6) this.fx({ x:p.x+rand(-34,34), z:p.z+rand(-12,12), y:rand(2,84), vx:rand(-30,30), vy:rand(60,170), color:Math.random()>0.3?'#ff2233':'#ffd0c8', life:0.3, size:3 })
+      if (this.furyT <= 0) this.floatText(p.x, p.z, p.y + 76, '双刀消散', '#ff8a7a', 14)
+    }
     if (this.bloodT > 0) this.bloodT -= dt
     if (this.deathT > 0) this.deathT -= dt
     if (this.guardT > 0) {
@@ -2977,6 +3001,7 @@ export class Game implements AiCtx {
       { id: 'haura', name: '圣愈之风', t: this.auraT, color: '#fff6d0' },
       { id: 'hheal', name: '生命源泉', t: this.healT, color: '#7dffb0' },
       { id: 'bfrenzy', name: '暴走', t: this.frenzyT, color: '#ff3344' },
+      { id: 'bfury', name: '狂暴之力', t: this.furyT, color: '#ff2233' },
       { id: 'bblood', name: '嗜血', t: this.bloodT, color: '#c1122f' },
       { id: 'bdeath', name: '死亡抗拒', t: this.deathT, color: '#ff6a5a' },
     ]
@@ -3436,24 +3461,33 @@ export class Game implements AiCtx {
     if (this.player.y > 14) { this.bloodAir(); return }
     if (this.dashT > 0.02) { this.bloodDash(); return }
     if (this.action?.kind === 'basic' && this.action.skillId === 'bbasic' && this.action.step < 2) { this.action.queue = true; return }
-    if (this.action && !this.action.cancelable) { this.buf = 'bbasic'; this.bufT = 0.3; return }
+    if (this.action && !this.action.cancelable) { this.buf = 'bbasic'; this.bufT = 0.35; return }
     this.startBloodBasic(0)
   }
 
   private startBloodBasic(step: number): void {
-    this.action = { kind:'basic', skillId:'bbasic', t:0, dur:[0.19,0.19,0.3][step]/this.atkMul(), step, fired:false, queue:false, cancelable:false, allowJump:false, allowMove:false, superArmor:step===2, shot:0 }
+    // Original rhythm: raise-and-hold anticipation, instant heavy chop, low recovery.
+    // Dual-blade frenzy is faster and alternates the blue main blade with the red off-hand.
+    const dual = this.furyT > 0
+    const dur = (dual ? [0.27, 0.25, 0.37] : [0.36, 0.34, 0.48])[step] / this.atkMul()
+    this.action = { kind:'basic', skillId:'bbasic', t:0, dur, step, fired:false, queue:false, cancelable:false, allowJump:false, allowMove:false, superArmor:step===2, shot:0 }
   }
 
   private tickBloodBasic(a: ActionState): void {
-    if (!a.fired && a.t >= 0.045) {
+    const dual = this.furyT > 0
+    const hitAt = (dual ? [0.11, 0.1, 0.15] : [0.17, 0.15, 0.21])[a.step] / this.atkMul()
+    if (!a.fired && a.t >= hitAt) {
       a.fired = true; a.allowJump = true
       const p = this.player
-      p.x = clamp(p.x + p.facing * [22,22,30][a.step], 56, ROOM_W - 56)
-      this.bloodSwing(a.step === 2 ? 154 : 138, 64, { coeff:BLOOD.basic[a.step], element:'phys', skillId:'bbasic', basic:true, knock:[55,75,120][a.step], launch:a.step===2?460:0, hitstun:0.24, hitstop:a.step===2?0.055:0.02, shake:a.step===2?0.34:0.12, burn:2.2 })
-      this.bloodSlash(a.step === 2 ? 76 : 58)
+      p.x = clamp(p.x + p.facing * [36, 32, 44][a.step], 56, ROOM_W - 56)
+      const reach = [196, 190, 218][a.step]
+      this.bloodSwing(reach, 82, { coeff:BLOOD.basic[a.step] * (dual ? 1.12 : 1), element:'phys', skillId:'bbasic', basic:true, knock:[95, 115, 185][a.step], launch:a.step===2?640:0, hitstun:0.32, hitstop:[0.045,0.045,0.09][a.step], shake:[0.28,0.28,0.55][a.step], burn:2.4 })
+      if (a.step === 0) this.bloodArc('blood-slash-blue', 92, 62, 1.08)
+      else if (a.step === 1) this.bloodArc('blood-slash-red', 88, 30, 1.05)
+      else { this.bloodArc('blood-slash-blue', 96, 66, 1.18); this.bloodArc('blood-slash-red', 92, 34, 1.12) }
       audio.kick()
     }
-    if (a.t > a.dur * 0.52) a.cancelable = true
+    if (a.t > a.dur * 0.62) a.cancelable = true
     if (a.t >= a.dur) {
       if (a.queue && a.step < 2) this.startBloodBasic(a.step + 1)
       else this.action = null
@@ -3464,39 +3498,51 @@ export class Game implements AiCtx {
     if (this.airUsed) return
     if (this.action && !this.action.cancelable && this.action.kind !== 'basic') return
     this.airUsed = true; this.action = null
-    this.bloodSwing(142, 60, { coeff:BLOOD.air, element:'phys', skillId:'bbasic', basic:true, knock:35, launch:360, hitstop:0.035, shake:0.18, burn:2.2 })
-    this.bloodSlash(62); audio.kick()
+    this.bloodSwing(196, 78, { coeff:BLOOD.air, element:'phys', skillId:'bbasic', basic:true, knock:60, launch:420, hitstop:0.05, shake:0.3, burn:2.4 })
+    this.bloodArc('blood-slash-blue', 90, 48, 1.05)
+    if (this.furyT > 0) this.bloodArc('blood-slash-red', 86, 22, 1)
+    audio.kick()
   }
 
   private bloodDash(): void {
     if (this.action && !this.action.cancelable && this.action.kind !== 'basic') return
     this.dashT = 0.04
-    this.bloodSwing(164, 66, { coeff:BLOOD.dash, element:'phys', skillId:'bbasic', basic:true, knock:130, launch:220, hitstop:0.05, shake:0.3, burn:2.6 })
-    this.bloodSlash(72); audio.kick()
-    this.action = { kind:'dashshot', skillId:'bbasic', t:0, dur:0.16, step:0, fired:true, queue:false, cancelable:true, allowJump:true, allowMove:false, superArmor:true, shot:0 }
+    const p = this.player
+    p.x = clamp(p.x + p.facing * 54, 56, ROOM_W - 56)
+    this.bloodSwing(224, 84, { coeff:BLOOD.dash, element:'phys', skillId:'bbasic', basic:true, knock:190, launch:300, hitstop:0.07, shake:0.45, burn:2.8 })
+    this.bloodArc('blood-slash-red', 104, 36, 1.2)
+    this.bloodArc('blood-slash-blue', 96, 64, 0.95)
+    audio.kick()
+    this.action = { kind:'dashshot', skillId:'bbasic', t:0, dur:0.24, step:0, fired:true, queue:false, cancelable:true, allowJump:true, allowMove:false, superArmor:true, shot:0 }
   }
 
   private wantMountain(): void {
     if (this.player.hitstun > 0 || this.player.dead) return
     if ((this.cooldowns.bmountain ?? 0) > 0) return
-    if (this.action && !this.action.cancelable) { this.buf = 'bmountain'; this.bufT = 0.3; return }
+    if (this.action && !this.action.cancelable) { this.buf = 'bmountain'; this.bufT = 0.35; return }
     if (!this.spend(SKILLS.bmountain.mp)) return
     this.startCd('bmountain', SKILLS.bmountain.cd)
-    this.player.vy = Math.max(this.player.vy, 430)
-    this.action = { kind:'kick', skillId:'bmountain', t:0, dur:0.42, step:0, fired:false, queue:false, cancelable:false, allowJump:false, allowMove:false, superArmor:true, shot:0 }
+    this.player.vy = Math.max(this.player.vy, 560)
+    this.action = { kind:'kick', skillId:'bmountain', t:0, dur:0.66, step:0, fired:false, queue:false, cancelable:false, allowJump:false, allowMove:false, superArmor:true, shot:0 }
     audio.kick()
   }
 
-  private tickMountain(a: ActionState): void {
+  private tickMountain(a: ActionState, dt: number): void {
     const p = this.player
-    if (a.t < 0.24) p.x = clamp(p.x + p.facing * 330 * 0.016, 56, ROOM_W - 56)
-    if (!a.fired && a.t >= 0.24) {
-      a.fired = true; p.vy = Math.min(p.vy, -520)
-      const x = p.x + p.facing * 58
-      this.explode(x, p.z, BLOOD.mountain.radius, { coeff:BLOOD.mountain.coeff, element:'phys', skillId:'bmountain', launch:620, knock:55, hitstun:0.42, hitstop:0.07, shake:0.55, burn:3 })
-      this.bloodEruption(x, p.z, 7); audio.explosion(false)
+    if (a.t < 0.34) {
+      p.x = clamp(p.x + p.facing * 360 * dt, 56, ROOM_W - 56)
+      if (a.t > 0.2) p.vy = Math.min(p.vy, 90) // brief hang at the top before the slam
     }
-    if (a.t > 0.34) { a.cancelable = true; a.allowJump = true }
+    if (!a.fired && a.t >= 0.4) {
+      a.fired = true; p.vy = Math.min(p.vy, -760); p.y = Math.min(p.y, 26)
+      const x = p.x + p.facing * 66
+      this.explode(x, p.z, BLOOD.mountain.radius, { coeff:BLOOD.mountain.coeff, element:'phys', skillId:'bmountain', launch:780, knock:80, hitstun:0.5, hitstop:0.1, shake:0.8, burn:3.2 })
+      this.stamp('blood-eruption', x, p.z, 0, 0.55, 1.05, false, p.facing)
+      this.decals.push({ kind:'scorch', x, z:p.z, rx:BLOOD.mountain.radius * 0.85, life:3.2, max:3.2, color:'#8f0f22' })
+      this.flash = Math.max(this.flash, 0.16)
+      audio.explosion(false)
+    }
+    if (a.t > 0.54) { a.cancelable = true; a.allowJump = true }
     if (a.t >= a.dur) this.action = null
   }
 
@@ -3506,12 +3552,13 @@ export class Game implements AiCtx {
     if (this.player.dead || this.player.hitstun > 0) return
     const def = SKILLS[id]
     if (!def || (this.cooldowns[id] ?? 0) > 0) return
-    if (this.action && !this.action.cancelable) { this.buf = id; this.bufT = 0.3; return }
+    if (this.action && !this.action.cancelable) { this.buf = id; this.bufT = 0.35; return }
     if (!this.spend(def.mp)) return
     this.startCd(id, def.cd)
     const p = this.player
-    if (id === 'bfrenzy' || id === 'bblood' || id === 'bdeath') {
+    if (id === 'bfrenzy' || id === 'bfury' || id === 'bblood' || id === 'bdeath') {
       if (id === 'bfrenzy') this.frenzyT = BLOOD.frenzy.dur
+      if (id === 'bfury') this.furyT = BLOOD.fury.dur
       if (id === 'bblood') this.bloodT = BLOOD.bloodlust.dur
       if (id === 'bdeath') {
         const heal = Math.round(p.maxHp * BLOOD.death.heal)
@@ -3520,77 +3567,107 @@ export class Game implements AiCtx {
         this.guardT = Math.max(this.guardT, BLOOD.death.dur)
         this.deathT = BLOOD.death.dur
         p.saTimer = Math.max(p.saTimer, 0.8)
-        this.floatText(p.x, p.z, p.y + 72, `+${heal}`, '#ff8a7a', 16)
+        this.floatText(p.x, p.z, p.y + 84, `+${heal}`, '#7dffb0', 17)
+        for (let i = 0; i < 16; i++) this.fx({ x:p.x+rand(-34,34), z:p.z+rand(-14,14), y:rand(10,90), vx:rand(-24,24), vy:rand(40,110), color:i%3?'#7dffb0':'#eaffea', life:0.55, size:3 })
       }
-      this.buffPop = 0.34; audio.buff()
-      this.floatText(p.x, p.z, p.y + 64, def.name, '#ff5a4a', 16)
-      this.bloodEruption(p.x, p.z, 8)
-      this.action = { kind:'recoil', skillId:id, t:0, dur:0.3, step:0, fired:true, queue:false, cancelable:true, allowJump:true, allowMove:false, superArmor:true, shot:1 }
+      this.buffPop = 0.4; audio.buff()
+      this.floatText(p.x, p.z, p.y + 76, id === 'bfury' ? '狂暴之力 · 双刀' : def.name, '#ff5a4a', 17)
+      this.stamp('blood-pool', p.x, p.z, 0, 0.7, 0.95, false, p.facing)
+      this.stamp('blood-eruption', p.x, p.z, 0, 0.5, 0.8, true, p.facing)
+      this.flash = Math.max(this.flash, id === 'bfury' ? 0.24 : id === 'bfrenzy' ? 0.18 : 0.12)
+      const dur = id === 'bfury' || id === 'bfrenzy' ? 0.58 : 0.46
+      this.action = { kind:'recoil', skillId:id, t:0, dur, step:0, fired:true, queue:false, cancelable:false, allowJump:false, allowMove:false, superArmor:true, shot:1 }
       return
     }
-    const dur = id === 'bseal' ? 0.62 : id === 'bcrash' ? 0.72 : id === 'bcross' ? 0.42 : 0.38
-    if (id === 'bcrash') p.vy = Math.max(p.vy, 620)
+    const dur = id === 'bcrash' ? 0.98 : id === 'bcross' ? 0.6 : id === 'bhand' ? 0.68 : id === 'brage' ? 0.76 : 0.56
+    if (id === 'bcrash') p.vy = Math.max(p.vy, 800)
+    if (id === 'brage') this.decals.push({ kind:'shock', x:p.x, z:p.z, rx:BLOOD.rage.radius, life:0.34, max:0.34, color:'#ff5a3c' })
     this.action = { kind:'recoil', skillId:id, t:0, dur, step:0, fired:false, queue:false, cancelable:false, allowJump:false, allowMove:false, superArmor:true, shot:0 }
     audio.kick()
   }
 
-  private tickBloodSkill(a: ActionState): void {
+  private tickBloodSkill(a: ActionState, dt: number): void {
     const p = this.player
     const id = a.skillId
     if (id === 'bcross') {
-      const times = [0.07, 0.21]
+      const times = [0.17, 0.38]
       while (a.shot < 2 && a.t >= times[a.shot]) {
-        p.x = clamp(p.x + p.facing * 16, 56, ROOM_W - 56)
-        this.bloodSwing(158, 68, { coeff:BLOOD.cross.coeff, element:'phys', skillId:id, knock:70, launch:a.shot?260:0, hitstun:0.3, hitstop:0.035, shake:0.24, burn:3.4 })
-        this.bloodSlash(70); a.shot++
+        p.x = clamp(p.x + p.facing * 46, 56, ROOM_W - 56)
+        this.bloodSwing(232, 88, { coeff:BLOOD.cross.coeff, element:'phys', skillId:id, knock:a.shot?270:150, launch:a.shot?560:0, hitstun:0.42, hitstop:a.shot?0.09:0.06, shake:a.shot?0.62:0.42, burn:3.6 })
+        if (a.shot === 0) this.stamp('blood-cross-h', p.x + p.facing * 118, p.z, p.y + 54, 0.3, 1.25, true, p.facing)
+        else this.stamp('blood-cross-v', p.x + p.facing * 112, p.z, p.y + 62, 0.34, 1.05, true, p.facing)
+        audio.kick(); a.shot++
       }
-    } else if (id === 'bhand' && !a.fired && a.t >= 0.13) {
-      a.fired = true
-      const x = p.x + p.facing * 72
-      const hit = this.actors.some((e) => !e.dead && dist2(e.x, e.z, x, p.z) < BLOOD.hand.radius)
-      this.explode(x, p.z, BLOOD.hand.radius, { coeff:BLOOD.hand.coeff, element:'phys', skillId:id, launch:380, knock:-30, hitstun:0.42, hitstop:0.07, shake:0.5, burn:3 })
-      if (hit) {
-        const heal = Math.round(p.maxHp * BLOOD.hand.heal)
-        p.hp = Math.min(p.maxHp, p.hp + heal)
-        this.floatText(p.x, p.z, p.y + 68, `+${heal}`, '#ff8a7a', 15)
-      }
-      this.bloodEruption(x, p.z, 8); audio.explosion(false)
-    } else if (id === 'brage' && !a.fired && a.t >= 0.15) {
-      a.fired = true
-      this.explode(p.x, p.z, BLOOD.rage.radius, { coeff:BLOOD.rage.coeff, element:'phys', skillId:id, launch:660, knock:90, hitstun:0.45, hitstop:0.08, shake:0.62, burn:3.4 })
-      this.bloodEruption(p.x, p.z, 12); audio.explosion(false)
-    } else if (id === 'bblade' && !a.fired && a.t >= 0.11) {
-      a.fired = true
-      this.bullets.push(this.makeBullet({ kind:'pellet', x:p.x+p.facing*48, z:p.z, y:38, vx:p.facing*BLOOD.blade.speed, life:BLOOD.blade.life, radius:34, coeff:BLOOD.blade.coeff, element:'phys', skillId:id, pierce:8, knock:85, launch:260, hitstop:0.045, shake:0.34, hitstun:0.34, burn:3.6 }))
-      this.bloodSlash(82); audio.kick()
-    } else if (id === 'bseal') {
-      const x = p.x + p.facing * 132
-      if (a.t > 0.06 && a.t < 0.4) {
+    } else if (id === 'bhand') {
+      const x = p.x + p.facing * 84
+      if (a.shot === 0 && a.t >= 0.16) {
+        a.shot = 1
+        // Demon hand reaches in and pins everything it catches before the crush.
         for (const e of this.actors) {
           if (e.dead) continue
-          const d = dist2(e.x, e.z, x, p.z)
-          if (d < BLOOD.seal.radius && d > 8 && (e.broken > 0 || !e.superArmor)) {
-            e.vx = ((x - e.x) / d) * 330; e.vz = ((p.z - e.z) / d) * 330; e.hitstun = Math.max(e.hitstun, 0.08)
+          const dx = (e.x - p.x) * p.facing
+          if (dx > -10 && dx < 168 && Math.abs(e.z - p.z) < 76 && e.y < 150) {
+            e.x += (x - e.x) * 0.55; e.z += (p.z - e.z) * 0.55
+            e.vx = 0; e.vz = 0; e.hitstun = Math.max(e.hitstun, 0.34); e.flash = 0.12
           }
         }
-        if (Math.random() < 0.8) this.fx({ x:x+rand(-70,70), z:p.z+rand(-28,28), y:rand(8,64), vx:rand(-70,70), vy:rand(10,70), color:Math.random()>0.4?'#e0112f':'#ff6a5a', life:0.24, size:3 })
+        this.stamp('blood-claw', x, p.z, p.y + 54, 0.52, 1.05, false, p.facing)
+      }
+      if (!a.fired && a.t >= 0.44) {
+        a.fired = true
+        const hit = this.actors.some((e) => !e.dead && dist2(e.x, e.z, x, p.z) < BLOOD.hand.radius)
+        this.explode(x, p.z, BLOOD.hand.radius, { coeff:BLOOD.hand.coeff, element:'phys', skillId:id, launch:520, knock:40, hitstun:0.55, hitstop:0.1, shake:0.72, burn:3.4 })
+        if (hit) {
+          const heal = Math.round(p.maxHp * BLOOD.hand.heal)
+          p.hp = Math.min(p.maxHp, p.hp + heal)
+          this.floatText(p.x, p.z, p.y + 80, `+${heal}`, '#ff8a7a', 16)
+        }
+        this.flash = Math.max(this.flash, 0.18)
+        audio.explosion(false)
+      }
+    } else if (id === 'brage') {
+      const times = [0.3, 0.42, 0.54]
+      while (a.shot < 3 && a.t >= times[a.shot]) {
+        const off = [-104, 0, 104][a.shot]
+        this.stamp('blood-eruption', p.x + off, p.z + (a.shot === 1 ? 0 : a.shot === 0 ? 18 : -18), 0, 0.55, a.shot === 1 ? 1.25 : 0.95, false, p.facing)
+        a.shot++
       }
       if (!a.fired && a.t >= 0.42) {
         a.fired = true
-        this.explode(x, p.z, BLOOD.seal.radius * 0.82, { coeff:BLOOD.seal.coeff, element:'phys', skillId:id, launch:560, knock:100, hitstun:0.48, hitstop:0.09, shake:0.68, burn:4 })
-        this.bloodSlash(96); this.bloodEruption(x, p.z, 12); audio.explosion(false)
-      }
-    } else if (id === 'bcrash') {
-      if (a.t < 0.4) p.x = clamp(p.x + p.facing * 250 * 0.016, 56, ROOM_W - 56)
-      if (!a.fired && a.t >= 0.42) {
-        a.fired = true; p.vy = Math.min(p.vy, -720)
-        const x = p.x + p.facing * 64
-        this.explode(x, p.z, BLOOD.crash.radius, { coeff:BLOOD.crash.coeff, element:'phys', skillId:id, heavy:true, launch:760, knock:120, hitstun:0.55, hitstop:0.11, shake:0.9, burn:4.5, pierceSa:true })
-        this.bloodEruption(x, p.z, 18); this.decals.push({ kind:'scorch', x, z:p.z, rx:BLOOD.crash.radius*0.72, life:2.2, max:2.2, color:'#8f0f22' })
+        this.explode(p.x, p.z, BLOOD.rage.radius, { coeff:BLOOD.rage.coeff, element:'phys', skillId:id, launch:860, knock:120, hitstun:0.58, hitstop:0.1, shake:0.85, burn:3.8 })
+        this.stamp('blood-pool', p.x, p.z, 0, 0.8, 1.35, false, p.facing)
+        this.flash = Math.max(this.flash, 0.2)
         audio.explosion(true)
       }
+    } else if (id === 'bblade' && !a.fired && a.t >= 0.2) {
+      a.fired = true
+      p.x = clamp(p.x + p.facing * 30, 56, ROOM_W - 56)
+      this.bullets.push(this.makeBullet({ kind:'pellet', x:p.x+p.facing*56, z:p.z, y:46, vx:p.facing*BLOOD.blade.speed, life:BLOOD.blade.life, radius:48, coeff:BLOOD.blade.coeff, element:'phys', skillId:id, pierce:10, knock:140, launch:340, hitstop:0.06, shake:0.5, hitstun:0.46, burn:4 }))
+      this.stamp('blood-cross-h', p.x + p.facing * 110, p.z, p.y + 50, 0.26, 1.05, true, p.facing)
+      audio.kick()
+    } else if (id === 'bcrash') {
+      if (a.t < 0.46) {
+        p.x = clamp(p.x + p.facing * 300 * dt, 56, ROOM_W - 56)
+        if (a.t > 0.28) p.vy = Math.min(p.vy, 110)
+      }
+      if (!a.fired && a.t >= 0.56) {
+        a.fired = true; p.vy = Math.min(p.vy, -860); p.y = Math.min(p.y, 30)
+        const x = p.x + p.facing * 72
+        this.explode(x, p.z, BLOOD.crash.radius, { coeff:BLOOD.crash.coeff, element:'phys', skillId:id, heavy:true, launch:940, knock:190, hitstun:0.7, hitstop:0.14, shake:1, burn:4.8, pierceSa:true })
+        this.stamp('blood-crater', x, p.z, 0, 0.85, 1.55, false, p.facing)
+        this.stamp('blood-cross-v', x, p.z, 76, 0.4, 1.25, true, p.facing)
+        this.decals.push({ kind:'scorch', x, z:p.z, rx:BLOOD.crash.radius * 0.9, life:5.5, max:5.5, color:'#8f0f22' })
+        this.flash = Math.max(this.flash, 0.34)
+        audio.explosion(true)
+      }
+      if (a.fired && a.shot === 0 && a.t >= 0.76) {
+        a.shot = 1
+        const x = p.x + p.facing * 72
+        this.stamp('blood-eruption', x, p.z, 0, 0.6, 1.3, false, p.facing)
+        this.explode(x, p.z, BLOOD.crash.radius * 0.62, { coeff:BLOOD.crash.coeff * 0.32, element:'phys', skillId:id, heavy:true, launch:620, knock:90, hitstun:0.45, hitstop:0.06, shake:0.55, burn:3 })
+      }
     }
-    if (a.t > a.dur * 0.72) { a.cancelable = true; a.allowJump = true }
+    if (a.t > a.dur * 0.74) { a.cancelable = true; a.allowJump = true }
     if (a.t >= a.dur) this.action = null
   }
 
@@ -3599,32 +3676,25 @@ export class Game implements AiCtx {
     for (const e of this.actors) {
       if (e.dead) continue
       const dx = (e.x - p.x) * p.facing
-      if (dx > -18 && dx < reach && Math.abs(e.z - p.z) < width && e.y < 112) this.hurtEnemy(e, spec)
+      if (dx > -26 && dx < reach && Math.abs(e.z - p.z) < width && e.y < 150) this.hurtEnemy(e, spec)
     }
   }
 
-  private bloodSlash(reach: number): void {
+  private bloodArc(clip: string, reach: number, height: number, scale: number): void {
     const p = this.player
-    this.stamp('slash', p.x + p.facing * reach * 0.62, p.z, p.y + 48, 0.2, reach / 58, true, p.facing)
-    for (let i = 0; i < 9; i++) {
-      this.fx({ x:p.x+p.facing*rand(14,reach), z:p.z+rand(-12,12), y:p.y+rand(8,58), vx:p.facing*rand(50,150), vy:rand(0,70), color:i%3?'#e0112f':'#ffb0a0', life:0.2, size:i%4?2:4 })
+    this.stamp(clip, p.x + p.facing * reach, p.z, p.y + height, 0.3, scale, true, p.facing)
+    for (let i = 0; i < 12; i++) {
+      this.fx({ x:p.x+p.facing*rand(20,reach+70), z:p.z+rand(-16,16), y:p.y+rand(6,86), vx:p.facing*rand(70,210), vy:rand(-20,90), color:i%3?'#e0112f':'#ffb0a0', life:0.24, size:i%4?2:4 })
     }
-  }
-
-  private bloodEruption(x: number, z: number, n: number): void {
-    for (let i = 0; i < n; i++) {
-      this.fx({ x:x+rand(-54,54), z:z+rand(-24,24), y:rand(2,26), vx:rand(-45,45), vz:rand(-35,35), vy:rand(130,330), color:i%3?'#c1122f':'#ff6a5a', life:rand(0.28,0.55), size:i%4?3:5, g:760 })
-    }
-    this.booms.push({ x, z, r:54+n*3, life:0.3, max:0.3, color:'#e0112f' })
   }
 
   private atkMul(): number {
-    return clamp(1 + this.computed.stats.atkSpeed + (this.buffT > 0 ? 0.08 : 0) + (this.swiftT > 0 ? HOLY.swift.atk : 0) + (this.frenzyT > 0 ? BLOOD.frenzy.atk : 0), 0.75, 1.95)
+    return clamp(1 + this.computed.stats.atkSpeed + (this.buffT > 0 ? 0.08 : 0) + (this.swiftT > 0 ? HOLY.swift.atk : 0) + (this.frenzyT > 0 ? BLOOD.frenzy.atk : 0) + (this.furyT > 0 ? BLOOD.fury.atk : 0), 0.75, 1.95)
   }
 
   private moveMul(): number {
     return clamp(
-      1 + this.computed.stats.moveSpeed + (this.killHaste > 0 ? AFFIX_NUM.killHaste : 0) + (this.swiftT > 0 ? HOLY.swift.move : 0) + (this.frenzyT > 0 ? BLOOD.frenzy.move : 0),
+      1 + this.computed.stats.moveSpeed + (this.killHaste > 0 ? AFFIX_NUM.killHaste : 0) + (this.swiftT > 0 ? HOLY.swift.move : 0) + (this.frenzyT > 0 ? BLOOD.frenzy.move : 0) + (this.furyT > 0 ? BLOOD.fury.move : 0),
       0.7,
       1.7,
     )
