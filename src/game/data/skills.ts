@@ -38,7 +38,7 @@ export const HOLY = {
 
 /** Berserker numbers. Blood skills trade safety for speed, super armor and lifesteal. */
 export const BLOOD = {
-  basic: [1.35, 1.55, 2.25] as const,
+  basic: [1.25, 1.4, 1.65, 2.6] as const,
   air: 1.5,
   dash: 1.85,
   mountain: { coeff: 3.6, radius: 122, cd: 3.2, mp: 16 },
@@ -308,7 +308,7 @@ export const SKILLS: Record<string, SkillDef> = {
     heavy: false,
     coeff: 0,
   },
-  bbasic: { id:'bbasic', name:'血气连斩', detail:'大开大合的巨剑三连斩：举剑蓄势、跨步重劈、第三击上挑浮空。开启【狂暴之力】后切换为经典双刀，蓝紫主刀与血红副刀交替挥砍。被动【血气唤醒】：生命越低，伤害和暴击率越高。', mp:0, cd:0, cast:'basic', element:'phys', heavy:false, coeff:BLOOD.basic[2] },
+  bbasic: { id:'bbasic', name:'血气连斩', detail:'连续按 X 打出原版式连招：横斩、反手斩、上挑三连击，最后以一记大范围收尾重劈击飞敌人。每一刀都会向前压步并把敌人钉在连招里，节奏越打越快；开启【狂暴之力】后切换为经典双刀，蓝紫主刀与血红副刀交替挥砍。被动【血气唤醒】：生命越低，伤害和暴击率越高。', mp:0, cd:0, cast:'basic', element:'phys', heavy:false, coeff:BLOOD.basic[3] },
   bmountain: { id:'bmountain', name:'崩山击', detail:'向前跃起后巨剑砸地，血气从裂口喷出并击飞敌人。霸体，出手快，可以接普攻或十字斩。', mp:BLOOD.mountain.mp, cd:BLOOD.mountain.cd, cast:'instant', element:'phys', heavy:false, coeff:BLOOD.mountain.coeff },
   bcross: { id:'bcross', name:'十字斩', detail:'连续挥出两道交叉血气斩，前方敌人会被血气撕开并附加出血。', mp:BLOOD.cross.mp, cd:BLOOD.cross.cd, cast:'instant', element:'phys', heavy:false, coeff:BLOOD.cross.coeff },
   bhand: { id:'bhand', name:'嗜魂之手', detail:'鬼手抓住前方敌人并引爆血气，命中后回复生命。霸体，适合在怪堆里续命反打。', mp:BLOOD.hand.mp, cd:BLOOD.hand.cd, cast:'instant', element:'phys', heavy:false, coeff:BLOOD.hand.coeff },

@@ -873,8 +873,8 @@ function drawBullet(ctx: CanvasRenderingContext2D, b: Bullet, cam: number, time:
   }
   if (b.skillId === 'bblade') {
     // Thin piercing blood blade: long orange-red spear wave with a red wake.
-    drawVfx(ctx, 'blood-slash-red', Math.floor(time * 14), p.sx - dir * 54, p.sy - 6, 0.85, dir, 0.75, true)
-    if (!drawVfx(ctx, 'blood-cross-h', Math.floor(time * 16), p.sx, p.sy, 1.18, dir, 0.98, true)) {
+    drawVfx(ctx, 'blood-slash-red', Math.floor(time * 14), p.sx - dir * 48, p.sy - 6, 0.78, dir, 0.75, true)
+    if (!drawVfx(ctx, 'blood-cross-h', Math.floor(time * 16), p.sx, p.sy, 1.0, dir, 0.98, true)) {
       ctx.save(); ctx.translate(p.sx,p.sy)
       ctx.fillStyle='#8f0f22'; ctx.beginPath(); ctx.moveTo(dir*72,0); ctx.lineTo(-dir*40,-26); ctx.lineTo(-dir*14,0); ctx.lineTo(-dir*40,26); ctx.closePath(); ctx.fill()
       ctx.fillStyle='#ffd0c8'; ctx.fillRect(-dir*36,-3,dir*96,6)
