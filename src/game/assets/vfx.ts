@@ -41,6 +41,14 @@ const SPECS: Record<string, Spec> = {
   'flame-jet': { url: '/assets/vfx-v2/flame-jet.png', fw: 256, fh: 128, cols: 4, count: 4, ax: 6, ay: 64 },
   'flame-jet-ion': { url: '/assets/vfx-v2/flame-jet-ion.png', fw: 256, fh: 128, cols: 4, count: 4, ax: 6, ay: 64 },
   'black-hole': { url: '/assets/vfx-v2/black-hole.png', fw: 192, fh: 160, cols: 4, count: 4, ax: 96, ay: 80 },
+  'blood-slash-blue': { url: '/assets/vfx-blood/slash-blue.png', fw: 256, fh: 192, cols: 4, count: 4, ax: 128, ay: 96 },
+  'blood-slash-red': { url: '/assets/vfx-blood/slash-red.png', fw: 256, fh: 160, cols: 4, count: 4, ax: 128, ay: 80 },
+  'blood-cross-h': { url: '/assets/vfx-blood/cross-h.png', fw: 256, fh: 128, cols: 4, count: 4, ax: 128, ay: 64 },
+  'blood-cross-v': { url: '/assets/vfx-blood/cross-v.png', fw: 160, fh: 256, cols: 4, count: 4, ax: 80, ay: 128 },
+  'blood-eruption': { url: '/assets/vfx-blood/eruption.png', fw: 256, fh: 192, cols: 4, count: 4, ax: 128, ay: 176 },
+  'blood-crater': { url: '/assets/vfx-blood/crater.png', fw: 256, fh: 224, cols: 4, count: 4, ax: 128, ay: 208 },
+  'blood-pool': { url: '/assets/vfx-blood/pool.png', fw: 256, fh: 160, cols: 4, count: 4, ax: 128, ay: 120 },
+  'blood-claw': { url: '/assets/vfx-blood/claw.png', fw: 192, fh: 192, cols: 4, count: 4, ax: 96, ay: 96 },
 }
 
 const clips = new Map<string, VfxClip>()

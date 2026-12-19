@@ -182,8 +182,8 @@ function berserkerBinds(wasd: boolean): Binds {
     jump: 'KeyC',
     kick: 'KeyZ',
     skills: wasd
-      ? { bcross:'Digit1', bhand:'Digit2', brage:'Digit3', bblade:'KeyF', bseal:'KeyQ', bblood:'KeyR', bdeath:'KeyE', bcrash:'KeyV' }
-      : { bcross:'KeyA', bhand:'KeyS', brage:'KeyD', bblade:'KeyF', bseal:'KeyQ', bblood:'KeyW', bdeath:'KeyE', bcrash:'KeyV' },
+      ? { bcross:'Digit1', bhand:'Digit2', brage:'Digit3', bblade:'KeyF', bfury:'KeyQ', bblood:'KeyR', bdeath:'KeyE', bcrash:'KeyV' }
+      : { bcross:'KeyA', bhand:'KeyS', brage:'KeyD', bblade:'KeyF', bfury:'KeyQ', bblood:'KeyW', bdeath:'KeyE', bcrash:'KeyV' },
     buff: 'Space',
     pickup: 'KeyG',
     pause: 'Escape',
@@ -245,7 +245,7 @@ export const BERSERKER_HELP: { name: string; normal: string; wasd: string }[] = 
   { name: '嗜魂之手', normal: 'S', wasd: '2' },
   { name: '怒气爆发', normal: 'D', wasd: '3' },
   { name: '血气之刃', normal: 'F', wasd: 'F' },
-  { name: '嗜魂封魔斩', normal: 'Q', wasd: 'Q' },
+  { name: '狂暴之力', normal: 'Q', wasd: 'Q' },
   { name: '嗜血', normal: 'W', wasd: 'R' },
   { name: '死亡抗拒', normal: 'E', wasd: 'E' },
   { name: '崩山裂地斩', normal: 'V', wasd: 'V' },
