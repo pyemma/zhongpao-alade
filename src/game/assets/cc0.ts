@@ -103,12 +103,50 @@ export const PRIEST = {
   crown: 52,
 }
 
-/** LuizMelo's Hero Knight strips. Missing sheets leave the priest on the launcher body. */
+/** Generated priest strips in `public/assets/priest-v2/`, with the legacy knight as fallback. */
 async function installPriest(): Promise<void> {
-  const names = ['idle', 'run', 'jump', 'fall', 'hit', 'death', 'attack', 'strike'] as const
+  const names = ['idle', 'run', 'dash', 'jump', 'fall', 'channel', 'cast', 'attack', 'strike', 'hit', 'death', 'victory'] as const
+  try {
+    const sheets = await Promise.all(names.map((name) => loadImage(`/assets/priest-v2/${name}.png`)))
+    const [idle, run, dash, jump, fall, channel, cast, attack, strike, hit, death, victory] = sheets.map((img) =>
+      strip(img, 192, img.width / 192, { ax: 96, ay: 156 }, 160),
+    )
+    registerRow('priest.idle', idle)
+    registerRow('priest.run', run)
+    registerRow('priest.dash', dash)
+    registerRow('priest.jump', jump)
+    registerRow('priest.fall', fall)
+    registerRow('priest.channel', channel)
+    registerRow('priest.cast', cast)
+    registerRow('priest.kick', attack)
+    registerRow('priest.strike', strike)
+    registerRow('priest.hurt', hit)
+    registerRow('priest.down', death)
+    registerRow('priest.victory', victory)
+    assets.register('priest.down', death[death.length - 1])
+    assets.register('priest.run1', run[0])
+    assets.register('priest.run2', run[Math.min(2, run.length - 1)])
+    assets.register('priest.fire', cast[0])
+    const crown = Math.max(1, idle[0].ay - idle[0].top)
+    PRIEST.scale = 154 / crown
+    PRIEST.crown = crown
+    LOOPS['priest.idle'] = { key: 'priest.idle', n: idle.length, fps: 8 }
+    LOOPS['priest.run1'] = { key: 'priest.run', n: run.length, fps: 12 }
+    LOOPS['priest.run2'] = { key: 'priest.run', n: run.length, fps: 12 }
+    LOOPS['priest.dash'] = { key: 'priest.dash', n: dash.length, fps: 16 }
+    LOOPS['priest.fire'] = { key: 'priest.cast', n: cast.length, fps: 8 }
+    LOOPS['priest.channel'] = { key: 'priest.channel', n: channel.length, fps: 8 }
+    LOOPS['priest.jump'] = { key: 'priest.jump', n: jump.length, fps: 8 }
+    LOOPS['priest.fall'] = { key: 'priest.fall', n: fall.length, fps: 8 }
+    LOOPS['priest.hurt'] = { key: 'priest.hurt', n: hit.length, fps: 14 }
+    return
+  } catch {
+    // Fall through to the legacy knight sheets below.
+  }
+  const legacyNames = ['idle', 'run', 'jump', 'fall', 'hit', 'death', 'attack', 'strike'] as const
   let sheets: HTMLImageElement[]
   try {
-    sheets = await Promise.all(names.map((name) => loadImage(`/assets/priest/${name}.png`)))
+    sheets = await Promise.all(legacyNames.map((name) => loadImage(`/assets/priest/${name}.png`)))
   } catch {
     return
   }
@@ -129,11 +167,9 @@ async function installPriest(): Promise<void> {
   assets.register('priest.fire', idle[0])
   assets.register('priest.channel', idle[0])
   assets.register('priest.dash', run[0])
-
   const crown = Math.max(1, idle[0].ay - idle[0].top)
   PRIEST.scale = 148 / crown
   PRIEST.crown = crown
-
   LOOPS['priest.idle'] = { key: 'priest.idle', n: idle.length, fps: 8 }
   LOOPS['priest.run1'] = { key: 'priest.run', n: run.length, fps: 12 }
   LOOPS['priest.run2'] = { key: 'priest.run', n: run.length, fps: 12 }

@@ -381,6 +381,11 @@ export class Game implements AiCtx {
       }
       return 'player.bare'
     }
+    if (body === 'priest' && a && ['hbless', 'hheal', 'hguard', 'hfort', 'hswift', 'hmight', 'hhonor', 'haura'].includes(a.skillId)) {
+      const n = rowLen('priest.channel')
+      if (n > 1) return `priest.channel.${Math.min(n - 1, Math.floor((a.t / Math.max(0.01, a.dur)) * n))}`
+      return 'priest.channel'
+    }
     if (a?.kind === 'charge' || a?.skillId === 'satellite') {
       const n = rowLen('player.channel')
       if (n > 1) {
