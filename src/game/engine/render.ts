@@ -751,15 +751,26 @@ function drawBullet(ctx: CanvasRenderingContext2D, b: Bullet, cam: number, time:
   shadow(ctx, project(b.x, b.z, 0, cam).sx, project(b.x, b.z, 0, cam).gy, 5)
   if (b.kind === 'shell') {
     const flip = b.vx < 0
+    const dir = flip ? -1 : 1
     const blink = b.fuse > 0 && Math.floor(time * 14) % 2 === 0
-    const shellKey = assets.has('gear.shell') ? 'gear.shell' : 'prop.shell'
-    const shellScale = shellKey === 'gear.shell' ? 2.55 : 2.15
-    blit(ctx, assets.get(shellKey), p.sx, p.sy, shellScale, flip)
-    if (b.fuse > 0) {
-      ctx.globalAlpha = 0.4
-      blit(ctx, assets.tint(shellKey, blink ? '#ff3a32' : '#ffe14a'), p.sx, p.sy, shellScale, flip)
-      ctx.globalAlpha = 1
+    const animated = assets.has('gear.shell.0')
+    const frame = Math.floor(time * 18) % 4
+    const shellKey = animated ? (b.fuse > 0 ? `gear.shellStuck.${blink ? 1 : 0}` : `gear.shell.${frame}`) : assets.has('gear.shell') ? 'gear.shell' : 'prop.shell'
+    const shellScale = animated ? 0.82 : shellKey === 'gear.shell' ? 2.55 : 2.15
+    if (b.fuse <= 0) {
+      // Pixel speed lines and a second flame layer make the shell read as a
+      // heavy rocket-propelled round instead of a floating icon.
+      ctx.save()
+      ctx.globalAlpha = 0.75
+      for (let i = 0; i < 5; i++) {
+        const yy = p.sy - 14 + i * 7 + Math.sin(time * 31 + i) * 1.5
+        ctx.fillStyle = i % 2 ? '#ffb43a' : '#fff0b0'
+        ctx.fillRect(p.sx - dir * (58 + i * 9), yy, dir * (24 - i * 2), 3)
+      }
+      ctx.restore()
+      drawVfx(ctx, 'muzzle-fire', frame, p.sx - dir * 48, p.sy, 0.62, dir, 0.9, true)
     }
+    blit(ctx, assets.get(shellKey), p.sx, p.sy, shellScale, flip)
     if (b.fuse > 0) {
       const gnd = project(b.x, b.z, 0, cam)
       const pulse = 16 + (0.35 - Math.min(0.35, b.fuse)) * 90
@@ -793,6 +804,12 @@ function drawBullet(ctx: CanvasRenderingContext2D, b: Bullet, cam: number, time:
   }
   if (b.kind === 'missile') {
     const trail = Math.sign(b.vx || 1)
+    if (assets.has('gear.microMissile.0')) {
+      const frame = Math.floor(time * 18) % 4
+      drawVfx(ctx, 'muzzle-ion', frame, p.sx - trail * 38, p.sy, 0.45, trail, 0.75, true)
+      blit(ctx, assets.get(`gear.microMissile.${frame}`), p.sx, p.sy, 0.58, trail < 0)
+      return
+    }
     ctx.fillStyle = '#ff9a3c'
     ctx.fillRect(p.sx - trail * 10, p.sy - 1, trail * 8, 3)
     ctx.fillStyle = '#fff2c0'
@@ -980,6 +997,7 @@ function drawBoom(ctx: CanvasRenderingContext2D, b: { x: number; z: number; r: n
   if (b.style === 'dome') {
     drawDome(ctx, p.sx, p.gy, b.r, k)
     drawBurst(ctx, p.sx, p.gy - b.r * 0.2, b.r, k, 'explosion-large', false)
+    drawVfx(ctx, 'bolt', Math.floor(k * 4), p.sx, p.gy, Math.max(0.7, b.r / 105), 1, 1 - k * 0.35, true)
     drawHalo(ctx, p.sx, p.gy, b.r, k)
     return
   }
@@ -1295,8 +1313,21 @@ function drawReticle(
   }
   ctx.restore()
   const nose = 36 + (c.gy - 36) * u
-  const missileKey = assets.has('gear.missile') ? 'gear.missile' : 'prop.missile'
-  const missileScale = missileKey === 'gear.missile' ? 4.1 : 2.7
+  const animatedMissile = assets.has('gear.missile.0')
+  const missileKey = animatedMissile ? `gear.missile.${Math.floor(time * 16) % 4}` : assets.has('gear.missile') ? 'gear.missile' : 'prop.missile'
+  const missileScale = animatedMissile ? 0.82 : missileKey === 'gear.missile' ? 4.1 : 2.7
+  if (animatedMissile) {
+    ctx.save()
+    for (let i = 0; i < 7; i++) {
+      const xx = c.sx - 42 + i * 14
+      const yy = nose - 150 - ((time * 260 + i * 37) % 90)
+      ctx.globalAlpha = 0.35 + (i % 3) * 0.18
+      ctx.fillStyle = i % 2 ? '#7ef0ff' : '#ffffff'
+      ctx.fillRect(xx, yy, 3, 22 + (i % 3) * 8)
+    }
+    ctx.restore()
+    drawVfx(ctx, 'bolt', Math.floor(time * 12), c.sx, nose - 128, 0.62, 1, 0.55, true)
+  }
   blit(ctx, assets.get(missileKey), c.sx, nose, missileScale, false)
   if (missileKey !== 'gear.missile') {
     const flicker = Math.floor(time * 18) % 2
@@ -1467,23 +1498,24 @@ function drawFireball(ctx: CanvasRenderingContext2D, x: number, y: number, r: nu
 
 function drawDome(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, k: number): void {
   const rad = r * (0.2 + k * 0.95)
+  const step = 8
   ctx.save()
-  ctx.globalAlpha = Math.max(0.62, 1 - k * 0.35)
-  ctx.fillStyle = '#7ef0ff'
-  ctx.beginPath()
-  ctx.arc(x, y, rad, Math.PI, 0, true)
-  ctx.closePath()
-  ctx.fill()
-  ctx.globalAlpha = (1 - k) * 0.9
-  ctx.fillStyle = '#fff'
-  ctx.beginPath()
-  ctx.arc(x, y, rad * 0.42, Math.PI, 0, true)
-  ctx.closePath()
-  ctx.fill()
+  // Quantized horizontal bands keep the quantum dome in the same chunky
+  // pixel language as the missile and explosion sprites.
+  for (let yy = 0; yy < rad; yy += step) {
+    const t = yy / Math.max(1, rad)
+    const half = Math.sqrt(Math.max(0, 1 - t * t)) * rad
+    const w = Math.max(step, Math.round(half / step) * step)
+    ctx.globalAlpha = (0.2 + t * 0.42) * Math.max(0.45, 1 - k * 0.45)
+    ctx.fillStyle = t > 0.72 ? '#eaffff' : t > 0.42 ? '#7ef0ff' : '#1aa7ff'
+    ctx.fillRect(Math.round(x - w), Math.round(y - yy - step), w * 2, step)
+  }
+  ctx.globalAlpha = (1 - k) * 0.95
+  ctx.fillStyle = '#ffffff'
+  const core = Math.max(10, rad * 0.34)
+  ctx.fillRect(Math.round(x - core / 2), Math.round(y - core), Math.round(core), Math.round(core))
   ctx.fillStyle = '#ffe14a'
-  ctx.beginPath()
-  ctx.arc(x, y, rad * 0.16, 0, Math.PI * 2)
-  ctx.fill()
+  ctx.fillRect(Math.round(x - 5), Math.round(y - 14), 10, 10)
   ctx.restore()
 }
 
