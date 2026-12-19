@@ -2811,7 +2811,7 @@ export class Game implements AiCtx {
     if (!o) return
     for (const e of this.actors) {
       if (e.dead || e.team !== 'enemy') continue
-      if (dist2(e.x, e.z, o.x, o.z) > 62 + e.radius * 0.4) continue
+      if (dist2(e.x, e.z, o.x, o.z) > 96 + e.radius * 0.4) continue
       this.hurtEnemy(e, {
         coeff: TUNE.satellite.coeff,
         element: 'light',

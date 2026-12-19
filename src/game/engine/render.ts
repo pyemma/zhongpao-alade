@@ -133,7 +133,7 @@ export function renderGame(canvas: HTMLCanvasElement, g: Game): void {
   }
   drawCastFx(ctx, g, cam)
   for (const beam of g.beams) drawBeamFx(ctx, beam, cam, g.time)
-  if (g.orbital) drawColumn(ctx, { tx: g.orbital.x, tz: g.orbital.z, thick: 16, style: 'column' }, cam, g.time, 0.95)
+  if (g.orbital) drawOrbitalBeams(ctx, g.orbital.x, g.orbital.z, cam, g.time)
   for (const boom of g.booms) drawBoom(ctx, boom, cam)
   for (const fx of g.spriteFx) {
     const pr = project(fx.x, fx.z, fx.y, cam)
@@ -883,14 +883,20 @@ function drawBullet(ctx: CanvasRenderingContext2D, b: Bullet, cam: number, time:
     return
   }
   if (b.skillId === 'gatling') {
-    ctx.fillStyle = '#ff9a2a'
-    ctx.globalAlpha = 0.85
-    ctx.fillRect(p.sx - dir * 22, p.sy - 1, dir * 18, 2)
+    if (assets.has('gear.tracer.0')) {
+      const frame = Math.floor(time * 24 + b.x * 0.05) % 4
+      blit(ctx, assets.get(`gear.tracer.${frame}`), p.sx, p.sy, 0.62, dir < 0)
+      ctx.globalAlpha = 0.5
+      ctx.fillStyle = '#ffb43a'
+      ctx.fillRect(p.sx - dir * 64, p.sy - 5, dir * 20, 2)
+      ctx.fillRect(p.sx - dir * 58, p.sy + 4, dir * 14, 2)
+      ctx.globalAlpha = 1
+      return
+    }
     ctx.fillStyle = '#ffe14a'
-    ctx.globalAlpha = 1
-    ctx.fillRect(p.sx - dir * 10, p.sy - 1, dir * 16, 2)
+    ctx.fillRect(p.sx - dir * 18, p.sy - 1, dir * 24, 3)
     ctx.fillStyle = '#fff'
-    ctx.fillRect(p.sx + dir * 4, p.sy - 1, dir * 5, 2)
+    ctx.fillRect(p.sx + dir * 2, p.sy - 1, dir * 6, 2)
     return
   }
   ctx.fillStyle = '#fff'
@@ -1121,7 +1127,7 @@ function drawCastFx(ctx: CanvasRenderingContext2D, g: Game, cam: number): void {
       : null
   if (act?.kind === 'charge') {
     const at = act.skillId === 'laser' && laserGun ? laserGun : act.skillId === 'orb' && planted ? planted : tip
-    drawCharge(ctx, at.x, at.y, act.skillId, clamp(act.t / (act.skillId === 'laser' ? 0.86 : 0.8), 0, 1), g.time)
+    drawCharge(ctx, at.x, at.y, act.skillId, clamp(act.t / (act.skillId === 'laser' ? 0.86 : 0.8), 0, 1), g.time, a.facing)
   }
 }
 
@@ -1376,6 +1382,14 @@ function drawLaserBeam(
     const frame = Math.min(pulse - 1, Math.floor((1 - alpha) * pulse))
     drawVfx(ctx, 'pulse', frame, p.sx, p.sy, b.charged ? 1.45 : 0.95, b.dir, alpha, true)
   }
+  // Tiled electric beam segments over the core so the beam reads as energy,
+  // not a rectangle.
+  if (vfxCount('beam-seg')) {
+    const segW = 118
+    for (let sx = p.sx + b.dir * 40; Math.abs(sx - p.sx) < width; sx += b.dir * segW) {
+      drawVfx(ctx, 'beam-seg', Math.floor((sx - p.sx) / segW) + Math.floor(performance.now() / 90), sx, p.sy, b.charged ? 1.05 : 0.72, b.dir, alpha * 0.95, true)
+    }
+  }
   ctx.globalAlpha = 1
 }
 
@@ -1424,6 +1438,36 @@ function drawJudgment(
   ctx.globalAlpha = 1
 }
 
+function drawOrbitalBeams(ctx: CanvasRenderingContext2D, x: number, z: number, cam: number, time: number): void {
+  // Five satellite beams orbit the target continuously, DNF awakening style.
+  const beams = Array.from({ length: 5 }, (_, i) => {
+    const a = time * 2.4 + (i * Math.PI * 2) / 5
+    return { bx: x + Math.cos(a) * 72, bz: z + Math.sin(a) * 30, depth: Math.sin(a) }
+  }).sort((a, b) => a.depth - b.depth)
+  // Rotating ground reticle under the beams.
+  const c = project(x, z, 0, cam)
+  ctx.save()
+  ctx.translate(c.sx, c.gy)
+  ctx.scale(1, 0.42)
+  ctx.strokeStyle = '#49d7ff'
+  ctx.lineWidth = 2
+  ctx.globalAlpha = 0.75
+  for (let i = 0; i < 5; i++) {
+    const a0 = time * 2.4 + (i * Math.PI * 2) / 5
+    ctx.beginPath()
+    ctx.arc(0, 0, 78, a0, a0 + 0.7)
+    ctx.stroke()
+  }
+  ctx.restore()
+  for (const b of beams) {
+    const alpha = 0.55 + (b.depth + 1) * 0.22
+    drawColumn(ctx, { tx: b.bx, tz: b.bz, thick: 7, style: 'column' }, cam, time + b.bx * 0.01, alpha)
+    const foot = project(b.bx, b.bz, 0, cam)
+    drawVfx(ctx, 'explosion-medium', Math.floor(time * 14 + b.bx), foot.sx, foot.gy - 4, 0.58, 1, alpha, true)
+  }
+  ctx.globalAlpha = 1
+}
+
 function drawColumn(
   ctx: CanvasRenderingContext2D,
   b: { tx: number; tz: number; thick: number; style?: string },
@@ -1462,11 +1506,11 @@ function drawColumn(
         const y = top.sy + h * t
         const x = p.sx + Math.sin(time * 7 + i * 1.3) * thick * 0.9
         const spin = time * 1.6 + i * 0.8
-        if (bolts) drawVfx(ctx, 'bolt', i, x, y, 0.55, 1, alpha, true, spin)
-        if (arcs && i % 2 === 0) drawVfx(ctx, 'lightning', Math.floor(time * 12) + i, x, y, 0.55, 1, alpha * 0.9, true, spin * 0.35)
+        if (bolts) drawVfx(ctx, 'bolt', i, x, y, 0.55 * Math.min(1, thick / 14), 1, alpha, true, spin)
+        if (arcs && i % 2 === 0) drawVfx(ctx, 'lightning', Math.floor(time * 12) + i, x, y, 0.55 * Math.min(1, thick / 14), 1, alpha * 0.9, true, spin * 0.35)
       }
       const med = vfxCount('explosion-medium')
-      if (med) drawVfx(ctx, 'explosion-medium', Math.floor(time * 12), p.sx, p.gy - 6, 1.5, 1, alpha, true)
+      if (med) drawVfx(ctx, 'explosion-medium', Math.floor(time * 12), p.sx, p.gy - 6, 1.5 * Math.min(1, thick / 14), 1, alpha, true)
     } else {
       ctx.strokeStyle = '#ff4ad8'
       ctx.lineWidth = 2
@@ -1734,7 +1778,7 @@ function drawExtruder(
   return mouth
 }
 
-function drawCharge(ctx: CanvasRenderingContext2D, x: number, y: number, id: string, ratio: number, time: number): void {
+function drawCharge(ctx: CanvasRenderingContext2D, x: number, y: number, id: string, ratio: number, time: number, facing = 1): void {
   const laser = id === 'laser'
   const r = 6 + ratio * 18
   ctx.save()
@@ -1747,22 +1791,42 @@ function drawCharge(ctx: CanvasRenderingContext2D, x: number, y: number, id: str
     return
   }
   if (laser) {
-    const charged = vfxCount('charged')
-    if (charged) drawVfx(ctx, 'charged', Math.floor(time * 16), 0, 0, 0.85 + ratio * 0.75, 1, 0.95, true)
+    // Beam charge: energy rings converge along the barrel into the emitter
+    // core while a thin pre-beam leaks forward, growing with the charge.
+    const core = vfxCount('charge-core')
+    if (core) drawVfx(ctx, 'charge-core', Math.min(3, Math.floor(ratio * 4)), 0, 0, 0.36 + ratio * 0.46, 1, 0.98, true)
+    else if (vfxCount('charged')) drawVfx(ctx, 'charged', Math.floor(time * 16), 0, 0, 0.85 + ratio * 0.75, 1, 0.95, true)
     ctx.strokeStyle = '#7ef0ff'
-    for (let i = 0; i < 3; i++) {
-      const a0 = time * 10 + i * 2.1
+    for (let i = 0; i < 4; i++) {
+      const t = (time * 1.6 + i * 0.25) % 1
+      const ringX = -facing * (1 - t) * 86
+      const ringR = 6 + (1 - t) * 20
+      ctx.globalAlpha = (0.25 + ratio * 0.6) * t
       ctx.beginPath()
-      ctx.arc(0, 0, r * (0.4 + i * 0.22), a0, a0 + 1.15)
+      ctx.ellipse(ringX, 0, ringR * 0.32, ringR, 0, 0, Math.PI * 2)
       ctx.stroke()
     }
-    ctx.strokeStyle = '#e8fbff'
-    ctx.beginPath()
-    ctx.moveTo(-8, 3)
-    ctx.lineTo(1, -9)
-    ctx.lineTo(3, 1)
-    ctx.lineTo(12, -7)
-    ctx.stroke()
+    // Inward-streaming particles.
+    ctx.fillStyle = '#bdf3ff'
+    for (let i = 0; i < 10; i++) {
+      const t = (time * 2.2 + i * 0.1) % 1
+      const px = -facing * (1 - t) * 110
+      const py = Math.sin(i * 2.4) * (1 - t) * 26
+      ctx.globalAlpha = (0.3 + ratio * 0.7) * t
+      ctx.fillRect(px, py, 3, 3)
+    }
+    // Leaking pre-beam.
+    const flicker = 0.7 + Math.sin(time * 47) * 0.3
+    const beamLen = ratio * ratio * 230 * flicker
+    if (beamLen > 8) {
+      ctx.globalAlpha = 0.35 + ratio * 0.4
+      ctx.fillStyle = '#49d7ff'
+      ctx.fillRect(0, -2 - ratio * 2, facing * beamLen, 4 + ratio * 4)
+      ctx.globalAlpha = 0.85
+      ctx.fillStyle = '#fff'
+      ctx.fillRect(0, -1, facing * beamLen, 2)
+    }
+    ctx.globalAlpha = 1
   } else {
     ctx.strokeStyle = '#ffb43a'
     for (let i = 0; i < 3; i++) {

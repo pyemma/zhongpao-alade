@@ -49,6 +49,9 @@ const SPECS: Record<string, Spec> = {
   'blood-crater': { url: '/assets/vfx-blood/crater.png', fw: 224, fh: 160, cols: 4, count: 4, ax: 112, ay: 148 },
   'blood-pool': { url: '/assets/vfx-blood/pool.png', fw: 224, fh: 128, cols: 4, count: 4, ax: 112, ay: 96 },
   'blood-claw': { url: '/assets/vfx-blood/claw.png', fw: 160, fh: 160, cols: 4, count: 4, ax: 80, ay: 80 },
+  'tracer-hit': { url: '/assets/vfx-v2/tracer-hit.png', fw: 64, fh: 64, cols: 4, count: 4, ax: 32, ay: 32 },
+  'charge-core': { url: '/assets/vfx-v2/charge-core.png', fw: 96, fh: 96, cols: 4, count: 4, ax: 48, ay: 48 },
+  'beam-seg': { url: '/assets/vfx-v2/beam-seg.png', fw: 128, fh: 64, cols: 4, count: 4, ax: 64, ay: 32 },
 }
 
 const clips = new Map<string, VfxClip>()

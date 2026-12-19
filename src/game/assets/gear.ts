@@ -13,7 +13,7 @@ export function installGearSheets(): Promise<void> {
 
 async function load(): Promise<void> {
   assets.ensure()
-  const [cannon, shell, rocket, extruder, rail, flamer, smg, core, shellV2, shellStuck, quantumMissile, microMissile] = await Promise.all([
+  const [cannon, shell, rocket, extruder, rail, flamer, smg, core, shellV2, shellStuck, quantumMissile, microMissile, tracer] = await Promise.all([
     tryImage('/assets/weapons-v2/cannon.png'),
     tryImage('/assets/weapons/shell.png'),
     tryImage('/assets/weapons/nuke-rocket.png'),
@@ -26,6 +26,7 @@ async function load(): Promise<void> {
     tryImage('/assets/projectiles-v2/shell-stuck.png'),
     tryImage('/assets/projectiles-v2/quantum-missile.png'),
     tryImage('/assets/projectiles-v2/micro-missile.png'),
+    tryImage('/assets/projectiles-v2/tracer.png'),
   ])
 
   // V2 weapons share a 128x80 canvas; the grip sits inside the rear housing
@@ -45,6 +46,7 @@ async function load(): Promise<void> {
   if (shellStuck) registerStrip('gear.shellStuck', shellStuck, 160, 96)
   if (quantumMissile) registerStrip('gear.missile', quantumMissile, 96, 224, { ax: 48, ay: 222 })
   if (microMissile) registerStrip('gear.microMissile', microMissile, 160, 64)
+  if (tracer) registerStrip('gear.tracer', tracer, 96, 32, { ax: 72, ay: 16 })
 
 }
 
