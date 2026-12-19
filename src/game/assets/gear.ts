@@ -1,11 +1,9 @@
-import { ENEMIES } from '../data/enemies'
 import { assets } from './AssetRegistry'
-import { setEnemyLoop } from './cc0'
 import type { SpriteAsset } from './pixel'
 
 let pending: Promise<void> | null = null
 
-/** Artist sprites for the heavy weapons and the factory machines. Drawn props stay if a file is missing. */
+/** Artist sprites for the heavy weapons. Drawn props stay if a file is missing. */
 export function installGearSheets(): Promise<void> {
   pending ??= load().catch((err: unknown) => {
     console.warn('CC0 武器没有换上', err)
@@ -15,7 +13,7 @@ export function installGearSheets(): Promise<void> {
 
 async function load(): Promise<void> {
   assets.ensure()
-  const [cannon, shell, rocket, extruder, rail, flamer, smg, core, biped, mech, tank, boss] = await Promise.all([
+  const [cannon, shell, rocket, extruder, rail, flamer, smg, core] = await Promise.all([
     tryImage('/assets/weapons-v2/cannon.png'),
     tryImage('/assets/weapons/shell.png'),
     tryImage('/assets/weapons/nuke-rocket.png'),
@@ -24,10 +22,6 @@ async function load(): Promise<void> {
     tryImage('/assets/weapons-v2/flame.png'),
     tryImage('/assets/weapons-v2/gatling.png'),
     tryImage('/assets/weapons/core-a.png'),
-    tryImage('/assets/enemies/biped.png'),
-    tryImage('/assets/enemies/mech.png'),
-    tryImage('/assets/enemies/tank.png'),
-    tryImage('/assets/enemies/boss-robot.png'),
   ])
 
   // V2 weapons share a 128x80 canvas; the grip sits inside the rear housing
@@ -44,21 +38,6 @@ async function load(): Promise<void> {
   if (smg) assets.register('gear.gatling', grip(smg, v2Grip))
   if (core) registerStrip('gear.core', core, 36, 36)
 
-  if (biped) registerFoes('enemy.suicide', 'suicide', sliceRow(biped, 80, 64, 7), 104, 18)
-  if (tank) registerFoes('enemy.sentry', 'sentry', sliceRow(tank, 128, 64, 4), 112, 36)
-  if (mech) registerFoes('enemy.guard', 'mech_guard', sliceRow(mech, 96, 80, 10), 158, 28)
-  if (boss) registerFoes('enemy.boss_mech', 'boss_mech', [foe(boss)], 270, 54)
-}
-
-function registerFoes(key: string, id: string, frames: Measured[], target: number, radius: number): void {
-  frames.forEach((frame, i) => assets.register(`${key}.${i}`, frame))
-  assets.register(key, frames[0])
-  if (frames.length > 1) setEnemyLoop(key, frames.length)
-  const def = ENEMIES[id]
-  const body = Math.max(1, frames[0].ay - frames[0].top)
-  def.scale = target / body
-  def.height = target
-  def.radius = radius
 }
 
 function sideShell(rocket: HTMLImageElement, flameImg: HTMLImageElement): SpriteAsset {
@@ -142,24 +121,6 @@ function center(img: HTMLImageElement): SpriteAsset {
   return { image, ax: ((box.l + box.r) / 2) | 0, ay: ((box.t + box.b) / 2) | 0 }
 }
 
-function foe(img: HTMLImageElement): Measured {
-  return measure(paint(img))
-}
-
-function sliceRow(img: HTMLImageElement, fw: number, fh: number, count: number): Measured[] {
-  const frames: Measured[] = []
-  for (let i = 0; i < count; i++) {
-    const canvas = document.createElement('canvas')
-    canvas.width = fw
-    canvas.height = fh
-    const ctx = canvas.getContext('2d')!
-    ctx.imageSmoothingEnabled = false
-    ctx.drawImage(img, i * fw, 0, fw, fh, 0, 0, fw, fh)
-    frames.push(measure(canvas))
-  }
-  return frames
-}
-
 function registerStrip(key: string, img: HTMLImageElement, fw: number, fh: number): void {
   const count = Math.floor(img.width / fw)
   for (let i = 0; i < count; i++) {
@@ -172,22 +133,6 @@ function registerStrip(key: string, img: HTMLImageElement, fw: number, fh: numbe
     const box = bounds(canvas)
     assets.register(`${key}.${i}`, { image: canvas, ax: ((box.l + box.r) / 2) | 0, ay: ((box.t + box.b) / 2) | 0 })
   }
-}
-
-interface Measured extends SpriteAsset {
-  top: number
-}
-
-function measure(image: HTMLCanvasElement): Measured {
-  const box = bounds(image)
-  const ctx = image.getContext('2d')!
-  const { data, width } = ctx.getImageData(0, 0, image.width, image.height)
-  const foot: number[] = []
-  for (let x = 0; x < width; x++) {
-    if (data[(box.b * width + x) * 4 + 3] > 20) foot.push(x)
-  }
-  const ax = foot.length ? foot[foot.length >> 1] : ((box.l + box.r) / 2) | 0
-  return { image, ax, ay: box.b + 1, top: box.t }
 }
 
 function bounds(image: HTMLCanvasElement): { l: number; t: number; r: number; b: number } {

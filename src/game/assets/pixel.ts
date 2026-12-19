@@ -116,9 +116,11 @@ export function shadeSprite(src: SpriteAsset, hex: string): SpriteAsset {
   for (let i = 0; i < d.length; i += 4) {
     if (d[i + 3] < 8) continue
     const lum = (d[i] * 0.25 + d[i + 1] * 0.6 + d[i + 2] * 0.15) / 255
-    d[i] = Math.min(255, Math.round(lum * r * 1.35))
-    d[i + 1] = Math.min(255, Math.round(lum * g * 1.35))
-    d[i + 2] = Math.min(255, Math.round(lum * b * 1.35))
+    // Blend the species tint with the original palette so detailed
+    // generated sprites keep their metal, leather, and glow colors.
+    d[i] = Math.min(255, Math.round(d[i] * 0.58 + lum * r * 1.35 * 0.42))
+    d[i + 1] = Math.min(255, Math.round(d[i + 1] * 0.58 + lum * g * 1.35 * 0.42))
+    d[i + 2] = Math.min(255, Math.round(d[i + 2] * 0.58 + lum * b * 1.35 * 0.42))
   }
   ctx.putImageData(img, 0, 0)
   return { image: c, ax: src.ax, ay: src.ay }
