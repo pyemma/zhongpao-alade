@@ -501,6 +501,16 @@ export function registerSprites(sink: SpriteSink): void {
 ....wwwwww....
 `))
 
+  for (const id of ['bbasic','bmountain','bcross','bhand','brage','bblade','bseal','bfrenzy','bblood','bdeath','bcrash']) {
+    sink.register(`skill.${id}`, icon(`
+......rr......
+...rrrrrrrr...
+..rrwwwwwwrr..
+...rrrrrrrr...
+......rr......
+`))
+  }
+
   const slots: Record<string, string> = {
     weapon: `
 ....nnMMMMnn..

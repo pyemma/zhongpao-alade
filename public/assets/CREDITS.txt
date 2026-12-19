@@ -1,9 +1,10 @@
 Generated v2 art
 The launcher animation strips in public/assets/player-v2/, the priest
-animation strips in public/assets/priest-v2/, the matching heavy weapons
+animation strips in public/assets/priest-v2/, the berserker animation
+strips in public/assets/berserker-v2/, the matching heavy weapons
 in public/assets/weapons-v2/, and the monster strips in
 public/assets/enemies-v2/, the skill effects in public/assets/vfx-v2/,
-the 23 skill icons in public/assets/icons-v2/, and the projectile
+the 34 skill icons in public/assets/icons-v2/, and the projectile
 animations in public/assets/projectiles-v2/ were generated for this project, then keyed,
 palette-limited, and aligned to shared pixel grids and feet anchors.
 

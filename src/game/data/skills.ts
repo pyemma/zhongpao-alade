@@ -36,6 +36,23 @@ export const HOLY = {
   honor: { patk: 48, str: 46, intel: 46, dur: 20, cd: 24 },
 }
 
+/** Berserker numbers. Blood skills trade safety for speed, super armor and lifesteal. */
+export const BLOOD = {
+  basic: [1.18, 1.34, 1.92] as const,
+  air: 1.5,
+  dash: 1.85,
+  mountain: { coeff: 3.15, radius: 92, cd: 3.2, mp: 16 },
+  cross: { coeff: 1.35, ticks: 2, cd: 4.6, mp: 18 },
+  hand: { coeff: 3.45, radius: 96, heal: 0.055, cd: 6.4, mp: 24 },
+  rage: { coeff: 3.8, radius: 132, cd: 7.4, mp: 30 },
+  blade: { coeff: 3.65, speed: 620, life: 0.72, cd: 6.8, mp: 28 },
+  seal: { coeff: 4.35, radius: 150, cd: 10.5, mp: 42 },
+  frenzy: { atk: 0.24, move: 0.18, crit: 0.14, power: 0.18, dur: 16, cd: 24 },
+  bloodlust: { power: 0.16, lifesteal: 0.045, dur: 14, cd: 18, mp: 16 },
+  death: { heal: 0.3, shield: 0.24, dur: 8, cd: 22, mp: 20 },
+  crash: { coeff: 6.4, radius: 178, cd: 16, mp: 64 },
+}
+
 export const SKILLS: Record<string, SkillDef> = {
   basic: {
     id: 'basic',
@@ -291,6 +308,18 @@ export const SKILLS: Record<string, SkillDef> = {
     heavy: false,
     coeff: 0,
   },
+  bbasic: { id:'bbasic', name:'血气连斩', detail:'巨剑三连斩，每一击都会向前踏步；第三击上挑浮空。跳跃和冲刺攻击同样带血气剑弧。被动【血气唤醒】：生命越低，伤害和暴击率越高。', mp:0, cd:0, cast:'basic', element:'phys', heavy:false, coeff:BLOOD.basic[2] },
+  bmountain: { id:'bmountain', name:'崩山击', detail:'向前跃起后巨剑砸地，血气从裂口喷出并击飞敌人。霸体，出手快，可以接普攻或十字斩。', mp:BLOOD.mountain.mp, cd:BLOOD.mountain.cd, cast:'instant', element:'phys', heavy:false, coeff:BLOOD.mountain.coeff },
+  bcross: { id:'bcross', name:'十字斩', detail:'连续挥出两道交叉血气斩，前方敌人会被血气撕开并附加出血。', mp:BLOOD.cross.mp, cd:BLOOD.cross.cd, cast:'instant', element:'phys', heavy:false, coeff:BLOOD.cross.coeff },
+  bhand: { id:'bhand', name:'嗜魂之手', detail:'鬼手抓住前方敌人并引爆血气，命中后回复生命。霸体，适合在怪堆里续命反打。', mp:BLOOD.hand.mp, cd:BLOOD.hand.cd, cast:'instant', element:'phys', heavy:false, coeff:BLOOD.hand.coeff },
+  brage: { id:'brage', name:'怒气爆发', detail:'以自身为中心喷发血气柱，击飞周围敌人。被围时最可靠的解围技能，霸体。', mp:BLOOD.rage.mp, cd:BLOOD.rage.cd, cast:'instant', element:'phys', heavy:false, coeff:BLOOD.rage.coeff },
+  bblade: { id:'bblade', name:'血气之刃', detail:'把血气凝成巨大剑刃向前刺出，贯穿沿途敌人并附加出血。', mp:BLOOD.blade.mp, cd:BLOOD.blade.cd, cast:'instant', element:'phys', heavy:false, coeff:BLOOD.blade.coeff },
+  bseal: { id:'bseal', name:'嗜魂封魔斩', detail:'鬼手展开血气漩涡，把前方敌人吸到一起，随后一记封魔斩收尾。霸体。', mp:BLOOD.seal.mp, cd:BLOOD.seal.cd, cast:'instant', element:'phys', heavy:false, coeff:BLOOD.seal.coeff },
+  bfrenzy: { id:'bfrenzy', name:'暴走', detail:`进入暴走 ${BLOOD.frenzy.dur} 秒：攻击速度、移动速度、暴击率和攻击力大幅提高，周身血气燃烧。`, mp:0, cd:BLOOD.frenzy.cd, cast:'buff', element:'phys', heavy:false, coeff:0 },
+  bblood: { id:'bblood', name:'嗜血', detail:`${BLOOD.bloodlust.dur} 秒内攻击力提高，命中敌人时吸取生命。越打越能站住。`, mp:BLOOD.bloodlust.mp, cd:BLOOD.bloodlust.cd, cast:'buff', element:'phys', heavy:false, coeff:0 },
+  bdeath: { id:'bdeath', name:'死亡抗拒', detail:`拒绝倒下：立刻回复 ${Math.round(BLOOD.death.heal*100)}% 生命并获得血气护盾，短时间内霸体。`, mp:BLOOD.death.mp, cd:BLOOD.death.cd, cast:'buff', element:'phys', heavy:false, coeff:0 },
+  bcrash: { id:'bcrash', name:'崩山裂地斩', detail:'高高跃起后以巨剑崩裂大地，血气岩浆从裂缝中喷涌，范围内的敌人被击飞。霸体。', mp:BLOOD.crash.mp, cd:BLOOD.crash.cd, cast:'instant', element:'phys', heavy:true, coeff:BLOOD.crash.coeff },
+
 }
 
 export const SKILL_ORDER = [

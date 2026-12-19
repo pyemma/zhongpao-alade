@@ -28,6 +28,7 @@ async function load(): Promise<void> {
   await installMonsters()
   const hero = await installHero()
   await installPriest()
+  await installBerserker()
   if (hero) return
   installGunner(await loadImage('/assets/gunner.png'))
 }
@@ -181,6 +182,43 @@ async function installPriest(): Promise<void> {
   LOOPS['priest.hurt'] = { key: 'priest.hurt', n: hit.length, fps: 14 }
 }
 
+export const BERSERKER = { scale: 1.05, crown: 144 }
+
+/** Generated berserker strips in `public/assets/berserker-v2/`. */
+async function installBerserker(): Promise<void> {
+  const names = ['idle','run','dash','jump','fall','channel','cast','attack','strike','hit','death','victory'] as const
+  let sheets: HTMLImageElement[]
+  try { sheets = await Promise.all(names.map((name) => loadImage(`/assets/berserker-v2/${name}.png`))) } catch { return }
+  const [idle,run,dash,jump,fall,channel,cast,attack,strike,hit,death,victory] = sheets.map((img) => strip(img,224,img.width/224,{ax:112,ay:172},176))
+  registerRow('berserker.idle',idle); registerRow('berserker.run',run); registerRow('berserker.dash',dash)
+  registerRow('berserker.jump',jump); registerRow('berserker.fall',fall); registerRow('berserker.channel',channel)
+  registerRow('berserker.cast',cast); registerRow('berserker.kick',attack); registerRow('berserker.strike',strike)
+  registerRow('berserker.hurt',hit); registerRow('berserker.down',death); registerRow('berserker.victory',victory)
+  assets.register('berserker.down',death[death.length-1])
+  assets.register('berserker.run1',run[0]); assets.register('berserker.run2',run[Math.min(2,run.length-1)])
+  assets.register('berserker.fire',cast[0])
+  const crown=Math.max(1,idle[0].ay-idle[0].top); BERSERKER.scale=154/crown; BERSERKER.crown=crown
+  LOOPS['berserker.idle']={key:'berserker.idle',n:idle.length,fps:8}
+  LOOPS['berserker.run1']={key:'berserker.run',n:run.length,fps:13}
+  LOOPS['berserker.run2']={key:'berserker.run',n:run.length,fps:13}
+  LOOPS['berserker.dash']={key:'berserker.dash',n:dash.length,fps:16}
+  LOOPS['berserker.fire']={key:'berserker.cast',n:cast.length,fps:9}
+  LOOPS['berserker.channel']={key:'berserker.channel',n:channel.length,fps:9}
+  LOOPS['berserker.jump']={key:'berserker.jump',n:jump.length,fps:8}
+  LOOPS['berserker.fall']={key:'berserker.fall',n:fall.length,fps:8}
+  LOOPS['berserker.hurt']={key:'berserker.hurt',n:hit.length,fps:14}
+}
+
+export function berserkerArt(): boolean {
+  return profile.classId === 'berserker' && assets.has('berserker.idle.0')
+}
+
+export function bodyKey(): 'player' | 'priest' | 'berserker' {
+  if (berserkerArt()) return 'berserker'
+  if (priestArt()) return 'priest'
+  return 'player'
+}
+
 /** True when the priest is selected and the knight sheets loaded. */
 export function priestArt(): boolean {
   return profile.classId === 'priest' && assets.has('priest.idle.0')
@@ -188,12 +226,13 @@ export function priestArt(): boolean {
 
 /** Launcher poses stay on player.*. The priest reads the matching knight sheet. */
 export function bodyPose(base: string): string {
-  if (!priestArt() || !base.startsWith('player.')) return base
-  return `priest.${base.slice('player.'.length)}`
+  const body = bodyKey()
+  if (body === 'player' || !base.startsWith('player.')) return base
+  return `${body}.${base.slice('player.'.length)}`
 }
 
 export function bodyScale(): number {
-  return priestArt() ? PRIEST.scale : LAUNCHER.scale
+  return berserkerArt() ? BERSERKER.scale : priestArt() ? PRIEST.scale : LAUNCHER.scale
 }
 
 export function rowLen(key: string): number {

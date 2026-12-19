@@ -16,6 +16,10 @@ export const PRIEST_SKILLS = [
   'hbless',
 ] as const
 
+export const BERSERKER_SKILLS = [
+  'bbasic','bmountain','bcross','bhand','brage','bblade','bseal','bblood','bdeath','bcrash','bfrenzy',
+] as const
+
 const launcherBase = emptyStats()
 launcherBase.hp = 680
 launcherBase.mp = 340
@@ -23,6 +27,17 @@ launcherBase.patk = 38
 launcherBase.str = 30
 launcherBase.critRate = 0.05
 launcherBase.defense = 10
+
+function berserkerBase() {
+  const base = emptyStats()
+  base.hp = 760
+  base.mp = 240
+  base.patk = 40
+  base.str = 38
+  base.critRate = 0.07
+  base.defense = 12
+  return base
+}
 
 function priestBase() {
   const base = emptyStats()
@@ -66,11 +81,11 @@ export const CLASSES: ClassDef[] = [
     name: '狂战士',
     title: '狂战',
     weapon: '巨剑',
-    desc: '以血气与怒火撕裂敌人的近战狂战士。职业数据已接入注册表，战斗尚未开放。',
-    playable: false,
-    skillIds: [],
-    preview: ['血气旺盛', '崩山击', '嗜魂封魔斩', '暴怒一刀'],
-    base: emptyStats(),
+    desc: '以血气唤醒、暴走和嗜血越战越狂。崩山击起手，十字斩、嗜魂之手、怒气爆发、血气之刃和嗜魂封魔斩撕开怪群，最后以崩山裂地斩收尾。',
+    playable: true,
+    skillIds: [...BERSERKER_SKILLS],
+    preview: [],
+    base: berserkerBase(),
     growth: { hp: 52, mp: 8, patk: 6, str: 4, defense: 1.4 },
   },
   {
