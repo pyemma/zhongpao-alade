@@ -1,5 +1,5 @@
 /**
- * CC0 pixel VFX sheets in `public/assets/vfx/`.
+ * Generated pixel VFX sheets in `public/assets/vfx-v2/`, matching the launcher and monster art.
  * Each clip is optional: if its image never arrives, callers keep the drawn effect.
  */
 
@@ -22,52 +22,25 @@ interface Spec {
 }
 
 const SPECS: Record<string, Spec> = {
-  'muzzle-fire': { url: '/assets/vfx/muzzle-fire.png', fw: 80, fh: 80, cols: 3, count: 3, ax: 20, ay: 30 },
-  'muzzle-ion': { url: '/assets/vfx/muzzle-ion.png', fw: 80, fh: 80, cols: 3, count: 3, ax: 20, ay: 30 },
-  'torch-fire': { url: '/assets/vfx/torch-fire.png', fw: 42, fh: 42, cols: 3, count: 3, ax: 21, ay: 21 },
-  'torch-ion': { url: '/assets/vfx/torch-ion.png', fw: 42, fh: 42, cols: 3, count: 3, ax: 21, ay: 21 },
-  slash: { url: '/assets/vfx/slash.png', fw: 96, fh: 96, cols: 4, count: 4, ax: 48, ay: 48 },
-  charged: { url: '/assets/vfx/charged.png', fw: 63, fh: 48, cols: 6, count: 6, ax: 40, ay: 24 },
-  pulse: { url: '/assets/vfx/pulse.png', fw: 63, fh: 32, cols: 4, count: 4, ax: 36, ay: 17 },
-  hits: { url: '/assets/vfx/hits.png', fw: 32, fh: 32, cols: 7, count: 7, ax: 16, ay: 16 },
-  'sv-explosion': { url: '/assets/vfx/sv-explosion.png', fw: 112, fh: 128, cols: 9, count: 9, ax: 56, ay: 72 },
-  'explosion-large': { url: '/assets/vfx/explosion-large.png', fw: 128, fh: 128, cols: 6, count: 6, ax: 64, ay: 64 },
-  'explosion-medium': { url: '/assets/vfx/explosion-medium.png', fw: 64, fh: 64, cols: 6, count: 6, ax: 32, ay: 32 },
-  flame: {
-    url: '/assets/vfx/fx-flame.png',
-    fw: 100,
-    fh: 100,
-    cols: 7,
-    count: 49,
-    ax: 52,
-    ay: 54,
-    pick: [14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24],
-  },
-  lightning: {
-    url: '/assets/vfx/fx-lightning.png',
-    fw: 100,
-    fh: 100,
-    cols: 7,
-    count: 49,
-    ax: 49,
-    ay: 62,
-    pick: [14, 15, 16, 17, 18, 19, 20],
-  },
-  shock: {
-    url: '/assets/vfx/fx-shock.png',
-    fw: 100,
-    fh: 100,
-    cols: 6,
-    count: 36,
-    ax: 50,
-    ay: 52,
-    pick: Array.from({ length: 30 }, (_, i) => i + 1),
-  },
-  ring: { url: '/assets/vfx/fx-ring.png', fw: 100, fh: 100, cols: 8, count: 8, ax: 50, ay: 55 },
-  bolt: { url: '/assets/vfx/bolt.png', fw: 96, fh: 128, cols: 4, count: 4, ax: 48, ay: 64 },
-  'flame-jet': { url: '/assets/vfx/flame-jet.png', fw: 184, fh: 104, cols: 4, count: 19, ax: 30, ay: 60 },
-  'flame-jet-ion': { url: '/assets/vfx/flame-jet-ion.png', fw: 184, fh: 104, cols: 4, count: 19, ax: 30, ay: 60 },
-  'black-hole': { url: '/assets/vfx/black-hole.png', fw: 200, fh: 200, cols: 4, count: 16, ax: 100, ay: 100 },
+  'muzzle-fire': { url: '/assets/vfx-v2/muzzle-fire.png', fw: 128, fh: 96, cols: 4, count: 4, ax: 10, ay: 48 },
+  'muzzle-ion': { url: '/assets/vfx-v2/muzzle-ion.png', fw: 128, fh: 96, cols: 4, count: 4, ax: 10, ay: 48 },
+  'torch-fire': { url: '/assets/vfx-v2/torch-fire.png', fw: 64, fh: 64, cols: 4, count: 4, ax: 32, ay: 32 },
+  'torch-ion': { url: '/assets/vfx-v2/torch-ion.png', fw: 64, fh: 64, cols: 4, count: 4, ax: 32, ay: 32 },
+  slash: { url: '/assets/vfx-v2/slash.png', fw: 128, fh: 128, cols: 4, count: 4, ax: 64, ay: 64 },
+  charged: { url: '/assets/vfx-v2/charged.png', fw: 96, fh: 96, cols: 4, count: 4, ax: 48, ay: 48 },
+  pulse: { url: '/assets/vfx-v2/pulse.png', fw: 128, fh: 64, cols: 4, count: 4, ax: 8, ay: 32 },
+  hits: { url: '/assets/vfx-v2/hits.png', fw: 64, fh: 64, cols: 4, count: 4, ax: 32, ay: 32 },
+  'sv-explosion': { url: '/assets/vfx-v2/sv-explosion.png', fw: 160, fh: 160, cols: 4, count: 4, ax: 80, ay: 88 },
+  'explosion-large': { url: '/assets/vfx-v2/explosion-large.png', fw: 160, fh: 160, cols: 4, count: 4, ax: 80, ay: 80 },
+  'explosion-medium': { url: '/assets/vfx-v2/explosion-medium.png', fw: 96, fh: 96, cols: 4, count: 4, ax: 48, ay: 48 },
+  flame: { url: '/assets/vfx-v2/flame.png', fw: 128, fh: 96, cols: 4, count: 4, ax: 6, ay: 48 },
+  lightning: { url: '/assets/vfx-v2/lightning.png', fw: 128, fh: 192, cols: 4, count: 4, ax: 64, ay: 176 },
+  shock: { url: '/assets/vfx-v2/shock.png', fw: 160, fh: 160, cols: 4, count: 4, ax: 80, ay: 80 },
+  ring: { url: '/assets/vfx-v2/ring.png', fw: 160, fh: 160, cols: 4, count: 4, ax: 80, ay: 80 },
+  bolt: { url: '/assets/vfx-v2/bolt.png', fw: 128, fh: 192, cols: 4, count: 4, ax: 64, ay: 176 },
+  'flame-jet': { url: '/assets/vfx-v2/flame-jet.png', fw: 256, fh: 128, cols: 4, count: 4, ax: 6, ay: 64 },
+  'flame-jet-ion': { url: '/assets/vfx-v2/flame-jet-ion.png', fw: 256, fh: 128, cols: 4, count: 4, ax: 6, ay: 64 },
+  'black-hole': { url: '/assets/vfx-v2/black-hole.png', fw: 192, fh: 160, cols: 4, count: 4, ax: 96, ay: 80 },
 }
 
 const clips = new Map<string, VfxClip>()
@@ -75,7 +48,7 @@ let pending: Promise<void> | null = null
 
 export function installVfxSheets(): Promise<void> {
   pending ??= load().catch((err: unknown) => {
-    console.warn('CC0 特效没有换上', err)
+    console.warn('新版特效没有换上', err)
   })
   return pending
 }

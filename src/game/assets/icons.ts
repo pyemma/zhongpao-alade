@@ -1,0 +1,43 @@
+import { assets } from './AssetRegistry'
+
+const SKILL_ICONS = [
+  'basic',
+  'kick',
+  'gatling',
+  'laser',
+  'cannon',
+  'flame',
+  'nuke',
+  'orb',
+  'satellite',
+  'buff',
+  'hbasic',
+  'hstrike',
+  'hpillar',
+  'hbless',
+  'hheal',
+  'hguard',
+  'hfort',
+  'hswift',
+  'hmight',
+  'hcross',
+  'horb',
+  'hhonor',
+  'haura',
+] as const
+
+let pending: Promise<void> | null = null
+
+/** Generated 64x64 skill icons; procedural icons remain as the fallback. */
+export function installSkillIcons(): Promise<void> {
+  pending ??= Promise.all(
+    SKILL_ICONS.map(async (id) => {
+      try {
+        await assets.loadSprite(`skill.${id}`, `/assets/icons-v2/${id}.png`, 32, 32)
+      } catch (err) {
+        console.warn('技能图标缺张', id, err)
+      }
+    }),
+  ).then(() => undefined)
+  return pending
+}
