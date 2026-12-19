@@ -13,7 +13,7 @@ export function installGearSheets(): Promise<void> {
 
 async function load(): Promise<void> {
   assets.ensure()
-  const [cannon, shell, rocket, extruder, rail, flamer, smg, core] = await Promise.all([
+  const [cannon, shell, rocket, extruder, rail, flamer, smg, core, shellV2, shellStuck, quantumMissile, microMissile] = await Promise.all([
     tryImage('/assets/weapons-v2/cannon.png'),
     tryImage('/assets/weapons/shell.png'),
     tryImage('/assets/weapons/nuke-rocket.png'),
@@ -22,6 +22,10 @@ async function load(): Promise<void> {
     tryImage('/assets/weapons-v2/flame.png'),
     tryImage('/assets/weapons-v2/gatling.png'),
     tryImage('/assets/weapons/core-a.png'),
+    tryImage('/assets/projectiles-v2/shell.png'),
+    tryImage('/assets/projectiles-v2/shell-stuck.png'),
+    tryImage('/assets/projectiles-v2/quantum-missile.png'),
+    tryImage('/assets/projectiles-v2/micro-missile.png'),
   ])
 
   // V2 weapons share a 128x80 canvas; the grip sits inside the rear housing
@@ -37,6 +41,10 @@ async function load(): Promise<void> {
   if (flamer) assets.register('gear.flame', grip(flamer, v2Grip))
   if (smg) assets.register('gear.gatling', grip(smg, v2Grip))
   if (core) registerStrip('gear.core', core, 36, 36)
+  if (shellV2) registerStrip('gear.shell', shellV2, 160, 64)
+  if (shellStuck) registerStrip('gear.shellStuck', shellStuck, 160, 96)
+  if (quantumMissile) registerStrip('gear.missile', quantumMissile, 96, 224, { ax: 48, ay: 222 })
+  if (microMissile) registerStrip('gear.microMissile', microMissile, 160, 64)
 
 }
 
@@ -121,7 +129,7 @@ function center(img: HTMLImageElement): SpriteAsset {
   return { image, ax: ((box.l + box.r) / 2) | 0, ay: ((box.t + box.b) / 2) | 0 }
 }
 
-function registerStrip(key: string, img: HTMLImageElement, fw: number, fh: number): void {
+function registerStrip(key: string, img: HTMLImageElement, fw: number, fh: number, anchor?: { ax: number; ay: number }): void {
   const count = Math.floor(img.width / fw)
   for (let i = 0; i < count; i++) {
     const canvas = document.createElement('canvas')
@@ -131,7 +139,7 @@ function registerStrip(key: string, img: HTMLImageElement, fw: number, fh: numbe
     ctx.imageSmoothingEnabled = false
     ctx.drawImage(img, i * fw, 0, fw, fh, 0, 0, fw, fh)
     const box = bounds(canvas)
-    assets.register(`${key}.${i}`, { image: canvas, ax: ((box.l + box.r) / 2) | 0, ay: ((box.t + box.b) / 2) | 0 })
+    assets.register(`${key}.${i}`, { image: canvas, ax: anchor?.ax ?? (((box.l + box.r) / 2) | 0), ay: anchor?.ay ?? (((box.t + box.b) / 2) | 0) })
   }
 }
 
