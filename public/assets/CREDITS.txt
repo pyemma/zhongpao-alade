@@ -1,7 +1,8 @@
 Launcher and monsters v2
 The launcher animation strips in public/assets/player-v2/, the matching
 heavy weapons in public/assets/weapons-v2/, and the monster strips in
-public/assets/enemies-v2/ were generated for this project, then keyed,
+public/assets/enemies-v2/, the skill effects in public/assets/vfx-v2/,
+and the 23 skill icons in public/assets/icons-v2/ were generated for this project, then keyed,
 palette-limited, and aligned to shared pixel grids and feet anchors.
 
 Priest and fallback gunner
@@ -14,7 +15,7 @@ Legacy goblin monster (fallback)
 by Imogia, remixed from MoikMellah's Goblin Corps (CC0).
 https://opengameart.org/content/goblin-monster
 
-Skill effects in public/assets/vfx/ are CC0 pixel sheets. If one fails to load, the drawn effect stays.
+Legacy CC0 skill-effect sheets remain in public/assets/vfx/ as reference/fallback material. If a v2 effect fails to load, the drawn effect stays.
 
 Reactorcore — muzzle flashes (yellow fire, blue ion, torch) and blade impact flashes.
 ansimuz — Sideview Sci-Fi explosion, sv-explosion.png.

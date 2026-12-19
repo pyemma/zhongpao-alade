@@ -2882,10 +2882,10 @@ export class Game implements AiCtx {
     const facing: 1 | -1 = sign < 0 ? -1 : 1
     const y = e.y + e.height * 0.55
     const plasma = this.buffT > 0
-    if (skillId === 'laser') this.stamp('hits', e.x, e.z, y, 0.22, 2.2, true, facing)
-    else if (skillId === 'kick') this.stamp('slash', e.x, e.z, y, 0.18, 1.7, true, facing)
+    if (skillId === 'laser') this.stamp('hits', e.x, e.z, y, 0.22, 1.3, true, facing)
+    else if (skillId === 'kick') this.stamp('slash', e.x, e.z, y, 0.18, 1.1, true, facing)
     else if (skillId === 'basic' || (skillId === 'gatling' && Math.random() < 0.55)) {
-      this.stamp(plasma ? 'muzzle-ion' : 'muzzle-fire', e.x, e.z, y, 0.1, skillId === 'gatling' ? 1.05 : 1.25, true, facing)
+      this.stamp(plasma ? 'muzzle-ion' : 'muzzle-fire', e.x, e.z, y, 0.1, skillId === 'gatling' ? 0.65 : 0.75, true, facing)
     }
     if ((skillId === 'gatling' || skillId === 'flame') && Math.random() > 0.28) return
     const color =

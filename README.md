@@ -48,6 +48,6 @@ npm run preview
 
 调试：地址加上 `?debug=1`，关卡里按 `P` 清掉当前房间。`?boot=forest` 或 `?boot=factory` 会直接进关。`?tab=dungeon` 打开地下城分页。
 
-枪炮师新版动作帧在 `public/assets/player-v2/`：统一 `160×160` 点阵帧、共享脚底锚点，包含待机、跑动、冲刺、跳跃、下落、开火、蓄力、膝撞、受击、倒地，以及供重武器叠加的无武器瞄准/蓄力身体。配套重武器在 `public/assets/weapons-v2/`，统一 `128×80` 画布。怪物新版动作帧在 `public/assets/enemies-v2/`：8 种基础怪物统一 `192×160` 点阵帧、共享脚底锚点，每种包含移动、攻击前摇、攻击、受击和倒地；变体怪复用基础动作并做配色区分。圣职和其余旧素材仍放在 `public/assets/`，出处写在 `public/assets/CREDITS.txt`。技能特效图在 `public/assets/vfx/`，图还没载入时，技能仍用程序绘制的光效。换单张图可以走 `src/game/assets/AssetRegistry.ts` 的 `loadSprite`。
+枪炮师新版动作帧在 `public/assets/player-v2/`：统一 `160×160` 点阵帧、共享脚底锚点，包含待机、跑动、冲刺、跳跃、下落、开火、蓄力、膝撞、受击、倒地，以及供重武器叠加的无武器瞄准/蓄力身体。配套重武器在 `public/assets/weapons-v2/`，统一 `128×80` 画布。怪物新版动作帧在 `public/assets/enemies-v2/`：8 种基础怪物统一 `192×160` 点阵帧、共享脚底锚点，每种包含移动、攻击前摇、攻击、受击和倒地；变体怪复用基础动作并做配色区分。圣职和其余旧素材仍放在 `public/assets/`，出处写在 `public/assets/CREDITS.txt`。新版技能特效图在 `public/assets/vfx-v2/`，23 个枪炮师/圣职技能图标在 `public/assets/icons-v2/`，均为统一 16-bit 街机像素风格；图还没载入时，技能仍用程序绘制的光效和旧图标。换单张图可以走 `src/game/assets/AssetRegistry.ts` 的 `loadSprite`。
 
 职业和技能数据集中在 `src/game/data/classes.ts`、`src/game/data/skills.ts`。枪炮师和圣职可以进关；狂战士和元素师只注册了资料，还不能进关。
