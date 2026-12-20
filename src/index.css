@@ -21,6 +21,8 @@ button:disabled { opacity: 0.45; cursor: default; }
 button:focus-visible, input:focus-visible { outline: 1px solid #ffe7a8; outline-offset: 1px; }
 
 .stage { position: relative; }
+.fs-btn { position: absolute; right: 10px; top: 10px; z-index: 60; opacity: 0.55; font-size: 13px; padding: 5px 10px; border-radius: 6px; }
+.fs-btn:hover { opacity: 1; }
 .frame {
   width: 960px;
   height: 540px;
