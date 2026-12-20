@@ -57,6 +57,125 @@ function blitKey(
   blit(ctx, bodyTint ? assets.shade(key, bodyTint) : assets.get(key), sx, feet, scale, flip)
 }
 
+
+// ---- HD-2D scene art (generated pixel backdrops / ground / props / foreground) ----
+const sceneImgs = new Map<string, HTMLImageElement>()
+function sceneImg(name: string): HTMLImageElement {
+  let img = sceneImgs.get(name)
+  if (!img) {
+    img = new Image()
+    img.src = `/assets/scene-v2/${name}.png`
+    sceneImgs.set(name, img)
+  }
+  return img
+}
+
+function drawSceneBackdrop(ctx: CanvasRenderingContext2D, theme: 'forest' | 'factory', cam: number): void {
+  const img = sceneImg(`${theme}-backdrop`)
+  if (!img.complete || !img.naturalWidth) return
+  const w = 960
+  const h = GROUND_FAR + 26
+  const off = -(((cam * 0.32) % (w * 2)) + w * 2) % (w * 2)
+  for (let i = -1; i < 3; i++) {
+    const x = off + i * w
+    ctx.save()
+    if (i % 2 !== 0) {
+      ctx.translate(x + w, 0)
+      ctx.scale(-1, 1)
+      ctx.drawImage(img, 0, 0, w, h)
+    } else {
+      ctx.drawImage(img, x, 0, w, h)
+    }
+    ctx.restore()
+  }
+  // Atmospheric haze where backdrop meets ground.
+  const haze = ctx.createLinearGradient(0, GROUND_FAR - 46, 0, GROUND_FAR + 26)
+  haze.addColorStop(0, 'rgba(10,16,26,0)')
+  haze.addColorStop(1, theme === 'forest' ? 'rgba(16,26,30,0.55)' : 'rgba(14,16,22,0.55)')
+  ctx.fillStyle = haze
+  ctx.fillRect(0, GROUND_FAR - 46, VIEW_W, 72)
+}
+
+function drawTexturedGround(ctx: CanvasRenderingContext2D, cam: number, theme: 'forest' | 'factory'): boolean {
+  const img = sceneImg(`${theme}-ground`)
+  if (!img.complete || !img.naturalWidth) return false
+  const far = project(0, ROOM_Z0, 0, cam)
+  ctx.fillStyle = theme === 'forest' ? '#1c1a16' : '#14181f'
+  ctx.fillRect(0, far.gy - 2, VIEW_W, VIEW_H - far.gy + 2)
+  // Perspective strips: sample horizontal slices of the tile, wider/taller near camera.
+  const bands = 14
+  for (let i = 0; i < bands; i++) {
+    const z0 = ROOM_Z0 + ((ROOM_Z1 - ROOM_Z0) * i) / bands
+    const z1 = ROOM_Z0 + ((ROOM_Z1 - ROOM_Z0) * (i + 1)) / bands
+    const a = project(0, z0, 0, cam)
+    const b = project(0, z1, 0, cam)
+    const tileW = 300 * a.depth
+    const srcY = ((i * 53) % 320) + 10
+    const srcH = 26
+    const startX = -(((cam * a.depth) % tileW) + tileW) % tileW - tileW
+    for (let x = startX; x < VIEW_W + tileW; x += tileW) {
+      ctx.drawImage(img, 0, srcY, 384, srcH, x, a.gy - 1, tileW + 1, b.gy - a.gy + 2)
+    }
+    // Depth shading: far bands darker/cooler, near bands warmer.
+    ctx.fillStyle = `rgba(8,10,18,${(1 - i / bands) * 0.34})`
+    ctx.fillRect(0, a.gy - 1, VIEW_W, b.gy - a.gy + 2)
+  }
+  const fog = ctx.createLinearGradient(0, VIEW_H - 90, 0, VIEW_H)
+  fog.addColorStop(0, 'rgba(0,0,0,0)')
+  fog.addColorStop(1, 'rgba(0,0,0,0.32)')
+  ctx.fillStyle = fog
+  ctx.fillRect(0, VIEW_H - 90, VIEW_W, 90)
+  return true
+}
+
+function drawProps(ctx: CanvasRenderingContext2D, cam: number, theme: 'forest' | 'factory', room: number): void {
+  const img = sceneImg(`${theme}-props`)
+  if (!img.complete || !img.naturalWidth) return
+  // Deterministic prop placements per room, along the far and near edges.
+  const spots: [number, number, number][] = [
+    [140, ROOM_Z0 + 14, 0.34],
+    [520, ROOM_Z0 + 10, 0.3],
+    [900, ROOM_Z0 + 16, 0.38],
+    [1280, ROOM_Z0 + 12, 0.32],
+    [300, ROOM_Z1 - 8, 0.5],
+    [1080, ROOM_Z1 - 6, 0.55],
+  ]
+  const segW = img.naturalWidth / 5
+  spots.forEach(([wx, z, sc], i) => {
+    const p = project(wx + room * 37, z, 0, cam)
+    if (p.sx < -160 || p.sx > VIEW_W + 160) return
+    const seg = (i + room) % 5
+    const w = segW * sc * p.depth
+    const h = img.naturalHeight * sc * p.depth
+    ctx.save()
+    ctx.globalAlpha = z < 100 ? 0.92 : 0.98
+    ctx.drawImage(img, seg * segW, 0, segW, img.naturalHeight, p.sx - w / 2, p.gy - h, w, h)
+    ctx.restore()
+  })
+}
+
+function drawSceneForeground(ctx: CanvasRenderingContext2D, cam: number, theme: 'forest' | 'factory'): void {
+  const img = sceneImg(`${theme}-foreground`)
+  if (!img.complete || !img.naturalWidth) return
+  const w = 1200
+  const off = -(((cam * 1.18) % (w * 2)) + w * 2) % (w * 2)
+  ctx.save()
+  ctx.globalAlpha = 0.9
+  for (let i = -1; i < 3; i++) {
+    const x = off + i * w
+    if (i % 2 !== 0) {
+      ctx.save()
+      ctx.translate(x + w, 0)
+      ctx.scale(-1, 1)
+      ctx.drawImage(img, 0, 0, w, VIEW_H)
+      ctx.restore()
+    } else {
+      ctx.drawImage(img, x, 0, w, VIEW_H)
+    }
+  }
+  ctx.restore()
+}
+
 export function renderGame(canvas: HTMLCanvasElement, g: Game): void {
   const dpr = Math.max(1, Math.min(2, Math.round(window.devicePixelRatio || 1)))
   if (canvas.width !== VIEW_W * dpr || canvas.height !== VIEW_H * dpr) {
@@ -71,7 +190,9 @@ export function renderGame(canvas: HTMLCanvasElement, g: Game): void {
   ctx.save()
   ctx.translate(Math.round(g.shakeX), Math.round(g.shakeY))
   drawDiorama(ctx, g.theme, cam, g.time, g.roomIndex)
-  drawFloorGrid(ctx, cam, g.theme)
+  drawSceneBackdrop(ctx, g.theme, cam)
+  if (!drawTexturedGround(ctx, cam, g.theme)) drawFloorGrid(ctx, cam, g.theme)
+  drawProps(ctx, cam, g.theme, g.roomIndex)
 
   for (const w of g.warnings) drawWarning(ctx, w, cam, g.time)
   drawGroundFx(ctx, g, cam)
@@ -119,6 +240,7 @@ export function renderGame(canvas: HTMLCanvasElement, g: Game): void {
   }
   drawables.sort((a, b) => a.z - b.z)
   for (const d of drawables) d.draw()
+  drawSceneForeground(ctx, cam, g.theme)
   for (const b of g.bullets) {
     if (b.skillId === 'hcross' || b.skillId === 'horb') drawBullet(ctx, b, cam, g.time)
   }
