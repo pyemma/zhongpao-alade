@@ -20,7 +20,7 @@ export const BERSERKER_SKILLS = [
   'bbasic','bmountain','bcross','bhand','brage','bblade','bfury','bblood','bdeath','bcrash','bfrenzy',
 ] as const
 
-export const NEN_SKILLS = ['nbasic','ntiger','norb','nroar','norbit','nwave','nblade','nwind','ndome'] as const
+export const NEN_SKILLS = ['nbasic','ntiger','ndragon','nroar','norbit','nwave','nblade','nwind','nsky'] as const
 
 const launcherBase = emptyStats()
 launcherBase.hp = 680

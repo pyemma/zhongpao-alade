@@ -381,7 +381,7 @@ export class Game implements AiCtx {
     }
     if (p.hitstun > 0) return `${body}.hurt`
     const a = this.action
-    if (a && ['kick','hstrike','hbasic','hpillar','hcross','horb','bbasic','bmountain','bcross','bhand','brage','bblade','bcrash','nbasic','norb','nroar','nwave'].includes(a.skillId)) {
+    if (a && ['kick','hstrike','hbasic','hpillar','hcross','horb','bbasic','bmountain','bcross','bhand','brage','bblade','bcrash','nbasic','ndragon','nroar','nwave','nsky'].includes(a.skillId)) {
       const heavy = (body === 'priest' && ['hstrike','hpillar','hcross','horb'].includes(a.skillId)) || ((body === 'berserker' || body === 'berserkerDual') && ['bmountain','brage','bcrash'].includes(a.skillId)) || (body === 'nen' && ['ntiger','nroar'].includes(a.skillId))
       if (body === 'nen' && a.skillId === 'nbasic') {
         const u = clamp(a.t / Math.max(0.01, a.dur), 0, 0.999)
@@ -420,7 +420,7 @@ export class Game implements AiCtx {
       }
       return 'player.bare'
     }
-    if (a && ((body === 'priest' && ['hbless','hheal','hguard','hfort','hswift','hmight','hhonor','haura'].includes(a.skillId)) || ((body === 'berserker' || body === 'berserkerDual') && ['bfrenzy','bfury','bblood','bdeath'].includes(a.skillId)) || (body === 'nen' && ['nblade','nwind','norbit','ndome','ntiger'].includes(a.skillId)))) {
+    if (a && ((body === 'priest' && ['hbless','hheal','hguard','hfort','hswift','hmight','hhonor','haura'].includes(a.skillId)) || ((body === 'berserker' || body === 'berserkerDual') && ['bfrenzy','bfury','bblood','bdeath'].includes(a.skillId)) || (body === 'nen' && ['nblade','nwind','norbit','ntiger'].includes(a.skillId)))) {
       const n = rowLen(`${body}.channel`)
       if (n > 1) return `${body}.channel.${Math.min(n - 1, Math.floor((a.t / Math.max(0.01, a.dur)) * n))}`
       return `${body}.channel`
@@ -3101,7 +3101,6 @@ export class Game implements AiCtx {
       { id: 'nblade', name: '光之兵刃', t: this.bladeT, color: '#ffd36a' },
       { id: 'nwind', name: '风之气息', t: this.windT, color: '#b6ffd8' },
       { id: 'norbit', name: '念力环绕', t: this.orbitT, color: '#ffb15a' },
-      { id: 'ndome', name: '念气罩', t: this.domeT, color: '#ffe08a' },
       { id: 'ntiger', name: '龙虎拳', t: this.tigerT, color: '#ffb15a' },
     ]
     return rows.filter((row) => row.t > 0)
@@ -3881,44 +3880,66 @@ export class Game implements AiCtx {
     if (!this.spend(def.mp)) return
     this.startCd(id, def.cd)
     const p = this.player
-    if (id === 'nblade' || id === 'nwind' || id === 'norbit' || id === 'ndome' || id === 'ntiger') {
+    if (id === 'nblade' || id === 'nwind' || id === 'norbit' || id === 'ntiger') {
       const ON = 9999
       if (id === 'nblade') this.bladeT = this.bladeT > 0 ? 0 : ON
       if (id === 'nwind') this.windT = this.windT > 0 ? 0 : ON
       if (id === 'ntiger') this.tigerT = this.tigerT > 0 ? 0 : ON
       if (id === 'norbit') { this.orbitT = this.orbitT > 0 ? 0 : ON; this.orbitTick = 0 }
-      if (id === 'ndome') {
-        this.domeT = NEN.dome.dur
-        this.shield = Math.max(this.shield, Math.round(p.maxHp * NEN.dome.absorb))
-        this.guardT = Math.max(this.guardT, NEN.dome.dur)
-      }
       this.buffPop = 0.4
       audio.buff()
       const nowOn = id === 'nblade' ? this.bladeT > 0 : id === 'nwind' ? this.windT > 0 : id === 'ntiger' ? this.tigerT > 0 : id === 'norbit' ? this.orbitT > 0 : true
       this.floatText(p.x, p.z, p.y + 78, nowOn ? def.name : `${def.name} 关闭`, id === 'nwind' ? '#b6ffd8' : '#ffd36a', 17)
-      this.stamp(id === 'ndome' ? 'ring' : 'nen-orb', p.x, p.z, p.y + 46, 0.55, id === 'ndome' ? 1.5 : 1.1, true, p.facing)
+      this.stamp('nen-orb', p.x, p.z, p.y + 46, 0.55, 1.1, true, p.facing)
       this.action = { kind: 'recoil', skillId: id, t: 0, dur: 0.42, step: 0, fired: true, queue: false, cancelable: false, allowJump: false, allowMove: false, superArmor: true, shot: 0 }
       return
     }
-    const dur = id === 'nroar' ? 0.66 : id === 'nwave' ? 1.85 : 0.42
-    this.action = { kind: 'recoil', skillId: id, t: 0, dur, step: 0, fired: false, queue: false, cancelable: false, allowJump: false, allowMove: false, superArmor: id !== 'norb', shot: 0 }
+    const dur = id === 'nroar' ? 0.66 : id === 'nwave' ? 1.85 : id === 'nsky' ? 2.1 : id === 'ndragon' ? 0.62 : 0.42
+    this.action = { kind: 'recoil', skillId: id, t: 0, dur, step: 0, fired: false, queue: false, cancelable: false, allowJump: false, allowMove: false, superArmor: true, shot: 0 }
     if (id === 'nwave') this.floatText(p.x, p.z, p.y + 84, '聚念气功波', '#ffd36a', 18)
+    if (id === 'nsky') { this.floatText(p.x, p.z, p.y + 92, '念帝旋天破', '#ffd36a', 19); p.vy = Math.max(p.vy, 620) }
+    if (id === 'ndragon') this.floatText(p.x, p.z, p.y + 84, '念兽：雷龙出海', '#ffd36a', 17)
   }
 
   private tickNenSkill(a: ActionState, dt: number): void {
     const p = this.player
     const id = a.skillId
-    if (id === 'norb') {
-      if (!a.fired && a.t >= 0.18) {
+    if (id === 'ndragon') {
+      if (!a.fired && a.t >= 0.22) {
         a.fired = true
         this.bullets.push(this.makeBullet({
-          kind: 'orb', x: p.x + p.facing * 54, z: p.z, y: p.y + 48,
-          vx: p.facing * NEN.orb.speed, life: NEN.orb.life, radius: 40,
-          coeff: NEN.orb.coeff, element: 'light', skillId: id, pierce: 6,
-          knock: 120, launch: 200, hitstop: 0.05, shake: 0.4, hitstun: 0.4,
+          kind: 'orb', x: p.x + p.facing * 90, z: p.z, y: p.y + 58,
+          vx: p.facing * NEN.dragon.speed, life: NEN.dragon.life, radius: 86,
+          coeff: NEN.dragon.coeff * this.computed.mods.nenHeavyMul, element: 'light', skillId: id, pierce: 99,
+          knock: 260, launch: 380, hitstop: 0.09, shake: 0.7, hitstun: 0.7,
         }))
-        this.stamp('nen-orb', p.x + p.facing * 54, p.z, p.y + 48, 0.3, 0.9, true, p.facing)
-        audio.gunHeavy()
+        this.stamp('nen-bigorb', p.x + p.facing * 70, p.z, p.y + 58, 0.35, 0.8, true, p.facing)
+        this.flash = Math.max(this.flash, 0.18)
+        audio.explosion(true)
+      }
+    } else if (id === 'nsky') {
+      // Leap, gather a giant nen sphere overhead, then detonate it.
+      if (a.t < NEN.sky.charge) {
+        p.vy = Math.max(p.vy, 240)
+        if (Math.random() < 0.95) {
+          const ang = rand(0, Math.PI * 2)
+          this.fx({ x: p.x + Math.cos(ang) * rand(70, 170), z: p.z + rand(-30, 30), y: p.y + 150 + Math.sin(ang) * rand(40, 110), vx: -Math.cos(ang) * 230, vy: -Math.sin(ang) * 180, color: Math.random() > 0.3 ? '#ffd36a' : '#fff6d0', life: 0.36, size: 3 })
+        }
+        if (Math.random() < 0.7) this.stamp('nen-bigorb', p.x, p.z, p.y + 158, 0.22, 0.35 + (a.t / NEN.sky.charge) * 1.5, true, p.facing)
+      } else {
+        const ticks = 5
+        const boomT = a.t - NEN.sky.charge
+        while (a.shot < ticks && boomT >= a.shot * 0.16) {
+          const first = a.shot === 0
+          this.explode(p.x, p.z, NEN.sky.radius, {
+            coeff: (NEN.sky.coeff / ticks) * this.computed.mods.nenHeavyMul, element: 'light', skillId: id,
+            knock: 380, launch: 640, hitstun: 0.8, hitstop: first ? 0.16 : 0.05, shake: first ? 1.2 : 0.7,
+          })
+          this.stamp('nen-roar', p.x, p.z, p.y + 90, 0.7, (NEN.sky.radius * 2) / 320, true, p.facing)
+          this.stamp('nen-lion', p.x, p.z, p.y + 110, 0.55, 1.7, true, p.facing)
+          if (first) { this.flash = Math.max(this.flash, 0.55); audio.explosion(true) }
+          a.shot++
+        }
       }
     } else if (id === 'nroar') {
       if (!a.fired && a.t >= 0.3) {
