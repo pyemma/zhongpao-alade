@@ -56,10 +56,10 @@ const SPECS: Record<string, Spec> = {
   'nen-tiger': { url: '/assets/vfx-v2/nen-tiger.png', fw: 160, fh: 96, cols: 4, count: 4, ax: 80, ay: 48 },
   'nen-roar': { url: '/assets/vfx-v2/nen-roar.png', fw: 320, fh: 320, cols: 4, count: 4, ax: 160, ay: 160 },
   'nen-beam': { url: '/assets/vfx-v2/nen-beam.png', fw: 256, fh: 192, cols: 2, count: 2, ax: 0, ay: 96 },
+  'nen-dragon': { url: '/assets/vfx-v2/nen-dragon.png', fw: 384, fh: 224, cols: 1, count: 1, ax: 192, ay: 112 },
   'nen-lion': { url: '/assets/vfx-v2/nen-lion.png', fw: 320, fh: 320, cols: 1, count: 1, ax: 160, ay: 160 },
   'nen-bigorb': { url: '/assets/vfx-v2/nen-bigorb.png', fw: 256, fh: 256, cols: 1, count: 1, ax: 128, ay: 128 },
   'nen-dragonhead': { url: '/assets/vfx-v2/nen-dragonhead.png', fw: 320, fh: 224, cols: 1, count: 1, ax: 40, ay: 112 },
-  'nen-dragon': { url: '/assets/vfx-v2/nen-dragon.png', fw: 192, fh: 96, cols: 4, count: 4, ax: 96, ay: 48 },
 }
 
 const clips = new Map<string, VfxClip>()
