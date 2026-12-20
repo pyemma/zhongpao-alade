@@ -239,27 +239,32 @@ export const NEN_ART = { scale: 1.0, crown: 148 }
 
 /** Generated female nen master strips in `public/assets/nen-v2/` (192x160, anchor 96,156). */
 async function installNen(): Promise<void> {
-  const names = ['idle','run','dash','jump','fall','channel','cast','attack','strike','hit','death','victory'] as const
+  const names = ['idle','run','dash','jump','fall','channel','cast','attack','strike','hit','death','victory','tiger-attack'] as const
   let sheets: HTMLImageElement[]
   try { sheets = await Promise.all(names.map((name) => loadImage(`/assets/nen-v2/${name}.png`))) } catch { return }
-  const [idle,run,dash,jump,fall,channel,cast,attack,strike,hit,death,victory] = sheets.map((img) => strip(img,192,img.width/192,{ax:96,ay:156},160))
-  registerRow('nen.idle',idle); registerRow('nen.run',run); registerRow('nen.dash',dash)
-  registerRow('nen.jump',jump); registerRow('nen.fall',fall); registerRow('nen.channel',channel)
-  registerRow('nen.cast',cast); registerRow('nen.kick',attack); registerRow('nen.strike',strike)
-  registerRow('nen.hurt',hit); registerRow('nen.down',death); registerRow('nen.victory',victory)
-  assets.register('nen.down',death[death.length-1])
-  assets.register('nen.run1',run[0]); assets.register('nen.run2',run[Math.min(2,run.length-1)])
-  assets.register('nen.fire',cast[0])
-  const crown=Math.max(1,idle[0].ay-idle[0].top); NEN_ART.scale=148/crown; NEN_ART.crown=crown
-  LOOPS['nen.idle']={key:'nen.idle',n:idle.length,fps:8}
-  LOOPS['nen.run1']={key:'nen.run',n:run.length,fps:13}
-  LOOPS['nen.run2']={key:'nen.run',n:run.length,fps:13}
-  LOOPS['nen.dash']={key:'nen.dash',n:dash.length,fps:16}
-  LOOPS['nen.fire']={key:'nen.cast',n:cast.length,fps:9}
-  LOOPS['nen.channel']={key:'nen.channel',n:channel.length,fps:9}
-  LOOPS['nen.jump']={key:'nen.jump',n:jump.length,fps:8}
-  LOOPS['nen.fall']={key:'nen.fall',n:fall.length,fps:8}
-  LOOPS['nen.hurt']={key:'nen.hurt',n:hit.length,fps:14}
+  const [idle,run,dash,jump,fall,channel,cast,attackImg,strike,hit,death,victory,tigerImg] = sheets
+  const [idleS,runS,dashS,jumpS,fallS,channelS,castS,strikeS,hitS,deathS,victoryS] = [idle,run,dash,jump,fall,channel,cast,strike,hit,death,victory].map((img) => strip(img,192,img.width/192,{ax:96,ay:156},160))
+  const attack = strip(attackImg,336,attackImg.width/336,{ax:96,ay:156},160)
+  const tigerAttack = strip(tigerImg,336,tigerImg.width/336,{ax:96,ay:156},160)
+  const [idle2,run2,dash2,jump2,fall2,channel2,cast2,strike2,hit2,death2,victory2] = [idleS,runS,dashS,jumpS,fallS,channelS,castS,strikeS,hitS,deathS,victoryS]
+  registerRow('nen.idle',idle2); registerRow('nen.run',run2); registerRow('nen.dash',dash2)
+  registerRow('nen.jump',jump2); registerRow('nen.fall',fall2); registerRow('nen.channel',channel2)
+  registerRow('nen.cast',cast2); registerRow('nen.kick',attack); registerRow('nen.strike',strike2)
+  registerRow('nen.hurt',hit2); registerRow('nen.down',death2); registerRow('nen.victory',victory2)
+  assets.register('nen.down',death2[death2.length-1])
+  registerRow('nenTiger.kick',tigerAttack)
+  assets.register('nen.run1',run2[0]); assets.register('nen.run2',run2[Math.min(2,run2.length-1)])
+  assets.register('nen.fire',cast2[0])
+  const crown=Math.max(1,idle2[0].ay-idle2[0].top); NEN_ART.scale=148/crown; NEN_ART.crown=crown
+  LOOPS['nen.idle']={key:'nen.idle',n:idle2.length,fps:8}
+  LOOPS['nen.run1']={key:'nen.run',n:run2.length,fps:13}
+  LOOPS['nen.run2']={key:'nen.run',n:run2.length,fps:13}
+  LOOPS['nen.dash']={key:'nen.dash',n:dash2.length,fps:16}
+  LOOPS['nen.fire']={key:'nen.cast',n:cast2.length,fps:9}
+  LOOPS['nen.channel']={key:'nen.channel',n:channel2.length,fps:9}
+  LOOPS['nen.jump']={key:'nen.jump',n:jump2.length,fps:8}
+  LOOPS['nen.fall']={key:'nen.fall',n:fall2.length,fps:8}
+  LOOPS['nen.hurt']={key:'nen.hurt',n:hit2.length,fps:14}
 }
 
 export function nenArt(): boolean {
