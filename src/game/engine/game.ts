@@ -19,7 +19,7 @@ import { rollRoute } from '../data/route'
 import { getEnemy } from '../data/enemies'
 import { createRandomItem } from '../data/items'
 import { getClass } from '../data/classes'
-import { BLOOD, HOLY, SKILLS, TUNE } from '../data/skills'
+import { BLOOD, HOLY, NEN, SKILLS, TUNE } from '../data/skills'
 import { profile } from '../profile'
 import type {
   ActionState,
@@ -175,6 +175,7 @@ export class Game implements AiCtx {
   healT = 0
   guardT = 0
   shield = 0
+  shieldCd = 0
   fortT = 0
   swiftT = 0
   mightT = 0
@@ -186,6 +187,11 @@ export class Game implements AiCtx {
   comboWindowT = 0
   bloodT = 0
   deathT = 0
+  bladeT = 0
+  windT = 0
+  orbitT = 0
+  orbitTick = 0
+  domeT = 0
   computed: Computed
   reward: RewardInfo | null = null
   fps = 60
@@ -299,6 +305,10 @@ export class Game implements AiCtx {
     this.auraT = 0
     this.honorT = 0
     this.frenzyT = 0
+    this.bladeT = 0
+    this.windT = 0
+    this.orbitT = 0
+    this.domeT = 0
     this.furyT = 0
     this.comboNext = 0
     this.comboWindowT = 0
@@ -374,7 +384,7 @@ export class Game implements AiCtx {
     if (p.hitstun > 0) return `${body}.hurt`
     const a = this.action
     if (a && ['kick','hstrike','hbasic','hpillar','hcross','horb','bbasic','bmountain','bcross','bhand','brage','bblade','bcrash'].includes(a.skillId)) {
-      const heavy = (body === 'priest' && ['hstrike','hpillar','hcross','horb'].includes(a.skillId)) || ((body === 'berserker' || body === 'berserkerDual') && ['bmountain','brage','bcrash'].includes(a.skillId))
+      const heavy = (body === 'priest' && ['hstrike','hpillar','hcross','horb'].includes(a.skillId)) || ((body === 'berserker' || body === 'berserkerDual') && ['bmountain','brage','bcrash'].includes(a.skillId)) || (body === 'nen' && ['ntiger','nroar'].includes(a.skillId))
       if (body === 'berserker' || body === 'berserkerDual') {
         const u = clamp(a.t / Math.max(0.01, a.dur), 0, 0.999)
         if (a.skillId === 'bbasic') {
@@ -406,10 +416,15 @@ export class Game implements AiCtx {
       }
       return 'player.bare'
     }
-    if (a && ((body === 'priest' && ['hbless','hheal','hguard','hfort','hswift','hmight','hhonor','haura'].includes(a.skillId)) || ((body === 'berserker' || body === 'berserkerDual') && ['bfrenzy','bfury','bblood','bdeath'].includes(a.skillId)))) {
+    if (a && ((body === 'priest' && ['hbless','hheal','hguard','hfort','hswift','hmight','hhonor','haura'].includes(a.skillId)) || ((body === 'berserker' || body === 'berserkerDual') && ['bfrenzy','bfury','bblood','bdeath'].includes(a.skillId)) || (body === 'nen' && ['nblade','nwind','norbit','ndome'].includes(a.skillId)))) {
       const n = rowLen(`${body}.channel`)
       if (n > 1) return `${body}.channel.${Math.min(n - 1, Math.floor((a.t / Math.max(0.01, a.dur)) * n))}`
       return `${body}.channel`
+    }
+    if (body === 'nen' && a?.skillId === 'nwave') {
+      const n = rowLen('nen.channel')
+      if (n > 1) return `nen.channel.${Math.min(n - 1, Math.floor((a.t / Math.max(0.01, a.dur)) * n))}`
+      return 'nen.channel'
     }
     if (a?.kind === 'charge' || a?.skillId === 'satellite') {
       const n = rowLen('player.channel')
@@ -443,7 +458,7 @@ export class Game implements AiCtx {
     if (this.action?.superArmor) return true
     if (this.player.saTimer > 0) return true
     if (this.computed.mods.affixes.has('low_hp_sa') && this.player.hp < this.player.maxHp * AFFIX_NUM.lowHp) return true
-    if (this.fortT > 0 || this.deathT > 0) return true
+    if (this.fortT > 0 || this.deathT > 0 || this.domeT > 0) return true
     return false
   }
 
@@ -453,6 +468,10 @@ export class Game implements AiCtx {
 
   isBerserker(): boolean {
     return profile.classId === 'berserker'
+  }
+
+  isNen(): boolean {
+    return profile.classId === 'nen'
   }
 
   getSnap(): GameSnap {
@@ -508,7 +527,9 @@ export class Game implements AiCtx {
         this.phase === 'dungeon' && this.roomIndex === 0 && this.roomTime < 7
           ? this.isPriest()
             ? '先开天籁之音、荣誉祝福和守护徽章，正义审判会落在前方敌人脚下'
-            : this.isBerserker()
+            : this.isNen()
+              ? '空格光之兵刃，W 风之气息，Z 龙虎拳突进，D 念力环绕，S 狮子吼解围，F 聚念气功波收尾'
+              : this.isBerserker()
               ? '空格暴走，Q 狂暴之力双刀，Z 崩山击贴脸，D 怒气爆发解围，V 崩山裂地斩收尾'
               : '跳跃躲开地面红圈，上下走位躲开弹幕'
           : '',
@@ -540,6 +561,22 @@ export class Game implements AiCtx {
     }
     p.hp -= dealt
     if (this.session) this.session.dmgTaken += dealt
+    if (this.computed.mods.affixes.has('thorns')) {
+      let best: Actor | null = null
+      let bd = 1e9
+      for (const o of this.actors) {
+        if (o.dead) continue
+        const d = dist2(o.x, o.z, p.x, p.z)
+        if (d < bd) { bd = d; best = o }
+      }
+      if (best) this.hurtEnemy(best, { flat: Math.max(1, dealt * AFFIX_NUM.thorns), element: 'phys', skillId: 'thorns', proc: false, noCrit: true })
+    }
+    if (this.computed.mods.affixes.has('holy_shield') && this.shieldCd <= 0 && p.hp > 0) {
+      this.shieldCd = 8
+      this.shield = Math.max(this.shield, Math.round(p.maxHp * AFFIX_NUM.holyShield))
+      this.guardT = Math.max(this.guardT, 4)
+      this.floatText(p.x, p.z, p.y + 84, '圣光护佑', '#fff3bf', 14)
+    }
     p.flash = 0.1
     this.sinceHurt = 0
     this.floatText(p.x, p.z, p.y + 58, `${dealt}`, '#ff6a6a', 15)
@@ -826,8 +863,8 @@ export class Game implements AiCtx {
       const id = this.buf
       this.buf = ''
       this.bufT = 0
-      if (id === 'basic' || id === 'hbasic' || id === 'bbasic') this.wantBasic()
-      else if (id === 'kick' || id === 'hstrike' || id === 'bmountain') this.wantKick()
+      if (id === 'basic' || id === 'hbasic' || id === 'bbasic' || id === 'nbasic') this.wantBasic()
+      else if (id === 'kick' || id === 'hstrike' || id === 'bmountain' || id === 'ntiger') this.wantKick()
       else this.wantSkill(id)
     }
 
@@ -916,6 +953,7 @@ export class Game implements AiCtx {
   }
 
   private wantBasic(): void {
+    if (this.isNen()) { this.wantNenBasic(); return }
     if (this.isBerserker()) { this.wantBloodBasic(); return }
     if (this.isPriest()) {
       this.wantHolyBasic()
@@ -1001,6 +1039,7 @@ export class Game implements AiCtx {
   }
 
   private wantKick(): void {
+    if (this.isNen()) { this.castNen('ntiger'); return }
     if (this.isBerserker()) { this.wantMountain(); return }
     if (this.isPriest()) {
       this.wantHolyStrike()
@@ -1033,6 +1072,7 @@ export class Game implements AiCtx {
   }
 
   private wantBuff(): void {
+    if (this.isNen()) { this.castNen('nblade'); return }
     if (this.isBerserker()) { this.castBlood('bfrenzy'); return }
     if (this.isPriest()) {
       this.castHoly('hbless')
@@ -1048,6 +1088,7 @@ export class Game implements AiCtx {
   }
 
   private wantSkill(id: string): void {
+    if (this.isNen()) { this.castNen(id); return }
     if (this.isBerserker()) { this.castBlood(id); return }
     if (this.isPriest()) {
       this.castHoly(id)
@@ -1418,7 +1459,9 @@ export class Game implements AiCtx {
     a.t += dt
     if (a.kind === 'basic' && a.skillId === 'hbasic') { this.tickHolyBasic(a); return }
     if (a.kind === 'basic' && a.skillId === 'bbasic') { this.tickBloodBasic(a); return }
+    if (a.kind === 'basic' && a.skillId === 'nbasic') { this.tickNenBasic(a); return }
     if (a.kind === 'recoil' && a.skillId.startsWith('b')) { this.tickBloodSkill(a, dt); return }
+    if (a.kind === 'recoil' && a.skillId.startsWith('n')) { this.tickNenSkill(a, dt); return }
     if (a.kind === 'basic') {
       if (!a.fired && a.t >= 0.05) {
         a.fired = true
@@ -1688,11 +1731,17 @@ export class Game implements AiCtx {
       } else {
         updateEnemyAI(e, this, dt)
       }
-      e.vy -= GRAVITY * dt
-      e.y += e.vy * dt
-      if (e.y <= 0) {
-        e.y = 0
+      if (e.defId === 'arc_drone' && e.hitstun <= 0) {
+        // Drones hover; only a hard launch knocks them out of the sky.
+        e.y += (88 - e.y) * Math.min(1, dt * 3.2)
         e.vy = 0
+      } else {
+        e.vy -= GRAVITY * dt
+        e.y += e.vy * dt
+        if (e.y <= 0) {
+          e.y = 0
+          e.vy = 0
+        }
       }
       e.x = clamp(e.x + e.vx * dt, 80, ROOM_W - 80)
       e.z = clamp(e.z + e.vz * dt, ROOM_Z0 + 8, ROOM_Z1 - 8)
@@ -2188,10 +2237,10 @@ export class Game implements AiCtx {
     if (leveled) audio.level()
     const luck = this.diff.luck
     const items = [
-      createRandomItem({ level: profile.level, luck, boss: true }),
-      createRandomItem({ level: profile.level, luck, boss: true }),
+      createRandomItem({ level: profile.level, luck, boss: true, classId: profile.classId }),
+      createRandomItem({ level: profile.level, luck, boss: true, classId: profile.classId }),
     ]
-    if (luck >= 1 || Math.random() < 0.45) items.push(createRandomItem({ level: profile.level, luck, boss: luck > 0 }))
+    if (luck >= 1 || Math.random() < 0.45) items.push(createRandomItem({ level: profile.level, luck, boss: luck > 0, classId: profile.classId }))
     const shown = []
     for (const item of items) {
       if (!profile.addItem(item)) {
@@ -2280,11 +2329,17 @@ export class Game implements AiCtx {
         if (this.bloodT > 0) dmg *= 1 + BLOOD.bloodlust.power
       }
       if (this.auraT > 0 && spec.basic) dmg *= 1 + HOLY.aura.basic
+      if (this.isNen() && this.bladeT > 0) dmg *= 1 + NEN.blade.power
+      if (this.isBerserker() && !spec.basic) dmg *= mods.bloodMul
+      if (this.isBerserker() && spec.basic && this.furyT > 0) dmg *= mods.dualBasicMul
+      if (this.isPriest() && ['hstrike', 'hpillar', 'hcross'].includes(spec.skillId)) dmg *= mods.holyMul
+      if (mods.affixes.has('execute') && e.hp < e.maxHp * AFFIX_NUM.executeHp) dmg *= AFFIX_NUM.executeMul
+      if (e.defId === 'aegis_mech' && (this.player.x - e.x) * e.facing > 0) dmg *= 0.35
       if ((e.burn > 0 || e.shock > 0) && mods.affixes.has('dot_amp')) dmg *= 1 + AFFIX_NUM.dotAmp
       if (e.shock > 0) dmg *= 1.12 + mods.shockBonus
       if (!spec.noCrit) {
         const chance = clamp(
-          s.critRate + (this.buffT > 0 && !spec.basic ? TUNE.buff.crit : 0) + (this.mightT > 0 ? HOLY.might.crit : 0) + (this.frenzyT > 0 ? BLOOD.frenzy.crit : 0) + (this.furyT > 0 ? BLOOD.fury.crit : 0) + (this.isBerserker() ? (1 - this.player.hp / Math.max(1, this.player.maxHp)) * 0.12 : 0),
+          s.critRate + (this.buffT > 0 && !spec.basic ? TUNE.buff.crit : 0) + (this.mightT > 0 ? HOLY.might.crit : 0) + (this.frenzyT > 0 ? BLOOD.frenzy.crit : 0) + (this.furyT > 0 ? BLOOD.fury.crit : 0) + (this.isBerserker() ? (1 - this.player.hp / Math.max(1, this.player.maxHp)) * 0.12 : 0) + (this.bladeT > 0 ? NEN.blade.crit : 0),
           0,
           0.9,
         )
@@ -2303,8 +2358,16 @@ export class Game implements AiCtx {
     }
     e.hp -= amount
     if (this.session) this.session.dmgDealt += amount
-    if (this.isBerserker() && this.bloodT > 0 && this.player.hp > 0) {
-      this.player.hp = Math.min(this.player.maxHp, this.player.hp + amount * BLOOD.bloodlust.lifesteal)
+    if (this.player.hp > 0) {
+      let drain = 0
+      if (this.isBerserker() && this.bloodT > 0) drain += BLOOD.bloodlust.lifesteal
+      if (mods.affixes.has('blood_drain')) drain += AFFIX_NUM.bloodDrain
+      if (mods.bloodDrain > 0) drain += mods.bloodDrain * (1 + (1 - this.player.hp / Math.max(1, this.player.maxHp)))
+      if (drain > 0) this.player.hp = Math.min(this.player.maxHp, this.player.hp + amount * drain)
+    }
+    if (spec.proc !== false && mods.judgmentPillar && this.isPriest() && !spec.basic && Math.random() < 0.22 && e.hp > 0) {
+      this.stamp('bolt', e.x, e.z, 0, 0.45, 0.9, true, 1)
+      this.hurtEnemy(e, { flat: Math.max(1, amount * 0.5), element: 'light', skillId: 'judgment', proc: false, noCrit: true })
     }
     const label = counter && crit ? '破招暴击 ' : counter ? '破招 ' : crit ? '暴击 ' : ''
     const color = counter ? '#ffe14a' : crit ? '#ffd15a' : spec.element === 'fire' ? '#ff8a3a' : spec.element === 'elec' ? '#7ee7ff' : spec.element === 'light' ? '#fff3bf' : '#fff6ea'
@@ -2468,6 +2531,7 @@ export class Game implements AiCtx {
       level: Math.max(1, profile.level),
       luck: this.diff?.luck ?? 0,
       boss,
+      classId: profile.classId,
     })
     this.loots.push({ uid: this.nid++, item, x, z, y: 42, vy: 250, age: 0 })
     if (item.rarity === 'epic') {
@@ -2983,13 +3047,36 @@ export class Game implements AiCtx {
     if (this.comboWindowT > 0) { this.comboWindowT -= dt; if (this.comboWindowT <= 0) this.comboNext = 0 }
     if (this.bloodT > 0) this.bloodT -= dt
     if (this.deathT > 0) this.deathT -= dt
+    if (this.bladeT > 0) {
+      this.bladeT -= dt
+      if (Math.random() < 0.5) this.fx({ x:p.x+rand(-26,26), z:p.z+rand(-10,10), y:rand(4,76), vx:rand(-24,24), vy:rand(50,140), color:Math.random()>0.4?'#ffd36a':'#fff6d0', life:0.3, size:3 })
+    }
+    if (this.windT > 0) {
+      this.windT -= dt
+      if (Math.random() < 0.6) this.fx({ x:p.x+rand(-36,36), z:p.z+rand(-14,14), y:rand(2,60), vx:-p.facing*rand(60,160), vy:rand(-10,40), color:'#b6ffd8', life:0.28, size:2 })
+    }
+    if (this.domeT > 0) this.domeT -= dt
+    if (this.orbitT > 0) {
+      this.orbitT -= dt
+      this.orbitTick -= dt
+      // Three nen orbs circle the body; stamp them so they read in game.
+      for (let i = 0; i < 3; i++) {
+        const ang = this.time * 3.4 + (i * Math.PI * 2) / 3
+        if (Math.random() < 0.55) this.stamp('nen-orb', p.x + Math.cos(ang) * 74, p.z + Math.sin(ang) * 30, 44 + Math.sin(ang * 2) * 16, 0.16, 0.52, true, 1)
+      }
+      if (this.orbitTick <= 0) {
+        this.orbitTick = 0.42
+        this.explode(p.x, p.z, NEN.orbit.radius, { coeff: NEN.orbit.coeff, element: 'light', skillId: 'norbit', knock: 30, hitstun: 0.18, hitstop: 0, shake: 0.06 })
+      }
+    }
     if (this.guardT > 0) {
       this.guardT -= dt
       if (this.guardT <= 0) this.shield = 0
+      if (this.shieldCd > 0) this.shieldCd -= dt
     }
     if (this.healT > 0 && p.hp > 0 && p.hp < p.maxHp) {
       this.healT -= dt
-      p.hp = Math.min(p.maxHp, p.hp + p.maxHp * HOLY.heal.regen * dt)
+      p.hp = Math.min(p.maxHp, p.hp + p.maxHp * HOLY.heal.regen * this.computed.mods.healMul * dt)
     } else if (this.healT > 0) this.healT -= dt
     if (this.auraT > 0 && p.hp > 0 && p.hp < p.maxHp) {
       this.auraT -= dt
@@ -3009,6 +3096,10 @@ export class Game implements AiCtx {
       { id: 'bfury', name: '狂暴之力', t: this.furyT, color: '#ff2233' },
       { id: 'bblood', name: '嗜血', t: this.bloodT, color: '#c1122f' },
       { id: 'bdeath', name: '死亡抗拒', t: this.deathT, color: '#ff6a5a' },
+      { id: 'nblade', name: '光之兵刃', t: this.bladeT, color: '#ffd36a' },
+      { id: 'nwind', name: '风之气息', t: this.windT, color: '#b6ffd8' },
+      { id: 'norbit', name: '念力环绕', t: this.orbitT, color: '#ffb15a' },
+      { id: 'ndome', name: '念气罩', t: this.domeT, color: '#ffe08a' },
     ]
     return rows.filter((row) => row.t > 0)
   }
@@ -3221,7 +3312,7 @@ export class Game implements AiCtx {
     }
     if (id === 'hheal') {
       this.applyHolyBuff(id, () => {
-        const heal = Math.round(this.player.maxHp * HOLY.heal.instant)
+        const heal = Math.round(this.player.maxHp * HOLY.heal.instant * this.computed.mods.healMul)
         this.player.hp = Math.min(this.player.maxHp, this.player.hp + heal)
         this.healT = HOLY.heal.dur
         this.floatText(this.player.x, this.player.z, this.player.y + 70, `+${heal}`, '#8dffb0', 16)
@@ -3230,7 +3321,7 @@ export class Game implements AiCtx {
     }
     if (id === 'hguard') {
       this.applyHolyBuff(id, () => {
-        this.shield = Math.round(this.player.maxHp * HOLY.guard.absorb)
+        this.shield = Math.round(this.player.maxHp * HOLY.guard.absorb * this.computed.mods.guardMul)
         this.guardT = HOLY.guard.dur
       })
       return
@@ -3582,8 +3673,8 @@ export class Game implements AiCtx {
     this.startCd(id, def.cd)
     const p = this.player
     if (id === 'bfrenzy' || id === 'bfury' || id === 'bblood' || id === 'bdeath') {
-      if (id === 'bfrenzy') this.frenzyT = BLOOD.frenzy.dur
-      if (id === 'bfury') this.furyT = BLOOD.fury.dur
+      if (id === 'bfrenzy') this.frenzyT = BLOOD.frenzy.dur * this.computed.mods.frenzyDur
+      if (id === 'bfury') this.furyT = BLOOD.fury.dur * this.computed.mods.frenzyDur
       if (id === 'bblood') this.bloodT = BLOOD.bloodlust.dur
       if (id === 'bdeath') {
         const heal = Math.round(p.maxHp * BLOOD.death.heal)
@@ -3713,13 +3804,174 @@ export class Game implements AiCtx {
     }
   }
 
+  // ---- Female nen master ----
+  private wantNenBasic(): void {
+    if (this.player.hitstun > 0 || this.player.dead) return
+    if (this.player.y > 14) {
+      if (this.airUsed) return
+      this.airUsed = true
+      this.action = null
+      this.bloodSwing(190, 80, { coeff: NEN.air, element: 'light', skillId: 'nbasic', basic: true, knock: 70, launch: 380, hitstop: 0.05, shake: 0.3 })
+      this.stamp('nen-orb', this.player.x + this.player.facing * 80, this.player.z, this.player.y + 44, 0.3, 0.8, true, this.player.facing)
+      audio.kick()
+      return
+    }
+    if (this.dashT > 0.02) {
+      this.dashT = 0.04
+      const p = this.player
+      p.x = clamp(p.x + p.facing * 58, 56, ROOM_W - 56)
+      this.bloodSwing(216, 84, { coeff: NEN.dash, element: 'light', skillId: 'nbasic', basic: true, knock: 180, launch: 300, hitstop: 0.07, shake: 0.45 })
+      this.stamp('nen-tiger', p.x + p.facing * 90, p.z, p.y + 46, 0.34, 0.9, true, p.facing)
+      audio.kick()
+      this.action = { kind: 'dashshot', skillId: 'nbasic', t: 0, dur: 0.24, step: 0, fired: true, queue: false, cancelable: true, allowJump: true, allowMove: false, superArmor: true, shot: 0 }
+      return
+    }
+    if (this.action?.kind === 'basic' && this.action.skillId === 'nbasic' && this.action.step < 3) { this.action.queue = true; return }
+    if (this.action && !this.action.cancelable) { this.buf = 'nbasic'; this.bufT = 0.35; return }
+    this.startNenBasic(this.comboWindowT > 0 ? this.comboNext : 0)
+  }
+
+  private startNenBasic(step: number): void {
+    const dur = [0.24, 0.24, 0.3, 0.46][step] / this.atkMul()
+    this.comboWindowT = 0
+    this.action = { kind: 'basic', skillId: 'nbasic', t: 0, dur, step, fired: false, queue: false, cancelable: false, allowJump: false, allowMove: false, superArmor: step === 3, shot: 0 }
+  }
+
+  private tickNenBasic(a: ActionState): void {
+    const finisher = a.step === 3
+    const hitAt = [0.1, 0.1, 0.13, 0.2][a.step] / this.atkMul()
+    if (!a.fired && a.t >= hitAt) {
+      a.fired = true
+      a.allowJump = true
+      const p = this.player
+      p.x = clamp(p.x + p.facing * [34, 34, 40, 52][a.step], 56, ROOM_W - 56)
+      this.bloodSwing([186, 186, 200, 228][a.step], finisher ? 92 : 82, {
+        coeff: NEN.basic[a.step], element: 'light', skillId: 'nbasic', basic: true,
+        knock: [40, 48, 70, 220][a.step], launch: [0, 0, 260, 640][a.step],
+        hitstun: finisher ? 0.55 : 0.38, hitstop: [0.035, 0.035, 0.05, 0.1][a.step],
+        shake: [0.2, 0.22, 0.32, 0.66][a.step],
+      })
+      this.stamp(finisher ? 'nen-roar' : 'nen-orb', p.x + p.facing * 86, p.z, p.y + 48, 0.3, finisher ? 0.72 : 0.62, true, p.facing)
+      if (this.bladeT > 0) this.stamp('nen-tiger', p.x + p.facing * 96, p.z, p.y + 52, 0.26, 0.66, true, p.facing)
+      audio.kick()
+    }
+    if (a.queue && a.step < 3 && a.t >= a.dur * 0.55) { this.startNenBasic(a.step + 1); return }
+    if (a.t > a.dur * (finisher ? 0.66 : 0.5)) a.cancelable = true
+    if (a.t >= a.dur) {
+      if (a.step < 3) { this.comboNext = a.step + 1; this.comboWindowT = 0.45 }
+      else { this.comboNext = 0; this.comboWindowT = 0 }
+      this.action = null
+    }
+  }
+
+  private castNen(id: string): void {
+    if (id === 'nbasic') { this.wantNenBasic(); return }
+    if (this.player.dead || this.player.hitstun > 0) return
+    const def = SKILLS[id]
+    if (!def || (this.cooldowns[id] ?? 0) > 0) return
+    if (this.action && !this.action.cancelable) { this.buf = id; this.bufT = 0.35; return }
+    if (!this.spend(def.mp)) return
+    this.startCd(id, def.cd)
+    const p = this.player
+    if (id === 'nblade' || id === 'nwind' || id === 'norbit' || id === 'ndome') {
+      if (id === 'nblade') this.bladeT = NEN.blade.dur
+      if (id === 'nwind') this.windT = NEN.wind.dur
+      if (id === 'norbit') { this.orbitT = NEN.orbit.dur; this.orbitTick = 0 }
+      if (id === 'ndome') {
+        this.domeT = NEN.dome.dur
+        this.shield = Math.max(this.shield, Math.round(p.maxHp * NEN.dome.absorb))
+        this.guardT = Math.max(this.guardT, NEN.dome.dur)
+      }
+      this.buffPop = 0.4
+      audio.buff()
+      this.floatText(p.x, p.z, p.y + 78, def.name, id === 'nwind' ? '#b6ffd8' : '#ffd36a', 17)
+      this.stamp(id === 'ndome' ? 'ring' : 'nen-orb', p.x, p.z, p.y + 46, 0.55, id === 'ndome' ? 1.5 : 1.1, true, p.facing)
+      this.action = { kind: 'recoil', skillId: id, t: 0, dur: 0.42, step: 0, fired: true, queue: false, cancelable: false, allowJump: false, allowMove: false, superArmor: true, shot: 0 }
+      return
+    }
+    const dur = id === 'ntiger' ? 0.78 : id === 'nroar' ? 0.66 : id === 'nwave' ? 1.85 : 0.42
+    this.action = { kind: 'recoil', skillId: id, t: 0, dur, step: 0, fired: false, queue: false, cancelable: false, allowJump: false, allowMove: false, superArmor: id !== 'norb', shot: 0 }
+    if (id === 'nwave') this.floatText(p.x, p.z, p.y + 84, '聚念气功波', '#ffd36a', 18)
+  }
+
+  private tickNenSkill(a: ActionState, dt: number): void {
+    const p = this.player
+    const id = a.skillId
+    if (id === 'ntiger') {
+      const times = [0.16, 0.38, 0.6]
+      while (a.shot < 3 && a.t >= times[a.shot]) {
+        const last = a.shot === 2
+        p.x = clamp(p.x + p.facing * 64, 56, ROOM_W - 56)
+        this.bloodSwing(224, 92, {
+          coeff: NEN.tiger.coeff * (last ? 1.35 : 1), element: 'light', skillId: id,
+          knock: last ? 260 : 60, launch: last ? 620 : 120, hitstun: 0.45,
+          hitstop: last ? 0.1 : 0.05, shake: last ? 0.72 : 0.4,
+        })
+        this.stamp(last ? 'nen-dragon' : 'nen-tiger', p.x + p.facing * 104, p.z, p.y + 50, 0.38, last ? 1.05 : 0.95, true, p.facing)
+        audio.kick()
+        a.shot++
+      }
+    } else if (id === 'norb') {
+      if (!a.fired && a.t >= 0.18) {
+        a.fired = true
+        this.bullets.push(this.makeBullet({
+          kind: 'orb', x: p.x + p.facing * 54, z: p.z, y: p.y + 48,
+          vx: p.facing * NEN.orb.speed, life: NEN.orb.life, radius: 40,
+          coeff: NEN.orb.coeff, element: 'light', skillId: id, pierce: 6,
+          knock: 120, launch: 200, hitstop: 0.05, shake: 0.4, hitstun: 0.4,
+        }))
+        this.stamp('nen-orb', p.x + p.facing * 54, p.z, p.y + 48, 0.3, 0.9, true, p.facing)
+        audio.gunHeavy()
+      }
+    } else if (id === 'nroar') {
+      if (!a.fired && a.t >= 0.3) {
+        a.fired = true
+        this.explode(p.x, p.z, NEN.roar.radius, {
+          coeff: NEN.roar.coeff, element: 'light', skillId: id,
+          knock: 320, launch: 520, hitstun: 0.95, hitstop: 0.12, shake: 0.9,
+        })
+        this.stamp('nen-roar', p.x, p.z, p.y + 56, 0.65, 1.35, true, p.facing)
+        this.stamp('ring', p.x, p.z, p.y + 20, 0.55, 1.6, false, p.facing)
+        this.flash = Math.max(this.flash, 0.22)
+        audio.explosion(true)
+      }
+    } else if (id === 'nwave') {
+      // Gather, then unleash a screen-wide dragon wave in ticks.
+      if (a.t < NEN.wave.charge) {
+        if (Math.random() < 0.9) {
+          const ang = rand(0, Math.PI * 2)
+          this.fx({ x: p.x + p.facing * 44 + Math.cos(ang) * rand(50, 120), z: p.z + rand(-26, 26), y: p.y + 52 + Math.sin(ang) * rand(30, 80), vx: -Math.cos(ang) * 190, vy: -Math.sin(ang) * 150, color: Math.random() > 0.35 ? '#ffd36a' : '#fff6d0', life: 0.34, size: 3 })
+        }
+        if (Math.random() < 0.5) this.stamp('nen-orb', p.x + p.facing * 48, p.z, p.y + 52, 0.18, 0.45 + (a.t / NEN.wave.charge) * 0.55, true, p.facing)
+      } else {
+        const ticks = 6
+        const beamT = a.t - NEN.wave.charge
+        while (a.shot < ticks && beamT >= a.shot * 0.13) {
+          const first = a.shot === 0
+          this.bloodSwing(ROOM_W, 150, {
+            coeff: NEN.wave.coeff / ticks, element: 'light', skillId: id,
+            knock: 200, launch: 420, hitstun: 0.6, hitstop: first ? 0.14 : 0.04, shake: first ? 1 : 0.5,
+          })
+          for (let i = 0; i < 5; i++) {
+            this.stamp(i === 4 ? 'nen-dragon' : 'nen-orb', p.x + p.facing * (130 + i * 170), p.z + rand(-18, 18), p.y + 54 + rand(-14, 14), 0.34, i === 4 ? 1.7 : 1.5, true, p.facing)
+          }
+          if (first) { this.flash = Math.max(this.flash, 0.4); audio.explosion(true) }
+          a.shot++
+        }
+        p.x = clamp(p.x - p.facing * 26 * dt, 56, ROOM_W - 56)
+      }
+    }
+    if (a.t > a.dur * 0.72) { a.cancelable = true; a.allowJump = true }
+    if (a.t >= a.dur) this.action = null
+  }
+
   private atkMul(): number {
-    return clamp(1 + this.computed.stats.atkSpeed + (this.buffT > 0 ? 0.08 : 0) + (this.swiftT > 0 ? HOLY.swift.atk : 0) + (this.frenzyT > 0 ? BLOOD.frenzy.atk : 0) + (this.furyT > 0 ? BLOOD.fury.atk : 0), 0.75, 1.95)
+    return clamp(1 + this.computed.stats.atkSpeed + (this.buffT > 0 ? 0.08 : 0) + (this.swiftT > 0 ? HOLY.swift.atk : 0) + (this.frenzyT > 0 ? BLOOD.frenzy.atk : 0) + (this.furyT > 0 ? BLOOD.fury.atk : 0) + (this.windT > 0 ? NEN.wind.atk : 0), 0.75, 1.95)
   }
 
   private moveMul(): number {
     return clamp(
-      1 + this.computed.stats.moveSpeed + (this.killHaste > 0 ? AFFIX_NUM.killHaste : 0) + (this.swiftT > 0 ? HOLY.swift.move : 0) + (this.frenzyT > 0 ? BLOOD.frenzy.move : 0) + (this.furyT > 0 ? BLOOD.fury.move : 0),
+      1 + this.computed.stats.moveSpeed + (this.killHaste > 0 ? AFFIX_NUM.killHaste : 0) + (this.swiftT > 0 ? HOLY.swift.move : 0) + (this.frenzyT > 0 ? BLOOD.frenzy.move : 0) + (this.furyT > 0 ? BLOOD.fury.move : 0) + (this.windT > 0 ? NEN.wind.move : 0),
       0.7,
       1.7,
     )

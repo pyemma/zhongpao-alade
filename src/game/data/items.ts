@@ -20,8 +20,15 @@ const PREFIX: Record<Rarity, string[]> = {
   epic: ['毁灭', '永恒', '裁决', '星界', '灭世'],
 }
 
+export const CLASS_LABEL: Record<string, string> = { launcher: '枪炮师', berserker: '狂战士', priest: '圣职', nen: '女气功师' }
+const WEAPON_NOUN: Record<string, string[]> = {
+  launcher: ['手炮', '加农炮', '粒子炮', '重炮'],
+  berserker: ['巨剑', '太刀', '钝器', '血刃'],
+  priest: ['战锤', '十字架', '图腾', '圣槌'],
+  nen: ['手套', '臂铠', '东方棍', '念气手套'],
+}
 const NOUN: Record<EquipSlot, string[]> = {
-  weapon: ['手炮', '加农炮', '粒子炮', '重炮'],
+  weapon: WEAPON_NOUN.launcher,
   top: ['风衣', '胸甲', '外套', '战袍'],
   bottom: ['长裤', '护腿', '战裙'],
   shoes: ['战靴', '推进靴', '铁靴'],
@@ -67,12 +74,14 @@ function pick<T>(rng: () => number, arr: T[]): T {
   return arr[Math.floor(rng() * arr.length) % arr.length]
 }
 
-function baseFor(slot: EquipSlot, rarity: Rarity, level: number): Partial<StatBlock> {
+function baseFor(slot: EquipSlot, rarity: Rarity, level: number, classId?: string): Partial<StatBlock> {
   const m = RARITY_MUL[rarity]
   const L = 0.7 + level * 0.055
   switch (slot) {
     case 'weapon':
-      return { patk: Math.round(30 * m * L), str: Math.round(8 * m * L) }
+      return classId === 'priest'
+        ? { patk: Math.round(26 * m * L), intel: Math.round(14 * m * L) }
+        : { patk: Math.round(30 * m * L), str: Math.round(8 * m * L) }
     case 'top':
       return { hp: Math.round(72 * m * L), defense: Math.round(8 * m * L), str: Math.round(4 * m) }
     case 'bottom':
@@ -126,6 +135,7 @@ export interface CraftOpts {
   level: number
   enhance?: number
   setId?: string
+  classId?: string
   base?: Partial<StatBlock>
   affixes?: AffixLine[]
   special?: SpecialId
@@ -142,6 +152,7 @@ export function craftItem(opts: CraftOpts): Item {
     level: opts.level,
     enhance: opts.enhance ?? 0,
     setId: opts.setId,
+    classId: opts.classId,
     base: opts.base ?? {},
     affixes: opts.affixes ?? [],
     special: opts.special,
@@ -156,24 +167,31 @@ export function createRandomItem(opts: {
   luck?: number
   rng?: () => number
   boss?: boolean
+  /** Drops bias toward this class (70%); other classes still appear for alts. */
+  classId?: string
 }): Item {
+  const classes = ['launcher', 'berserker', 'priest', 'nen']
+  const owner = opts.classId && classes.includes(opts.classId) ? opts.classId : 'launcher'
   const rng = opts.rng ?? Math.random
   let rarity = opts.rarity ?? rollRarity(rng, opts.luck ?? 0)
   if (opts.boss && (rarity === 'common' || rarity === 'advanced')) rarity = 'rare'
   if (opts.boss && rng() < (opts.luck === 2 ? 0.38 : opts.luck === 1 ? 0.16 : 0.07)) rarity = 'epic'
   const slots: EquipSlot[] = ['weapon', 'top', 'bottom', 'shoes', 'bracelet', 'necklace', 'ring']
   const slot = opts.slot ?? pick(rng, slots)
-  if (rarity !== 'common' && rng() < 0.24) {
-    const pieces = allPieces().filter((p) => p.slot === slot)
+  const dropClass = rng() < 0.7 ? owner : pick(rng, classes)
+  if (rarity !== 'common' && rng() < 0.3) {
+    const pieces = allPieces().filter((p) => p.slot === slot && (p.classId === dropClass || !p.classId))
     if (pieces.length) return fromPiece(pick(rng, pieces), opts.level, rng, rarity)
   }
-  const name = `${pick(rng, PREFIX[rarity])}·${pick(rng, NOUN[slot])}`
+  const noun = slot === 'weapon' ? pick(rng, WEAPON_NOUN[dropClass]) : pick(rng, NOUN[slot])
+  const name = `${pick(rng, PREFIX[rarity])}·${noun}`
   return craftItem({
     name,
     slot,
+    classId: slot === 'weapon' ? dropClass : undefined,
     rarity,
     level: opts.level,
-    base: baseFor(slot, rarity, opts.level),
+    base: baseFor(slot, rarity, opts.level, dropClass),
     affixes: rollAffixes(rng, rarity, opts.level),
     special: rollSpecial(rng, rarity),
   })
@@ -192,6 +210,7 @@ function fromPiece(piece: SetPiece, level: number, rng: () => number, rarity: Ra
     rarity: useRarity,
     level,
     setId: piece.setId,
+    classId: piece.classId,
     base: scaled,
     affixes: rollAffixes(rng, useRarity, level).slice(0, 2),
     special: piece.special,

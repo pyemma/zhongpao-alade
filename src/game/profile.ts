@@ -77,6 +77,12 @@ export class Profile {
     const def = getClass(id)
     if (!def.playable || def.id === this.classId) return
     this.classId = def.id
+    const w = this.equip.weapon
+    if (w?.classId && w.classId !== def.id) {
+      this.equip.weapon = null
+      this.bag.push(w)
+      this.notice = `${w.name} 已卸下（职业不符）`
+    }
     this.notice = `已切换为${def.name}`
     this.touch()
   }
@@ -105,6 +111,7 @@ export class Profile {
       level: 10,
       enhance: 3,
       setId: 'steel',
+      classId: 'launcher',
       flavor: '弹链如瀑，枪口从不冷却。',
       base: { patk: 128, str: 18, skillAtk: 0.06 },
       affixes: [
@@ -248,6 +255,11 @@ export class Profile {
     const idx = this.bag.findIndex((i) => i.uid === id)
     if (idx < 0) return
     const item = this.bag[idx]
+    if (item.slot === 'weapon' && item.classId && item.classId !== this.classId) {
+      this.notice = `这是${item.classId === 'berserker' ? '狂战士' : item.classId === 'priest' ? '圣职' : item.classId === 'nen' ? '女气功师' : '枪炮师'}的武器，当前职业无法装备`
+      this.touch()
+      return
+    }
     const prev = this.equip[item.slot]
     this.equip[item.slot] = item
     if (prev) this.bag[idx] = prev

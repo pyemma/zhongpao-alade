@@ -53,6 +53,24 @@ export function updateEnemyAI(e: Actor, ctx: AiCtx, dt: number): void {
     case 'mine':
       mine(e, ctx, dt, dx, dz, dist)
       break
+    case 'spitter':
+      spitter(e, ctx, dt, dx, dz, dist)
+      break
+    case 'assassin':
+      assassin(e, ctx, dt, dx, dz, dist)
+      break
+    case 'golem':
+      golem(e, ctx, dt, dx, dz, dist)
+      break
+    case 'drone':
+      drone(e, ctx, dt, dx, dz, dist)
+      break
+    case 'flamer':
+      flamer(e, ctx, dt, dx, dz, dist)
+      break
+    case 'aegis':
+      aegis(e, ctx, dt, dx, dz, dist)
+      break
     case 'boss_goblin':
       bossGoblin(e, ctx, dt, dx, dz, dist)
       break
@@ -520,4 +538,237 @@ function bossMech(e: Actor, ctx: AiCtx, dt: number, dx: number, dz: number, dist
   }
   void dist
   void dz
+}
+
+/** Poison bloom: keeps its distance and carpets the floor with poison pools. */
+function spitter(e: Actor, ctx: AiCtx, dt: number, dx: number, dz: number, dist: number): void {
+  e.cd -= dt
+  if (dist < 200) chase(e, -dx, -dz, dist, e.speed)
+  else if (dist > 360) chase(e, dx, dz, dist, e.speed)
+  else hold(e)
+  if (e.cd > 0 || dist > 540) return
+  e.cd = 2.6
+  e.telegraph = 0.5
+  for (let i = 0; i < 3; i++) {
+    telegraph(
+      ctx,
+      {
+        x: ctx.player.x + (i - 1) * 86,
+        z: ctx.player.z + (i % 2 ? 34 : -30),
+        rx: 66, rz: 44, delay: 0.72 + i * 0.22, followPlayer: false, followId: 0, color: '#9dff57',
+      },
+      46,
+      e.atk,
+      e.x,
+    )
+  }
+}
+
+/** Shadow assassin: vanishes and reappears behind the player for a backstab. */
+function assassin(e: Actor, ctx: AiCtx, dt: number, dx: number, dz: number, dist: number): void {
+  if (e.mode === 'windup') {
+    e.attackT -= dt
+    hold(e)
+    e.telegraph = Math.max(0, e.attackT)
+    if (e.attackT <= 0) {
+      // Teleport behind the player, facing them.
+      const behind = ctx.player.facing > 0 ? -1 : 1
+      e.x = clamp(ctx.player.x + behind * 54, 120, ROOM_W - 120)
+      e.z = ctx.player.z
+      e.facing = behind > 0 ? -1 : 1
+      e.mode = 'strike'
+      e.attackT = 0.34
+      e.swung = false
+    }
+    return
+  }
+  if (e.mode === 'strike') {
+    e.attackT -= dt
+    hold(e)
+    e.telegraph = e.attackT > 0.16 ? e.attackT : 0
+    if (!e.swung && e.attackT <= 0.18) {
+      e.swung = true
+      const d = Math.hypot(ctx.player.x - e.x, ctx.player.z - e.z)
+      if (d < 92 && ctx.player.y < 70) ctx.hurtPlayer(Math.round(e.atk * 1.35), e.x)
+    }
+    if (e.attackT <= 0) e.mode = 'chase'
+    return
+  }
+  e.cd -= dt
+  if (e.cd <= 0 && dist > 120 && dist < 560) {
+    e.mode = 'windup'
+    e.attackT = 0.55
+    e.cd = 3.1
+    hold(e)
+    return
+  }
+  if (dist > e.radius + 26) chase(e, dx, dz, dist, e.speed)
+  else {
+    hold(e)
+    if (e.cd <= 0.6) {
+      e.mode = 'strike'
+      e.attackT = 0.34
+      e.swung = false
+      e.cd = 1.4
+    }
+  }
+}
+
+/** Rock golem: armored slam with a double shockwave, plus thrown boulders. */
+function golem(e: Actor, ctx: AiCtx, dt: number, dx: number, dz: number, dist: number): void {
+  e.superArmor = true
+  if (e.mode === 'windup') {
+    e.attackT -= dt
+    hold(e)
+    e.telegraph = Math.max(0, e.attackT)
+    if (e.attackT <= 0) {
+      e.mode = 'recover'
+      e.attackT = 0.7
+      telegraph(ctx, { x: e.x, z: e.z, rx: 128, rz: 76, delay: 0.08, followPlayer: false, followId: 0, color: '#ffb15a' }, 52, Math.round(e.atk * 1.3), e.x)
+      telegraph(ctx, { x: e.x, z: e.z, rx: 196, rz: 104, delay: 0.42, followPlayer: false, followId: 0, color: '#ff8a3a' }, 34, Math.round(e.atk * 0.8), e.x)
+    }
+    return
+  }
+  if (e.mode === 'recover') {
+    e.attackT -= dt
+    hold(e)
+    if (e.attackT <= 0) e.mode = 'chase'
+    return
+  }
+  e.cd -= dt
+  if (dist < 150 && e.cd <= 0) {
+    e.mode = 'windup'
+    e.attackT = 0.62
+    e.cd = 2.6
+    hold(e)
+    return
+  }
+  if (dist > 300 && e.cd <= 0) {
+    e.cd = 2.9
+    e.telegraph = 0.45
+    telegraph(ctx, { x: ctx.player.x, z: ctx.player.z, rx: 84, rz: 54, delay: 0.9, followPlayer: false, followId: 0, color: '#c9b18a' }, 44, Math.round(e.atk * 1.15), e.x)
+    return
+  }
+  if (dist > e.radius + 34) chase(e, dx, dz, dist, e.speed)
+  else hold(e)
+}
+
+/** Arc drone: hovers, strafes, and zaps a lightning line at the player. */
+function drone(e: Actor, ctx: AiCtx, dt: number, dx: number, dz: number, dist: number): void {
+  e.cd -= dt
+  const strafe = Math.sin(e.patternAge * 2.2 + e.id) > 0 ? 1 : -1
+  e.patternAge += dt
+  if (dist < 170) chase(e, -dx, -dz + strafe * 60, dist, e.speed)
+  else if (dist > 340) chase(e, dx, dz, dist, e.speed)
+  else {
+    e.vx = 0
+    e.vz = strafe * e.speed * 0.55
+  }
+  if (e.cd > 0 || dist > 520) return
+  e.cd = 2.2
+  e.telegraph = 0.5
+  const midX = (e.x + ctx.player.x) / 2
+  telegraph(
+    ctx,
+    { x: midX, z: ctx.player.z, rx: Math.abs(ctx.player.x - e.x) / 2 + 30, rz: 18, delay: 0.66, followPlayer: false, followId: 0, color: '#7ee7ff' },
+    130,
+    Math.round(e.atk * 1.25),
+    e.x,
+  )
+}
+
+/** Furnace flamer: walks up and sweeps a sustained flame cone. */
+function flamer(e: Actor, ctx: AiCtx, dt: number, dx: number, dz: number, dist: number): void {
+  if (e.mode === 'windup') {
+    e.attackT -= dt
+    hold(e)
+    e.telegraph = Math.max(0, e.attackT)
+    e.superArmor = true
+    if (e.attackT <= 0) {
+      e.mode = 'strike'
+      e.attackT = 1.25
+      e.contactCd = 0
+    }
+    return
+  }
+  if (e.mode === 'strike') {
+    e.attackT -= dt
+    e.contactCd -= dt
+    hold(e)
+    e.telegraph = 0.2
+    e.superArmor = true
+    const front = dx * e.facing > 0
+    if (e.contactCd <= 0 && front && Math.abs(dx) < 216 && Math.abs(dz) < 52 && ctx.player.y < 72) {
+      e.contactCd = 0.34
+      ctx.hurtPlayer(Math.round(e.atk * 0.62), e.x)
+    }
+    if (e.attackT <= 0) {
+      e.mode = 'recover'
+      e.attackT = 0.55
+      e.superArmor = false
+    }
+    return
+  }
+  if (e.mode === 'recover') {
+    e.attackT -= dt
+    hold(e)
+    if (e.attackT <= 0) e.mode = 'chase'
+    return
+  }
+  e.cd -= dt
+  if (dist < 190 && e.cd <= 0 && Math.abs(dz) < 70) {
+    e.mode = 'windup'
+    e.attackT = 0.5
+    e.cd = 2.8
+    hold(e)
+    return
+  }
+  if (dist > 130) chase(e, dx, dz, dist, e.speed)
+  else hold(e)
+}
+
+/** Aegis mech: frontal shield blocks most damage; shield-bash charge. */
+function aegis(e: Actor, ctx: AiCtx, dt: number, dx: number, dz: number, dist: number): void {
+  e.superArmor = true
+  if (e.mode === 'windup') {
+    e.attackT -= dt
+    hold(e)
+    e.telegraph = Math.max(0, e.attackT)
+    if (e.attackT <= 0) {
+      e.mode = 'charge'
+      e.attackT = 0.42
+      e.swung = false
+    }
+    return
+  }
+  if (e.mode === 'charge') {
+    e.attackT -= dt
+    e.vx = e.facing * 420
+    e.vz = 0
+    if (!e.swung && dist < e.radius + 26 && Math.abs(dz) < 36 && ctx.player.y < 70) {
+      e.swung = true
+      ctx.hurtPlayer(Math.round(e.atk * 1.2), e.x)
+    }
+    if (e.attackT <= 0) {
+      e.mode = 'recover'
+      e.attackT = 0.6
+    }
+    return
+  }
+  if (e.mode === 'recover') {
+    e.attackT -= dt
+    hold(e)
+    if (e.attackT <= 0) e.mode = 'chase'
+    return
+  }
+  e.cd -= dt
+  if (dist < 260 && dist > 60 && e.cd <= 0 && Math.abs(dz) < 56) {
+    e.mode = 'windup'
+    e.attackT = 0.48
+    e.cd = 2.7
+    hold(e)
+    return
+  }
+  if (dist > e.radius + 30) chase(e, dx, dz, dist, e.speed)
+  else hold(e)
 }
