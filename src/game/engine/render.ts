@@ -971,14 +971,92 @@ function drawLoot(ctx: CanvasRenderingContext2D, x: number, z: number, y: number
   ctx.fillRect(p.sx - 2, p.sy - 5, 4, 4)
 }
 
+// 聚念气功波: giant golden dragon beam cannon, tiled beam + dragon head.
+function drawNenBeam(
+  ctx: CanvasRenderingContext2D,
+  b: { x: number; z: number; y: number; len: number; dir: number; thick: number },
+  cam: number,
+  time: number,
+  alpha: number,
+): void {
+  const p = project(b.x, b.z, b.y, cam)
+  const x0 = b.dir > 0 ? p.sx : p.sx - b.len
+  const x1 = x0 + b.len
+  ctx.save()
+  ctx.globalAlpha = alpha
+  ctx.globalCompositeOperation = 'lighter'
+  // Layered continuous beam: outer glow, golden body, white-hot core.
+  // Wavy edges animated by time so it reads as raw energy, not a tiled sprite.
+  const layers: [number, string, number][] = [
+    [b.thick * 2.9, 'rgba(255,130,20,0.22)', 14],
+    [b.thick * 2.1, 'rgba(255,160,30,0.5)', 10],
+    [b.thick * 1.45, 'rgba(255,190,50,0.9)', 7],
+    [b.thick * 0.9, 'rgba(255,220,110,0.98)', 4],
+    [b.thick * 0.42, 'rgba(255,252,230,1)', 2],
+  ]
+  for (const [h, color, amp] of layers) {
+    ctx.fillStyle = color
+    ctx.beginPath()
+    const steps = 36
+    for (let i = 0; i <= steps; i++) {
+      const x = x0 + (b.len * i) / steps
+      const wob = Math.sin(time * 34 + i * 1.35) * amp + Math.sin(time * 57 + i * 2.7) * amp * 0.5
+      const taper = i === 0 ? 0.55 : 1
+      const y = p.sy - (h / 2) * taper + wob
+      if (i === 0) ctx.moveTo(x, y)
+      else ctx.lineTo(x, y)
+    }
+    for (let i = steps; i >= 0; i--) {
+      const x = x0 + (b.len * i) / steps
+      const wob = Math.sin(time * 38 + i * 1.5 + 2) * amp + Math.sin(time * 61 + i * 2.9) * amp * 0.5
+      const taper = i === 0 ? 0.55 : 1
+      ctx.lineTo(x, p.sy + (h / 2) * taper + wob)
+    }
+    ctx.closePath()
+    ctx.fill()
+  }
+  // Lightning arcs crawling along the beam.
+  ctx.strokeStyle = 'rgba(255,240,180,0.55)'
+  ctx.lineWidth = 2
+  for (let a = 0; a < 5; a++) {
+    ctx.beginPath()
+    const baseY = p.sy + Math.sin(time * 23 + a * 2.4) * b.thick * 0.55
+    for (let i = 0; i <= 24; i++) {
+      const x = x0 + (b.len * i) / 24
+      const y = baseY + Math.sin(time * 70 + i * 3.1 + a * 5) * 9
+      if (i === 0) ctx.moveTo(x, y)
+      else ctx.lineTo(x, y)
+    }
+    ctx.stroke()
+  }
+  // Speed streaks inside the beam.
+  ctx.fillStyle = 'rgba(255,255,255,0.85)'
+  for (let i = 0; i < 26; i++) {
+    const t = (i / 26 + time * 1.9) % 1
+    const x = b.dir > 0 ? x0 + b.len * t : x1 - b.len * t
+    const y = p.sy + Math.sin(i * 12.9) * b.thick * 0.42
+    ctx.fillRect(x, y, 26 + (i % 4) * 12, 2)
+  }
+  ctx.globalCompositeOperation = 'source-over'
+  // Dragon head riding the front, muzzle orb at the palms.
+  const headX = p.sx + b.dir * Math.min(b.len - 40, 640)
+  drawVfx(ctx, 'nen-dragonhead', 0, headX, p.sy, 1.5, b.dir, alpha, true)
+  drawVfx(ctx, 'nen-bigorb', 0, p.sx, p.sy, 0.95, b.dir, alpha, true)
+  ctx.restore()
+}
+
 function drawBeamFx(
   ctx: CanvasRenderingContext2D,
-  b: { x: number; z: number; y: number; len: number; dir: number; thick: number; life: number; max: number; color: string; tx: number; tz: number; vertical: boolean; style?: 'laser' | 'column' | 'pillar' | 'judgment'; charged?: boolean },
+  b: { x: number; z: number; y: number; len: number; dir: number; thick: number; life: number; max: number; color: string; tx: number; tz: number; vertical: boolean; style?: 'laser' | 'column' | 'pillar' | 'judgment' | 'nenbeam'; charged?: boolean },
   cam: number,
   time: number,
 ): void {
   const alpha = clamp(b.life / b.max, 0, 1)
   ctx.globalAlpha = alpha
+  if (b.style === 'nenbeam') {
+    drawNenBeam(ctx, b, cam, time, alpha)
+    return
+  }
   if (b.style === 'laser') {
     drawLaserBeam(ctx, b, cam, alpha)
     return

@@ -244,8 +244,8 @@ async function installNen(): Promise<void> {
   try { sheets = await Promise.all(names.map((name) => loadImage(`/assets/nen-v2/${name}.png`))) } catch { return }
   const [idle,run,dash,jump,fall,channel,cast,attackImg,strike,hit,death,victory,tigerImg] = sheets
   const [idleS,runS,dashS,jumpS,fallS,channelS,castS,strikeS,hitS,deathS,victoryS] = [idle,run,dash,jump,fall,channel,cast,strike,hit,death,victory].map((img) => strip(img,192,img.width/192,{ax:96,ay:156},160))
-  const attack = strip(attackImg,336,attackImg.width/336,{ax:96,ay:156},160)
-  const tigerAttack = strip(tigerImg,336,tigerImg.width/336,{ax:96,ay:156},160)
+  const attack = strip(attackImg,448,attackImg.width/448,{ax:120,ay:208},224)
+  const tigerAttack = strip(tigerImg,448,tigerImg.width/448,{ax:120,ay:208},224)
   const [idle2,run2,dash2,jump2,fall2,channel2,cast2,strike2,hit2,death2,victory2] = [idleS,runS,dashS,jumpS,fallS,channelS,castS,strikeS,hitS,deathS,victoryS]
   registerRow('nen.idle',idle2); registerRow('nen.run',run2); registerRow('nen.dash',dash2)
   registerRow('nen.jump',jump2); registerRow('nen.fall',fall2); registerRow('nen.channel',channel2)
