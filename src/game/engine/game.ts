@@ -3849,7 +3849,7 @@ export class Game implements AiCtx {
       const p = this.player
       p.x = clamp(p.x + p.facing * [34, 34, 40, 52][a.step], 56, ROOM_W - 56)
       const tiger = this.tigerT > 0
-      this.bloodSwing([186, 186, 200, 228][a.step] + (tiger ? NEN.tiger.reach + this.computed.mods.tigerReach : 0), (finisher ? 92 : 82) + (tiger ? 16 : 0), {
+      this.bloodSwing([152, 152, 164, 186][a.step] + (tiger ? 30 + this.computed.mods.tigerReach : 0), (finisher ? 84 : 74) + (tiger ? 10 : 0), {
         coeff: NEN.basic[a.step] * (tiger ? NEN.tiger.coeff * this.computed.mods.tigerMul : 1), element: 'light', skillId: 'nbasic', basic: true,
         knock: [40, 48, 70, 220][a.step], launch: [0, 0, 260, 640][a.step],
         hitstun: finisher ? 0.55 : 0.38, hitstop: [0.035, 0.035, 0.05, 0.1][a.step],
@@ -3927,8 +3927,8 @@ export class Game implements AiCtx {
           coeff: NEN.roar.coeff * this.computed.mods.nenHeavyMul, element: 'light', skillId: id,
           knock: 320, launch: 520, hitstun: 0.95, hitstop: 0.12, shake: 0.9,
         })
-        this.stamp('nen-roar', p.x, p.z, p.y + 56, 0.65, 1.35, true, p.facing)
-        this.stamp('ring', p.x, p.z, p.y + 20, 0.55, 1.6, false, p.facing)
+        this.stamp('nen-roar', p.x, p.z, p.y + 56, 0.65, (NEN.roar.radius * 2) / 320, true, p.facing)
+        this.stamp('nen-lion', p.x, p.z, p.y + 62, 0.6, (NEN.roar.radius * 2) / 320, true, p.facing)
         this.flash = Math.max(this.flash, 0.22)
         audio.explosion(true)
       }
@@ -3939,7 +3939,7 @@ export class Game implements AiCtx {
           const ang = rand(0, Math.PI * 2)
           this.fx({ x: p.x + p.facing * 44 + Math.cos(ang) * rand(50, 120), z: p.z + rand(-26, 26), y: p.y + 52 + Math.sin(ang) * rand(30, 80), vx: -Math.cos(ang) * 190, vy: -Math.sin(ang) * 150, color: Math.random() > 0.35 ? '#ffd36a' : '#fff6d0', life: 0.34, size: 3 })
         }
-        if (Math.random() < 0.5) this.stamp('nen-orb', p.x + p.facing * 48, p.z, p.y + 52, 0.18, 0.45 + (a.t / NEN.wave.charge) * 0.55, true, p.facing)
+        if (Math.random() < 0.6) this.stamp('nen-bigorb', p.x + p.facing * 52, p.z, p.y + 56, 0.2, 0.25 + (a.t / NEN.wave.charge) * 0.75, true, p.facing)
       } else {
         const ticks = 6
         const beamT = a.t - NEN.wave.charge
@@ -3949,8 +3949,13 @@ export class Game implements AiCtx {
             coeff: (NEN.wave.coeff / ticks) * this.computed.mods.nenHeavyMul, element: 'light', skillId: id,
             knock: 200, launch: 420, hitstun: 0.6, hitstop: first ? 0.14 : 0.04, shake: first ? 1 : 0.5,
           })
-          for (let i = 0; i < 5; i++) {
-            this.stamp(i === 4 ? 'nen-dragon' : 'nen-orb', p.x + p.facing * (130 + i * 170), p.z + rand(-18, 18), p.y + 54 + rand(-14, 14), 0.34, i === 4 ? 1.7 : 1.5, true, p.facing)
+          this.beams.push({
+            x: p.x + p.facing * 52, z: p.z, y: p.y + 56, len: ROOM_W, dir: p.facing,
+            thick: 92, life: 0.22, max: 0.22, color: '#ffd36a', tx: p.x, tz: p.z,
+            vertical: false, style: 'nenbeam',
+          })
+          for (let i = 0; i < 8; i++) {
+            this.fx({ x: p.x + p.facing * rand(80, 900), z: p.z + rand(-30, 30), y: p.y + 56 + rand(-70, 70), vx: p.facing * rand(240, 520), vy: rand(-40, 40), color: Math.random() > 0.4 ? '#ffd36a' : '#fff6d0', life: 0.3, size: 3 })
           }
           if (first) { this.flash = Math.max(this.flash, 0.4); audio.explosion(true) }
           a.shot++

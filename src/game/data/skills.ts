@@ -58,7 +58,7 @@ export const NEN = {
   basic: [1.05, 1.15, 1.35, 2.0] as const,
   air: 1.4,
   dash: 1.7,
-  tiger: { coeff: 1.45, reach: 52, cd: 1, mp: 20 },
+  tiger: { coeff: 1.45, reach: 30, cd: 1, mp: 20 },
   orb: { coeff: 2.6, speed: 620, life: 0.85, cd: 2.6, mp: 14 },
   roar: { coeff: 4.6, radius: 196, cd: 9, mp: 34 },
   orbit: { coeff: 0.85, dur: 0, cd: 1, mp: 26, radius: 96 },
