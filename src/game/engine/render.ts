@@ -183,6 +183,7 @@ export function renderGame(canvas: HTMLCanvasElement, g: Game): void {
 
   if (g.cutin > 0) drawCutin(ctx, g)
   ctx.restore()
+  drawHd2d(ctx, canvas, g, cam)
   drawGrade(ctx, g.theme, g.time)
 
   if (g.fade > 0) {
@@ -325,6 +326,57 @@ function drawDiorama(
   ctx.drawImage(dioramaSoft, -18, -12, VIEW_W + 36, VIEW_H + 24)
   ctx.restore()
   ctx.imageSmoothingEnabled = false
+}
+
+// HD-2D (Octopath-style) post pass: tilt-shift depth blur, bloom, light pool.
+let hdTemp: HTMLCanvasElement | null = null
+let hdBand: HTMLCanvasElement | null = null
+function drawHd2d(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, g: Game, cam: number): void {
+  if (!hdTemp) { hdTemp = document.createElement('canvas'); hdTemp.width = VIEW_W / 2; hdTemp.height = VIEW_H / 2 }
+  if (!hdBand) { hdBand = document.createElement('canvas'); hdBand.width = VIEW_W / 2; hdBand.height = VIEW_H / 2 }
+  const t = hdTemp.getContext('2d')
+  const b = hdBand.getContext('2d')
+  if (!t || !b) return
+  t.setTransform(1, 0, 0, 1, 0, 0)
+  t.clearRect(0, 0, hdTemp.width, hdTemp.height)
+  t.drawImage(canvas, 0, 0, hdTemp.width, hdTemp.height)
+  ctx.save()
+  // Bloom: soft additive glow from bright skill effects and lights.
+  ctx.globalCompositeOperation = 'lighter'
+  ctx.globalAlpha = 0.16
+  ctx.filter = 'blur(6px) brightness(1.15)'
+  ctx.drawImage(hdTemp, 0, 0, VIEW_W, VIEW_H)
+  ctx.filter = 'none'
+  ctx.globalAlpha = 1
+  ctx.globalCompositeOperation = 'source-over'
+  // Tilt-shift: blur far background (top) and near foreground (bottom).
+  for (const [y0, y1, flip] of [[0, 150, false], [VIEW_H - 90, VIEW_H, true]] as const) {
+    b.setTransform(1, 0, 0, 1, 0, 0)
+    b.clearRect(0, 0, hdBand.width, hdBand.height)
+    b.filter = 'blur(3px)'
+    b.drawImage(hdTemp, 0, 0)
+    b.filter = 'none'
+    b.globalCompositeOperation = 'destination-in'
+    const grad = b.createLinearGradient(0, flip ? hdBand.height : 0, 0, flip ? hdBand.height - (y1 - y0) / 2 : (y1 - y0) / 2)
+    grad.addColorStop(0, 'rgba(0,0,0,0.92)')
+    grad.addColorStop(1, 'rgba(0,0,0,0)')
+    b.fillStyle = grad
+    b.fillRect(0, 0, hdBand.width, hdBand.height)
+    b.globalCompositeOperation = 'source-over'
+    ctx.drawImage(hdBand, 0, 0, VIEW_W, VIEW_H)
+  }
+  // Warm light pool following the player, like a lantern in HD-2D scenes.
+  if (g.player && g.phase !== 'town') {
+    const pr = project(g.player.x, g.player.z, 40, cam)
+    const pool = ctx.createRadialGradient(pr.sx, pr.sy, 10, pr.sx, pr.sy, 190)
+    pool.addColorStop(0, g.theme === 'forest' ? 'rgba(255,214,150,0.20)' : 'rgba(255,170,100,0.18)')
+    pool.addColorStop(1, 'rgba(0,0,0,0)')
+    ctx.globalCompositeOperation = 'lighter'
+    ctx.fillStyle = pool
+    ctx.fillRect(pr.sx - 200, pr.sy - 200, 400, 400)
+    ctx.globalCompositeOperation = 'source-over'
+  }
+  ctx.restore()
 }
 
 function drawGrade(ctx: CanvasRenderingContext2D, theme: 'forest' | 'factory', time: number): void {

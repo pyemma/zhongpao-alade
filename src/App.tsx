@@ -23,8 +23,8 @@ export function App() {
 
   useEffect(() => {
     const fit = () => {
-      const s = Math.min(window.innerWidth / 960, window.innerHeight / 540)
-      setScale(s >= 1 ? Math.max(1, Math.floor(s)) : Math.max(0.45, s))
+      // Fill the whole window (letterboxed only by aspect ratio), no integer cap.
+      setScale(Math.max(0.45, Math.min(window.innerWidth / 960, window.innerHeight / 540)))
     }
     fit()
     window.addEventListener('resize', fit)
@@ -56,8 +56,13 @@ export function App() {
   const snap = gameRef.current && tick >= 0 ? gameRef.current.getSnap() : null
   const shown = snap?.phase ?? phase
 
+  const toggleFullscreen = () => {
+    if (document.fullscreenElement) void document.exitFullscreen()
+    else void document.documentElement.requestFullscreen()
+  }
   return (
-    <div className="stage" style={{ width: 960 * scale, height: 540 * scale }}>
+    <div className="stage" style={{ width: 960 * scale, height: 540 * scale }} onDoubleClick={toggleFullscreen}>
+      <button className="fs-btn" onClick={toggleFullscreen} title="全屏 / 退出全屏（也可双击画面）">⛶ 全屏</button>
       <div className="frame" style={{ transform: `scale(${scale})` }}>
         <canvas ref={canvasRef} className={shown === 'town' ? 'game-canvas hide' : 'game-canvas'} />
         {shown === 'town' && <Town initialTab={readTab()} />}
