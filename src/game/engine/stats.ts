@@ -22,6 +22,13 @@ export interface Mods {
   guardMul: number
   holyMul: number
   judgmentPillar: boolean
+  tigerMul: number
+  tigerReach: number
+  tigerFinisherBlast: boolean
+  orbitMul: number
+  orbitRadius: number
+  nenHeavyMul: number
+  bladeCrit: number
   affixes: Set<SpecialId>
 }
 
@@ -65,6 +72,8 @@ export function modsFrom(equip: Record<EquipSlot, Item | null>, sets: Record<str
   const frenzyheart = sets.frenzyheart ?? 0
   const holyguard = sets.holyguard ?? 0
   const judgment = sets.judgment ?? 0
+  const tigerstance = sets.tigerstance ?? 0
+  const lightorbit = sets.lightorbit ?? 0
   return {
     gatlingMul: steel >= 2 ? SET_NUM.steelGatling : 1,
     heavySkill: steel >= 3 ? SET_NUM.steelHeavy : 0,
@@ -82,6 +91,13 @@ export function modsFrom(equip: Record<EquipSlot, Item | null>, sets: Record<str
     guardMul: holyguard >= 3 ? 1.5 : 1,
     holyMul: judgment >= 2 ? SET_NUM.holyMul : 1,
     judgmentPillar: judgment >= 3,
+    tigerMul: tigerstance >= 2 ? SET_NUM.tigerMul : 1,
+    tigerReach: tigerstance >= 2 ? 20 : 0,
+    tigerFinisherBlast: tigerstance >= 3,
+    orbitMul: lightorbit >= 2 ? SET_NUM.orbitMul : 1,
+    orbitRadius: lightorbit >= 2 ? 24 : 0,
+    nenHeavyMul: lightorbit >= 3 ? SET_NUM.nenHeavyMul : 1,
+    bladeCrit: lightorbit >= 3 ? 0.08 : 0,
     affixes,
   }
 }
