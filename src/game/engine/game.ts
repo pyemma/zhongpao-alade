@@ -2344,7 +2344,7 @@ export class Game implements AiCtx {
       if (e.shock > 0) dmg *= 1.12 + mods.shockBonus
       if (!spec.noCrit) {
         const chance = clamp(
-          s.critRate + (this.buffT > 0 && !spec.basic ? TUNE.buff.crit : 0) + (this.mightT > 0 ? HOLY.might.crit : 0) + (this.frenzyT > 0 ? BLOOD.frenzy.crit : 0) + (this.furyT > 0 ? BLOOD.fury.crit : 0) + (this.isBerserker() ? (1 - this.player.hp / Math.max(1, this.player.maxHp)) * 0.12 : 0) + (this.bladeT > 0 ? NEN.blade.crit : 0),
+          s.critRate + (this.buffT > 0 && !spec.basic ? TUNE.buff.crit : 0) + (this.mightT > 0 ? HOLY.might.crit : 0) + (this.frenzyT > 0 ? BLOOD.frenzy.crit : 0) + (this.furyT > 0 ? BLOOD.fury.crit : 0) + (this.isBerserker() ? (1 - this.player.hp / Math.max(1, this.player.maxHp)) * 0.12 : 0) + (this.bladeT > 0 ? NEN.blade.crit + this.computed.mods.bladeCrit : 0),
           0,
           0.9,
         )
@@ -3068,7 +3068,7 @@ export class Game implements AiCtx {
       }
       if (this.orbitTick <= 0) {
         this.orbitTick = 0.42
-        this.explode(p.x, p.z, NEN.orbit.radius, { coeff: NEN.orbit.coeff, element: 'light', skillId: 'norbit', knock: 30, hitstun: 0.18, hitstop: 0, shake: 0.06 })
+        this.explode(p.x, p.z, NEN.orbit.radius + this.computed.mods.orbitRadius, { coeff: NEN.orbit.coeff * this.computed.mods.orbitMul, element: 'light', skillId: 'norbit', knock: 30, hitstun: 0.18, hitstop: 0, shake: 0.06 })
       }
     }
     if (this.guardT > 0) {
@@ -3849,14 +3849,18 @@ export class Game implements AiCtx {
       const p = this.player
       p.x = clamp(p.x + p.facing * [34, 34, 40, 52][a.step], 56, ROOM_W - 56)
       const tiger = this.tigerT > 0
-      this.bloodSwing([186, 186, 200, 228][a.step] + (tiger ? NEN.tiger.reach : 0), (finisher ? 92 : 82) + (tiger ? 16 : 0), {
-        coeff: NEN.basic[a.step] * (tiger ? NEN.tiger.coeff : 1), element: 'light', skillId: 'nbasic', basic: true,
+      this.bloodSwing([186, 186, 200, 228][a.step] + (tiger ? NEN.tiger.reach + this.computed.mods.tigerReach : 0), (finisher ? 92 : 82) + (tiger ? 16 : 0), {
+        coeff: NEN.basic[a.step] * (tiger ? NEN.tiger.coeff * this.computed.mods.tigerMul : 1), element: 'light', skillId: 'nbasic', basic: true,
         knock: [40, 48, 70, 220][a.step], launch: [0, 0, 260, 640][a.step],
         hitstun: finisher ? 0.55 : 0.38, hitstop: [0.035, 0.035, 0.05, 0.1][a.step],
         shake: [0.2, 0.22, 0.32, 0.66][a.step],
       })
       if (!tiger) this.stamp(finisher ? 'nen-roar' : 'nen-orb', p.x + p.facing * 86, p.z, p.y + 48, 0.3, finisher ? 0.72 : 0.62, true, p.facing)
       if (this.bladeT > 0 && !tiger) this.stamp('nen-tiger', p.x + p.facing * 96, p.z, p.y + 52, 0.26, 0.66, true, p.facing)
+      if (tiger && finisher && this.computed.mods.tigerFinisherBlast) {
+        this.explode(p.x + p.facing * 150, p.z, 120, { coeff: 1.6, element: 'light', skillId: 'nbasic', knock: 260, launch: 520, proc: false })
+        this.stamp('nen-roar', p.x + p.facing * 150, p.z, p.y + 52, 0.36, 0.9, true, p.facing)
+      }
       audio.kick()
     }
     if (a.queue && a.step < 3 && a.t >= a.dur * 0.55) { this.startNenBasic(a.step + 1); return }
@@ -3920,7 +3924,7 @@ export class Game implements AiCtx {
       if (!a.fired && a.t >= 0.3) {
         a.fired = true
         this.explode(p.x, p.z, NEN.roar.radius, {
-          coeff: NEN.roar.coeff, element: 'light', skillId: id,
+          coeff: NEN.roar.coeff * this.computed.mods.nenHeavyMul, element: 'light', skillId: id,
           knock: 320, launch: 520, hitstun: 0.95, hitstop: 0.12, shake: 0.9,
         })
         this.stamp('nen-roar', p.x, p.z, p.y + 56, 0.65, 1.35, true, p.facing)
@@ -3942,7 +3946,7 @@ export class Game implements AiCtx {
         while (a.shot < ticks && beamT >= a.shot * 0.13) {
           const first = a.shot === 0
           this.bloodSwing(ROOM_W, 150, {
-            coeff: NEN.wave.coeff / ticks, element: 'light', skillId: id,
+            coeff: (NEN.wave.coeff / ticks) * this.computed.mods.nenHeavyMul, element: 'light', skillId: id,
             knock: 200, launch: 420, hitstun: 0.6, hitstop: first ? 0.14 : 0.04, shake: first ? 1 : 0.5,
           })
           for (let i = 0; i < 5; i++) {

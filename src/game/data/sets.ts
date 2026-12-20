@@ -31,6 +31,9 @@ export const SET_NUM = {
   frenzyDur: 1.4,
   healMul: 1.35,
   holyMul: 1.22,
+  tigerMul: 1.25,
+  orbitMul: 1.6,
+  nenHeavyMul: 1.25,
 }
 
 export const SETS: SetDef[] = [
@@ -182,6 +185,28 @@ export const SETS: SetDef[] = [
       { setId: 'judgment', classId: 'priest', slot: 'weapon', name: '审判之锤·裁决战锤', rarity: 'unique', flavor: '锤头里的圣光核心从未熄灭。', base: { patk: 98, intel: 22, skillAtk: 0.06 }, special: 'skill_explosion' },
       { setId: 'judgment', classId: 'priest', slot: 'bracelet', name: '审判之锤·圣痕护腕', rarity: 'unique', flavor: '护腕内侧刻着审判祷言。', base: { patk: 20, critRate: 0.03, intel: 10 }, special: 'chain_lightning' },
       { setId: 'judgment', classId: 'priest', slot: 'ring', name: '审判之锤·天平指环', rarity: 'epic', flavor: '天平倾斜的那一刻，审判落下。', base: { critRate: 0.04, critDmg: 0.12, skillAtk: 0.05 }, special: 'execute' },
+    ],
+  },
+  {
+    id: 'tigerstance',
+    name: '龙虎之势',
+    two: `2件套：龙虎拳形态普攻伤害 +${Math.round((SET_NUM.tigerMul - 1) * 100)}%，攻击范围再 +20。`,
+    three: '3件套：龙虎拳四连收尾的龙首追加一次念气爆发。',
+    pieces: [
+      { setId: 'tigerstance', classId: 'nen', slot: 'weapon', name: '龙虎之势·虎啸臂铠', rarity: 'unique', flavor: '臂铠里封着一声虎啸，出拳即是咆哮。', base: { patk: 96, str: 20, critRate: 0.03 }, special: 'execute' },
+      { setId: 'tigerstance', classId: 'nen', slot: 'top', name: '龙虎之势·白金旗袍', rarity: 'unique', flavor: '白金纹路随念气流动而明灭。', base: { patk: 26, hp: 180, critRate: 0.02 }, special: 'crit_cdr' },
+      { setId: 'tigerstance', classId: 'nen', slot: 'bottom', name: '龙虎之势·青纹长裤', rarity: 'unique', flavor: '青纹如风，步法如虎。', base: { patk: 22, hp: 150, moveSpeed: 0.03 }, special: 'low_hp_sa' },
+    ],
+  },
+  {
+    id: 'lightorbit',
+    name: '光之环绕',
+    two: `2件套：念力环绕伤害 +${Math.round((SET_NUM.orbitMul - 1) * 100)}%，环绕半径 +24。`,
+    three: `3件套：狮子吼与聚念气功波伤害 +${Math.round((SET_NUM.nenHeavyMul - 1) * 100)}%，光之兵刃暴击率再 +8%。`,
+    pieces: [
+      { setId: 'lightorbit', classId: 'nen', slot: 'bracelet', name: '光之环绕·念珠手环', rarity: 'unique', flavor: '念珠自行环绕手腕，像三颗小太阳。', base: { patk: 20, critRate: 0.03, intel: 10 }, special: 'chain_lightning' },
+      { setId: 'lightorbit', classId: 'nen', slot: 'necklace', name: '光之环绕·光之吊坠', rarity: 'unique', flavor: '吊坠里的光从不熄灭。', base: { patk: 18, skillAtk: 0.05, hp: 120 }, special: 'holy_shield' },
+      { setId: 'lightorbit', classId: 'nen', slot: 'ring', name: '光之环绕·聚念指环', rarity: 'epic', flavor: '聚念于一指，气功波因此更盛。', base: { critRate: 0.04, critDmg: 0.12, skillAtk: 0.05 }, special: 'execute' },
     ],
   },
 ]
