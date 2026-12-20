@@ -11,12 +11,13 @@ export function Hud({ snap }: { snap: GameSnap }) {
   const job = getClass(profile.classId)
   const priest = job.id === 'priest'
   const berserker = job.id === 'berserker'
+  const nen = job.id === 'nen'
   return (
     <div className={`hud ${snap.lowHp ? 'danger' : ''}`}>
       <div className="vignette" />
       <header className="top">
         <div className="plate">
-          <PixIcon id={priest ? 'priest.idle' : berserker ? 'berserker.idle' : 'player.idle'} size={36} />
+          <PixIcon id={priest ? 'priest.idle' : berserker ? 'berserker.idle' : nen ? 'nen.idle' : 'player.idle'} size={36} />
           <div className="bars">
             <div className="who">
               <b>{job.name}</b>
@@ -121,7 +122,11 @@ export function Hud({ snap }: { snap: GameSnap }) {
         })}
       </footer>
       <p className="hintline">
-        {berserker
+        {nen
+          ? profile.settings.wasd
+            ? '女气功师 · X 念气连打 · Z 龙虎拳 · 1 念气波 · 2 狮子吼 · 3 念力环绕 · F 聚念气功波 · Q/空格 光之兵刃 · R 风之气息 · E 念气罩'
+            : '女气功师 · X 念气连打 · Z 龙虎拳 · A 念气波 · S 狮子吼 · D 念力环绕 · F 聚念气功波 · Q/空格 光之兵刃 · W 风之气息 · E 念气罩'
+          : berserker
           ? profile.settings.wasd
             ? '狂战士 · X 血气连斩 · Z 崩山击 · 1 十字斩 · 2 嗜魂之手 · 3 怒气爆发 · F 血气之刃 · Q 狂暴之力 · R 嗜血 · E 死亡抗拒 · V 崩山裂地斩 · 空格 暴走'
             : '狂战士 · X 血气连斩 · Z 崩山击 · A 十字斩 · S 嗜魂之手 · D 怒气爆发 · F 血气之刃 · Q 狂暴之力 · W 嗜血 · E 死亡抗拒 · V 崩山裂地斩 · 空格 暴走'

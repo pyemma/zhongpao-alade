@@ -27,6 +27,11 @@ export const AFFIX_NUM = {
   burnDur: 1.5,
   burnDmg: 1.2,
   overcharge: 0.2,
+  bloodDrain: 0.02,
+  holyShield: 0.12,
+  thorns: 0.35,
+  executeHp: 0.25,
+  executeMul: 1.35,
 }
 
 export const AFFIXES: AffixDef[] = [
@@ -74,6 +79,26 @@ export const AFFIXES: AffixDef[] = [
     id: 'burn_master',
     name: '灼热弹道',
     desc: `灼烧持续时间 +${Math.round((AFFIX_NUM.burnDur - 1) * 100)}%，灼烧伤害 +${Math.round((AFFIX_NUM.burnDmg - 1) * 100)}%。`,
+  },
+  {
+    id: 'blood_drain',
+    name: '嗜血铭文',
+    desc: `攻击命中时回复造成伤害 ${Math.round(AFFIX_NUM.bloodDrain * 100)}% 的生命值。`,
+  },
+  {
+    id: 'holy_shield',
+    name: '圣光护佑',
+    desc: `受到伤害后获得相当于最大生命 ${Math.round(AFFIX_NUM.holyShield * 100)}% 的护盾（8 秒冷却）。`,
+  },
+  {
+    id: 'thorns',
+    name: '荆棘反甲',
+    desc: `受到伤害时，将 ${Math.round(AFFIX_NUM.thorns * 100)}% 的伤害反弹给最近的敌人。`,
+  },
+  {
+    id: 'execute',
+    name: '处决者',
+    desc: `对生命低于 ${Math.round(AFFIX_NUM.executeHp * 100)}% 的敌人伤害 +${Math.round((AFFIX_NUM.executeMul - 1) * 100)}%。`,
   },
   {
     id: 'overcharge',

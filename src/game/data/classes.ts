@@ -20,6 +20,8 @@ export const BERSERKER_SKILLS = [
   'bbasic','bmountain','bcross','bhand','brage','bblade','bfury','bblood','bdeath','bcrash','bfrenzy',
 ] as const
 
+export const NEN_SKILLS = ['nbasic','ntiger','norb','nroar','norbit','nwave','nblade','nwind','ndome'] as const
+
 const launcherBase = emptyStats()
 launcherBase.hp = 680
 launcherBase.mp = 340
@@ -87,6 +89,18 @@ export const CLASSES: ClassDef[] = [
     preview: [],
     base: berserkerBase(),
     growth: { hp: 52, mp: 8, patk: 6, str: 4, defense: 1.4 },
+  },
+  {
+    id: 'nen',
+    name: '女气功师',
+    title: '气功',
+    weapon: '手套',
+    desc: '以念气为拳的格斗家。光之兵刃与风之气息双增益，龙虎拳突进，念力环绕护体，狮子吼解围，最后以聚念气功波收尾。',
+    playable: true,
+    skillIds: [...NEN_SKILLS],
+    preview: [],
+    base: (() => { const b = emptyStats(); b.hp = 700; b.mp = 320; b.patk = 36; b.str = 30; b.intel = 24; b.critRate = 0.06; b.defense = 11; return b })(),
+    growth: { hp: 46, mp: 13, patk: 6.8, str: 3, intel: 2.6, defense: 1.1 },
   },
   {
     id: 'elementalist',

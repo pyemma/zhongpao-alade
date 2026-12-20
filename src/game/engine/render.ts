@@ -871,6 +871,10 @@ function drawBullet(ctx: CanvasRenderingContext2D, b: Bullet, cam: number, time:
     drawVfx(ctx, 'slash', Math.floor(time * 12), p.sx, p.sy, 0.55, dir, 0.55, true)
     return
   }
+  if (b.skillId === 'norb') {
+    drawVfx(ctx, 'nen-orb', Math.floor(time * 14), p.sx, p.sy, 0.95, dir, 0.98, true)
+    return
+  }
   if (b.skillId === 'bblade') {
     // Thin piercing blood blade: long orange-red spear wave with a red wake.
     drawVfx(ctx, 'blood-slash-red', Math.floor(time * 14), p.sx - dir * 48, p.sy - 6, 0.78, dir, 0.75, true)

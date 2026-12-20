@@ -8,6 +8,7 @@ export interface SetPiece {
   flavor: string
   base: Partial<StatBlock>
   special?: import('../types').SpecialId
+  classId?: string
 }
 
 export interface SetDef {
@@ -25,6 +26,11 @@ export const SET_NUM = {
   quantumCd: 0.8,
   quantumRadius: 1.15,
   moltenBurn: 1.3,
+  bloodMul: 1.2,
+  bloodDrain: 0.03,
+  frenzyDur: 1.4,
+  healMul: 1.35,
+  holyMul: 1.22,
 }
 
 export const SETS: SetDef[] = [
@@ -36,6 +42,7 @@ export const SETS: SetDef[] = [
     pieces: [
       {
         setId: 'steel',
+        classId: 'launcher',
         slot: 'weapon',
         name: '钢铁洪流·灭世重炮',
         rarity: 'unique',
@@ -131,6 +138,50 @@ export const SETS: SetDef[] = [
         base: { critDmg: 0.1, patk: 14, skillAtk: 0.03 },
         special: 'overcharge',
       },
+    ],
+  },
+  {
+    id: 'bloodrage',
+    name: '血气狂怒',
+    two: `2件套：狂战士血气技能伤害 +${Math.round((SET_NUM.bloodMul - 1) * 100)}%。`,
+    three: `3件套：攻击命中吸血 ${Math.round(SET_NUM.bloodDrain * 100)}%，生命越低吸血越强。`,
+    pieces: [
+      { setId: 'bloodrage', classId: 'berserker', slot: 'weapon', name: '血气狂怒·鬼神巨剑', rarity: 'unique', flavor: '剑身上的血槽从未干涸。', base: { patk: 104, str: 20, critDmg: 0.08 }, special: 'blood_drain' },
+      { setId: 'bloodrage', classId: 'berserker', slot: 'top', name: '血气狂怒·敞怀长衣', rarity: 'unique', flavor: '伤口是这件衣服的纹章。', base: { hp: 170, defense: 14, str: 12 }, special: 'low_hp_sa' },
+      { setId: 'bloodrage', classId: 'berserker', slot: 'bottom', name: '血气狂怒·血纹长裤', rarity: 'unique', flavor: '裤脚的血纹会随心跳明暗。', base: { hp: 130, defense: 12, atkSpeed: 0.05 }, special: 'execute' },
+    ],
+  },
+  {
+    id: 'frenzyheart',
+    name: '暴走之心',
+    two: `2件套：暴走与狂暴之力持续时间 +${Math.round((SET_NUM.frenzyDur - 1) * 100)}%。`,
+    three: '3件套：双刀形态下普攻连招伤害 +15%。',
+    pieces: [
+      { setId: 'frenzyheart', classId: 'berserker', slot: 'bracelet', name: '暴走之心·鬼手环', rarity: 'unique', flavor: '鬼手戴上它之后安静了许多。', base: { patk: 24, critRate: 0.03, atkSpeed: 0.04 }, special: 'crit_cdr' },
+      { setId: 'frenzyheart', classId: 'berserker', slot: 'necklace', name: '暴走之心·狂血吊坠', rarity: 'unique', flavor: '吊坠里封着一滴不会凝固的血。', base: { skillAtk: 0.08, hp: 90, str: 10 }, special: 'blood_drain' },
+      { setId: 'frenzyheart', classId: 'berserker', slot: 'ring', name: '暴走之心·双刀指环', rarity: 'epic', flavor: '两把小刀在指环上交叉成十字。', base: { critRate: 0.045, critDmg: 0.13, atkSpeed: 0.04 }, special: 'execute' },
+    ],
+  },
+  {
+    id: 'holyguard',
+    name: '圣光庇护',
+    two: `2件套：治疗量 +${Math.round((SET_NUM.healMul - 1) * 100)}%。`,
+    three: '3件套：守护徽章护盾量 +50%。',
+    pieces: [
+      { setId: 'holyguard', classId: 'priest', slot: 'top', name: '圣光庇护·白银胸甲', rarity: 'unique', flavor: '胸甲上的十字会在黑暗中发光。', base: { hp: 190, defense: 20, intel: 14 }, special: 'holy_shield' },
+      { setId: 'holyguard', classId: 'priest', slot: 'bottom', name: '圣光庇护·蓝纹战袍', rarity: 'unique', flavor: '战袍下摆绣着祈祷文。', base: { hp: 140, defense: 15, mp: 60 }, special: 'thorns' },
+      { setId: 'holyguard', classId: 'priest', slot: 'shoes', name: '圣光庇护·朝圣战靴', rarity: 'unique', flavor: '走过的地方会留下淡淡的光。', base: { moveSpeed: 0.07, defense: 10, intel: 8 }, special: 'kill_heal' },
+    ],
+  },
+  {
+    id: 'judgment',
+    name: '审判之锤',
+    two: `2件套：忏悔之锤、正义审判、圣光十字伤害 +${Math.round((SET_NUM.holyMul - 1) * 100)}%。`,
+    three: '3件套：圣光技能命中时有概率降下小型审判光柱。',
+    pieces: [
+      { setId: 'judgment', classId: 'priest', slot: 'weapon', name: '审判之锤·裁决战锤', rarity: 'unique', flavor: '锤头里的圣光核心从未熄灭。', base: { patk: 98, intel: 22, skillAtk: 0.06 }, special: 'skill_explosion' },
+      { setId: 'judgment', classId: 'priest', slot: 'bracelet', name: '审判之锤·圣痕护腕', rarity: 'unique', flavor: '护腕内侧刻着审判祷言。', base: { patk: 20, critRate: 0.03, intel: 10 }, special: 'chain_lightning' },
+      { setId: 'judgment', classId: 'priest', slot: 'ring', name: '审判之锤·天平指环', rarity: 'epic', flavor: '天平倾斜的那一刻，审判落下。', base: { critRate: 0.04, critDmg: 0.12, skillAtk: 0.05 }, special: 'execute' },
     ],
   },
 ]

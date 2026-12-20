@@ -30,6 +30,7 @@ async function load(): Promise<void> {
   await installPriest()
   await installBerserker()
   await installBerserkerDual()
+  await installNen()
   if (hero) return
   installGunner(await loadImage('/assets/gunner.png'))
 }
@@ -234,11 +235,43 @@ async function installBerserkerDual(): Promise<void> {
   LOOPS['berserkerDual.hurt']={key:'berserkerDual.hurt',n:hit.length,fps:14}
 }
 
+export const NEN_ART = { scale: 1.0, crown: 148 }
+
+/** Generated female nen master strips in `public/assets/nen-v2/` (192x160, anchor 96,156). */
+async function installNen(): Promise<void> {
+  const names = ['idle','run','dash','jump','fall','channel','cast','attack','strike','hit','death','victory'] as const
+  let sheets: HTMLImageElement[]
+  try { sheets = await Promise.all(names.map((name) => loadImage(`/assets/nen-v2/${name}.png`))) } catch { return }
+  const [idle,run,dash,jump,fall,channel,cast,attack,strike,hit,death,victory] = sheets.map((img) => strip(img,192,img.width/192,{ax:96,ay:156},160))
+  registerRow('nen.idle',idle); registerRow('nen.run',run); registerRow('nen.dash',dash)
+  registerRow('nen.jump',jump); registerRow('nen.fall',fall); registerRow('nen.channel',channel)
+  registerRow('nen.cast',cast); registerRow('nen.kick',attack); registerRow('nen.strike',strike)
+  registerRow('nen.hurt',hit); registerRow('nen.down',death); registerRow('nen.victory',victory)
+  assets.register('nen.down',death[death.length-1])
+  assets.register('nen.run1',run[0]); assets.register('nen.run2',run[Math.min(2,run.length-1)])
+  assets.register('nen.fire',cast[0])
+  const crown=Math.max(1,idle[0].ay-idle[0].top); NEN_ART.scale=148/crown; NEN_ART.crown=crown
+  LOOPS['nen.idle']={key:'nen.idle',n:idle.length,fps:8}
+  LOOPS['nen.run1']={key:'nen.run',n:run.length,fps:13}
+  LOOPS['nen.run2']={key:'nen.run',n:run.length,fps:13}
+  LOOPS['nen.dash']={key:'nen.dash',n:dash.length,fps:16}
+  LOOPS['nen.fire']={key:'nen.cast',n:cast.length,fps:9}
+  LOOPS['nen.channel']={key:'nen.channel',n:channel.length,fps:9}
+  LOOPS['nen.jump']={key:'nen.jump',n:jump.length,fps:8}
+  LOOPS['nen.fall']={key:'nen.fall',n:fall.length,fps:8}
+  LOOPS['nen.hurt']={key:'nen.hurt',n:hit.length,fps:14}
+}
+
+export function nenArt(): boolean {
+  return profile.classId === 'nen' && assets.has('nen.idle.0')
+}
+
 export function berserkerArt(): boolean {
   return profile.classId === 'berserker' && assets.has('berserker.idle.0')
 }
 
-export function bodyKey(): 'player' | 'priest' | 'berserker' {
+export function bodyKey(): 'player' | 'priest' | 'berserker' | 'nen' {
+  if (nenArt()) return 'nen'
   if (berserkerArt()) return 'berserker'
   if (priestArt()) return 'priest'
   return 'player'
@@ -257,7 +290,7 @@ export function bodyPose(base: string): string {
 }
 
 export function bodyScale(): number {
-  return berserkerArt() ? BERSERKER.scale : priestArt() ? PRIEST.scale : LAUNCHER.scale
+  return nenArt() ? NEN_ART.scale : berserkerArt() ? BERSERKER.scale : priestArt() ? PRIEST.scale : LAUNCHER.scale
 }
 
 export function rowLen(key: string): number {
@@ -382,6 +415,12 @@ async function installMonsters(): Promise<void> {
     { file: 'sentry', key: 'enemy.sentry', id: 'sentry', target: 104, radius: 24 },
     { file: 'guard', key: 'enemy.guard', id: 'mech_guard', target: 158, radius: 30 },
     { file: 'boss-mech', key: 'enemy.boss_mech', id: 'boss_mech', target: 196, radius: 42 },
+    { file: 'bloom', key: 'enemy.bloom', id: 'poison_bloom', target: 132, radius: 24 },
+    { file: 'assassin', key: 'enemy.assassin', id: 'shadow_assassin', target: 104, radius: 18 },
+    { file: 'golem', key: 'enemy.golem', id: 'rock_golem', target: 168, radius: 34 },
+    { file: 'drone', key: 'enemy.drone', id: 'arc_drone', target: 84, radius: 18 },
+    { file: 'flamer', key: 'enemy.flamer', id: 'furnace_flamer', target: 150, radius: 28 },
+    { file: 'aegis', key: 'enemy.aegis', id: 'aegis_mech', target: 150, radius: 30 },
   ] as const
   let sheets: HTMLImageElement[]
   try {

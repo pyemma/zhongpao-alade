@@ -200,6 +200,30 @@ export const ENEMIES: Record<string, EnemyDef> = {
     sprite: 'enemy.boss_mech',
     scale: 1.9,
   },
+  poison_bloom: {
+    id: 'poison_bloom', name: '毒雾花妖', ai: 'spitter', hp: 980, atk: 66, defense: 14,
+    speed: 58, radius: 22, height: 44, elite: true, sprite: 'enemy.bloom', scale: 1.8,
+  },
+  shadow_assassin: {
+    id: 'shadow_assassin', name: '暗影刺客', ai: 'assassin', hp: 760, atk: 92, defense: 10,
+    speed: 138, radius: 16, height: 36, elite: true, sprite: 'enemy.assassin', scale: 1.75,
+  },
+  rock_golem: {
+    id: 'rock_golem', name: '巨岩傀儡', ai: 'golem', hp: 3400, atk: 104, defense: 42,
+    speed: 46, radius: 32, height: 58, elite: true, sprite: 'enemy.golem', scale: 1.9,
+  },
+  arc_drone: {
+    id: 'arc_drone', name: '电弧无人机', ai: 'drone', hp: 680, atk: 64, defense: 12,
+    speed: 104, radius: 16, height: 30, elite: true, sprite: 'enemy.drone', scale: 1.7,
+  },
+  furnace_flamer: {
+    id: 'furnace_flamer', name: '熔炉喷火机', ai: 'flamer', hp: 1900, atk: 58, defense: 30,
+    speed: 56, radius: 26, height: 50, elite: true, sprite: 'enemy.flamer', scale: 1.8,
+  },
+  aegis_mech: {
+    id: 'aegis_mech', name: '盾卫机兵', ai: 'aegis', hp: 2600, atk: 82, defense: 38,
+    speed: 52, radius: 28, height: 52, elite: true, sprite: 'enemy.aegis', scale: 1.8,
+  },
 }
 
 export function getEnemy(id: string): EnemyDef {

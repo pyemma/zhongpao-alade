@@ -72,6 +72,7 @@ export interface Binds {
 export function binds(wasd: boolean, classId = 'launcher'): Binds {
   if (classId === 'priest') return priestBinds(wasd)
   if (classId === 'berserker') return berserkerBinds(wasd)
+  if (classId === 'nen') return nenBinds(wasd)
   if (!wasd) {
     return {
       left: 'ArrowLeft',
@@ -190,11 +191,29 @@ function berserkerBinds(wasd: boolean): Binds {
   }
 }
 
+function nenBinds(wasd: boolean): Binds {
+  const move = wasd
+    ? { left: 'KeyA', right: 'KeyD', up: 'KeyW', down: 'KeyS' }
+    : { left: 'ArrowLeft', right: 'ArrowRight', up: 'ArrowUp', down: 'ArrowDown' }
+  return {
+    ...move,
+    attack: 'KeyX',
+    jump: 'KeyC',
+    kick: 'KeyZ',
+    skills: wasd
+      ? { norb:'Digit1', nroar:'Digit2', norbit:'Digit3', nwave:'KeyF', nblade:'KeyQ', nwind:'KeyR', ndome:'KeyE' }
+      : { norb:'KeyA', nroar:'KeyS', norbit:'KeyD', nwave:'KeyF', nblade:'KeyQ', nwind:'KeyW', ndome:'KeyE' },
+    buff: 'Space',
+    pickup: 'KeyG',
+    pause: 'Escape',
+  }
+}
+
 export function labelFor(id: string, wasd: boolean): string {
-  const b = binds(wasd, id.startsWith('h') ? 'priest' : id.startsWith('b') && id !== 'basic' && id !== 'buff' ? 'berserker' : 'launcher')
-  if (id === 'basic' || id === 'hbasic' || id === 'bbasic') return keyLabel(b.attack)
-  if (id === 'kick' || id === 'hstrike' || id === 'bmountain') return keyLabel(b.kick)
-  if (id === 'buff' || id === 'hbless' || id === 'bfrenzy') return keyLabel(b.buff)
+  const b = binds(wasd, id.startsWith('h') ? 'priest' : id.startsWith('n') ? 'nen' : id.startsWith('b') && id !== 'basic' && id !== 'buff' ? 'berserker' : 'launcher')
+  if (id === 'basic' || id === 'hbasic' || id === 'bbasic' || id === 'nbasic') return keyLabel(b.attack)
+  if (id === 'kick' || id === 'hstrike' || id === 'bmountain' || id === 'ntiger') return keyLabel(b.kick)
+  if (id === 'buff' || id === 'hbless' || id === 'bfrenzy' || id === 'nblade') return keyLabel(b.buff)
   return keyLabel(b.skills[id] ?? '')
 }
 
@@ -254,6 +273,23 @@ export const BERSERKER_HELP: { name: string; normal: string; wasd: string }[] = 
   { name: '暂停', normal: 'Esc', wasd: 'Esc' },
 ]
 
+export const NEN_HELP: { name: string; normal: string; wasd: string }[] = [
+  { name: '移动', normal: '方向键', wasd: 'W A S D' },
+  { name: '冲刺', normal: '双击 ← / →', wasd: '双击 A / D' },
+  { name: '念气连打', normal: 'X', wasd: 'X' },
+  { name: '跳跃', normal: 'C', wasd: 'C' },
+  { name: '龙虎拳', normal: 'Z', wasd: 'Z' },
+  { name: '念气波', normal: 'A', wasd: '1' },
+  { name: '狮子吼', normal: 'S', wasd: '2' },
+  { name: '念力环绕', normal: 'D', wasd: '3' },
+  { name: '聚念气功波', normal: 'F（蓄力）', wasd: 'F（蓄力）' },
+  { name: '光之兵刃', normal: 'Q / 空格', wasd: 'Q / 空格' },
+  { name: '风之气息', normal: 'W', wasd: 'R' },
+  { name: '念气罩', normal: 'E', wasd: 'E' },
+  { name: '拾取', normal: 'G', wasd: 'G' },
+  { name: '暂停', normal: 'Esc', wasd: 'Esc' },
+]
+
 export function controlHelp(classId: string): { name: string; normal: string; wasd: string }[] {
-  return classId === 'priest' ? PRIEST_HELP : classId === 'berserker' ? BERSERKER_HELP : CONTROL_HELP
+  return classId === 'priest' ? PRIEST_HELP : classId === 'berserker' ? BERSERKER_HELP : classId === 'nen' ? NEN_HELP : CONTROL_HELP
 }

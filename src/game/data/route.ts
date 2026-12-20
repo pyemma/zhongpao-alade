@@ -17,9 +17,9 @@ interface Kit {
 
 const FOREST: Kit = {
   fodder: ['goblin_spear', 'goblin_gun', 'goblin_leaper'],
-  ranged: ['goblin_gun', 'goblin_mortar'],
-  rush: ['goblin_spear', 'goblin_leaper'],
-  elite: ['minotaur'],
+  ranged: ['goblin_gun', 'goblin_mortar', 'poison_bloom'],
+  rush: ['goblin_spear', 'goblin_leaper', 'shadow_assassin'],
+  elite: ['minotaur', 'rock_golem', 'shadow_assassin'],
   support: ['goblin_shaman'],
   boss: 'boss_goblin',
   names: ['藤蔓外缘', '崩塌回廊', '兽骨祭场', '雾沼岔路', '断桥哨所', '朽木坑道', '骨火空地', '低语树洞'],
@@ -28,9 +28,9 @@ const FOREST: Kit = {
 
 const FACTORY: Kit = {
   fodder: ['suicide', 'sentry', 'mine_pod'],
-  ranged: ['sentry', 'sentry_sniper'],
-  rush: ['suicide', 'mine_pod'],
-  elite: ['mech_guard'],
+  ranged: ['sentry', 'sentry_sniper', 'arc_drone'],
+  rush: ['suicide', 'mine_pod', 'arc_drone'],
+  elite: ['mech_guard', 'furnace_flamer', 'aegis_mech'],
   support: ['repair_rig'],
   boss: 'boss_mech',
   names: ['组装通道', '熔炉回廊', '护卫机库', '冷却管井', '弹舱斜坡', '废料坡道', '加压廊', '检修夹层'],

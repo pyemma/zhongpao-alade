@@ -276,7 +276,7 @@ function ItemDetail({
     <div className="detail">
       <h3 style={{ color: RARITY_COLOR[item.rarity] }}>{displayName(item)}</h3>
       <p className="meta">
-        {RARITY_LABEL[item.rarity]} · {SLOT_LABEL[item.slot]} · 等级 {item.level}
+        {RARITY_LABEL[item.rarity]} · {SLOT_LABEL[item.slot]} · 等级 {item.level}{item.classId ? ` · ${item.classId === 'berserker' ? '狂战士' : item.classId === 'priest' ? '圣职' : item.classId === 'nen' ? '女气功师' : '枪炮师'}专属` : ''}
         {where !== 'bag' ? ' · 已装备' : ''}
       </p>
       {item.flavor && <p className="flavor">{item.flavor}</p>}

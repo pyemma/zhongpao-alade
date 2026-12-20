@@ -14,6 +14,14 @@ export interface Mods {
   burnMul: number
   flameFreeMove: boolean
   burnSpread: boolean
+  bloodMul: number
+  bloodDrain: number
+  frenzyDur: number
+  dualBasicMul: number
+  healMul: number
+  guardMul: number
+  holyMul: number
+  judgmentPillar: boolean
   affixes: Set<SpecialId>
 }
 
@@ -53,6 +61,10 @@ export function modsFrom(equip: Record<EquipSlot, Item | null>, sets: Record<str
   const steel = sets.steel ?? 0
   const quantum = sets.quantum ?? 0
   const molten = sets.molten ?? 0
+  const bloodrage = sets.bloodrage ?? 0
+  const frenzyheart = sets.frenzyheart ?? 0
+  const holyguard = sets.holyguard ?? 0
+  const judgment = sets.judgment ?? 0
   return {
     gatlingMul: steel >= 2 ? SET_NUM.steelGatling : 1,
     heavySkill: steel >= 3 ? SET_NUM.steelHeavy : 0,
@@ -62,6 +74,14 @@ export function modsFrom(equip: Record<EquipSlot, Item | null>, sets: Record<str
     burnMul: molten >= 2 ? SET_NUM.moltenBurn : 1,
     flameFreeMove: molten >= 3,
     burnSpread: molten >= 3,
+    bloodMul: bloodrage >= 2 ? SET_NUM.bloodMul : 1,
+    bloodDrain: bloodrage >= 3 ? SET_NUM.bloodDrain : 0,
+    frenzyDur: frenzyheart >= 2 ? SET_NUM.frenzyDur : 1,
+    dualBasicMul: frenzyheart >= 3 ? 1.15 : 1,
+    healMul: holyguard >= 2 ? SET_NUM.healMul : 1,
+    guardMul: holyguard >= 3 ? 1.5 : 1,
+    holyMul: judgment >= 2 ? SET_NUM.holyMul : 1,
+    judgmentPillar: judgment >= 3,
     affixes,
   }
 }

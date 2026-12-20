@@ -27,6 +27,10 @@ export type SpecialId =
   | 'skill_explosion'
   | 'burn_master'
   | 'overcharge'
+  | 'blood_drain'
+  | 'holy_shield'
+  | 'thorns'
+  | 'execute'
 
 export type Element = 'phys' | 'fire' | 'light' | 'elec'
 
@@ -58,6 +62,8 @@ export interface Item {
   level: number
   enhance: number
   setId?: string
+  /** Weapon class lock; undefined = usable by every class. */
+  classId?: string
   base: Partial<StatBlock>
   affixes: AffixLine[]
   special?: SpecialId
@@ -94,7 +100,7 @@ export interface ClassDef {
 export interface EnemyDef {
   id: string
   name: string
-  ai: 'melee' | 'ranged' | 'suicide' | 'charger' | 'mortar' | 'leaper' | 'support' | 'sniper' | 'mine' | 'boss_goblin' | 'boss_mech'
+  ai: 'melee' | 'ranged' | 'suicide' | 'charger' | 'mortar' | 'leaper' | 'support' | 'sniper' | 'mine' | 'spitter' | 'assassin' | 'golem' | 'drone' | 'flamer' | 'aegis' | 'boss_goblin' | 'boss_mech'
   hp: number
   atk: number
   defense: number
