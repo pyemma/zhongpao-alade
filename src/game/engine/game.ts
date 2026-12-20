@@ -189,6 +189,7 @@ export class Game implements AiCtx {
   deathT = 0
   bladeT = 0
   windT = 0
+  tigerT = 0
   orbitT = 0
   orbitTick = 0
   domeT = 0
@@ -305,9 +306,6 @@ export class Game implements AiCtx {
     this.auraT = 0
     this.honorT = 0
     this.frenzyT = 0
-    this.bladeT = 0
-    this.windT = 0
-    this.orbitT = 0
     this.domeT = 0
     this.furyT = 0
     this.comboNext = 0
@@ -383,8 +381,14 @@ export class Game implements AiCtx {
     }
     if (p.hitstun > 0) return `${body}.hurt`
     const a = this.action
-    if (a && ['kick','hstrike','hbasic','hpillar','hcross','horb','bbasic','bmountain','bcross','bhand','brage','bblade','bcrash'].includes(a.skillId)) {
+    if (a && ['kick','hstrike','hbasic','hpillar','hcross','horb','bbasic','bmountain','bcross','bhand','brage','bblade','bcrash','nbasic','norb','nroar','nwave'].includes(a.skillId)) {
       const heavy = (body === 'priest' && ['hstrike','hpillar','hcross','horb'].includes(a.skillId)) || ((body === 'berserker' || body === 'berserkerDual') && ['bmountain','brage','bcrash'].includes(a.skillId)) || (body === 'nen' && ['ntiger','nroar'].includes(a.skillId))
+      if (body === 'nen' && a.skillId === 'nbasic') {
+        const u = clamp(a.t / Math.max(0.01, a.dur), 0, 0.999)
+        const row = this.tigerT > 0 && assets.has('nenTiger.kick.0') ? 'nenTiger.kick' : 'nen.kick'
+        const frame = a.step * 2 + (u < 0.42 ? 0 : 1)
+        return `${row}.${frame}`
+      }
       if (body === 'berserker' || body === 'berserkerDual') {
         const u = clamp(a.t / Math.max(0.01, a.dur), 0, 0.999)
         if (a.skillId === 'bbasic') {
@@ -416,7 +420,7 @@ export class Game implements AiCtx {
       }
       return 'player.bare'
     }
-    if (a && ((body === 'priest' && ['hbless','hheal','hguard','hfort','hswift','hmight','hhonor','haura'].includes(a.skillId)) || ((body === 'berserker' || body === 'berserkerDual') && ['bfrenzy','bfury','bblood','bdeath'].includes(a.skillId)) || (body === 'nen' && ['nblade','nwind','norbit','ndome'].includes(a.skillId)))) {
+    if (a && ((body === 'priest' && ['hbless','hheal','hguard','hfort','hswift','hmight','hhonor','haura'].includes(a.skillId)) || ((body === 'berserker' || body === 'berserkerDual') && ['bfrenzy','bfury','bblood','bdeath'].includes(a.skillId)) || (body === 'nen' && ['nblade','nwind','norbit','ndome','ntiger'].includes(a.skillId)))) {
       const n = rowLen(`${body}.channel`)
       if (n > 1) return `${body}.channel.${Math.min(n - 1, Math.floor((a.t / Math.max(0.01, a.dur)) * n))}`
       return `${body}.channel`
@@ -595,6 +599,7 @@ export class Game implements AiCtx {
     if (p.hp <= 0) {
       p.hp = 0
       p.dead = true
+      this.bladeT = 0; this.windT = 0; this.orbitT = 0; this.tigerT = 0
       this.phase = 'dead'
       this.action = null
       audio.setFlame(false)
@@ -3048,16 +3053,13 @@ export class Game implements AiCtx {
     if (this.bloodT > 0) this.bloodT -= dt
     if (this.deathT > 0) this.deathT -= dt
     if (this.bladeT > 0) {
-      this.bladeT -= dt
       if (Math.random() < 0.5) this.fx({ x:p.x+rand(-26,26), z:p.z+rand(-10,10), y:rand(4,76), vx:rand(-24,24), vy:rand(50,140), color:Math.random()>0.4?'#ffd36a':'#fff6d0', life:0.3, size:3 })
     }
     if (this.windT > 0) {
-      this.windT -= dt
       if (Math.random() < 0.6) this.fx({ x:p.x+rand(-36,36), z:p.z+rand(-14,14), y:rand(2,60), vx:-p.facing*rand(60,160), vy:rand(-10,40), color:'#b6ffd8', life:0.28, size:2 })
     }
     if (this.domeT > 0) this.domeT -= dt
     if (this.orbitT > 0) {
-      this.orbitT -= dt
       this.orbitTick -= dt
       // Three nen orbs circle the body; stamp them so they read in game.
       for (let i = 0; i < 3; i++) {
@@ -3100,6 +3102,7 @@ export class Game implements AiCtx {
       { id: 'nwind', name: '风之气息', t: this.windT, color: '#b6ffd8' },
       { id: 'norbit', name: '念力环绕', t: this.orbitT, color: '#ffb15a' },
       { id: 'ndome', name: '念气罩', t: this.domeT, color: '#ffe08a' },
+      { id: 'ntiger', name: '龙虎拳', t: this.tigerT, color: '#ffb15a' },
     ]
     return rows.filter((row) => row.t > 0)
   }
@@ -3845,14 +3848,15 @@ export class Game implements AiCtx {
       a.allowJump = true
       const p = this.player
       p.x = clamp(p.x + p.facing * [34, 34, 40, 52][a.step], 56, ROOM_W - 56)
-      this.bloodSwing([186, 186, 200, 228][a.step], finisher ? 92 : 82, {
-        coeff: NEN.basic[a.step], element: 'light', skillId: 'nbasic', basic: true,
+      const tiger = this.tigerT > 0
+      this.bloodSwing([186, 186, 200, 228][a.step] + (tiger ? NEN.tiger.reach : 0), (finisher ? 92 : 82) + (tiger ? 16 : 0), {
+        coeff: NEN.basic[a.step] * (tiger ? NEN.tiger.coeff : 1), element: 'light', skillId: 'nbasic', basic: true,
         knock: [40, 48, 70, 220][a.step], launch: [0, 0, 260, 640][a.step],
         hitstun: finisher ? 0.55 : 0.38, hitstop: [0.035, 0.035, 0.05, 0.1][a.step],
         shake: [0.2, 0.22, 0.32, 0.66][a.step],
       })
-      this.stamp(finisher ? 'nen-roar' : 'nen-orb', p.x + p.facing * 86, p.z, p.y + 48, 0.3, finisher ? 0.72 : 0.62, true, p.facing)
-      if (this.bladeT > 0) this.stamp('nen-tiger', p.x + p.facing * 96, p.z, p.y + 52, 0.26, 0.66, true, p.facing)
+      if (!tiger) this.stamp(finisher ? 'nen-roar' : 'nen-orb', p.x + p.facing * 86, p.z, p.y + 48, 0.3, finisher ? 0.72 : 0.62, true, p.facing)
+      if (this.bladeT > 0 && !tiger) this.stamp('nen-tiger', p.x + p.facing * 96, p.z, p.y + 52, 0.26, 0.66, true, p.facing)
       audio.kick()
     }
     if (a.queue && a.step < 3 && a.t >= a.dur * 0.55) { this.startNenBasic(a.step + 1); return }
@@ -3873,10 +3877,12 @@ export class Game implements AiCtx {
     if (!this.spend(def.mp)) return
     this.startCd(id, def.cd)
     const p = this.player
-    if (id === 'nblade' || id === 'nwind' || id === 'norbit' || id === 'ndome') {
-      if (id === 'nblade') this.bladeT = NEN.blade.dur
-      if (id === 'nwind') this.windT = NEN.wind.dur
-      if (id === 'norbit') { this.orbitT = NEN.orbit.dur; this.orbitTick = 0 }
+    if (id === 'nblade' || id === 'nwind' || id === 'norbit' || id === 'ndome' || id === 'ntiger') {
+      const ON = 9999
+      if (id === 'nblade') this.bladeT = this.bladeT > 0 ? 0 : ON
+      if (id === 'nwind') this.windT = this.windT > 0 ? 0 : ON
+      if (id === 'ntiger') this.tigerT = this.tigerT > 0 ? 0 : ON
+      if (id === 'norbit') { this.orbitT = this.orbitT > 0 ? 0 : ON; this.orbitTick = 0 }
       if (id === 'ndome') {
         this.domeT = NEN.dome.dur
         this.shield = Math.max(this.shield, Math.round(p.maxHp * NEN.dome.absorb))
@@ -3884,12 +3890,13 @@ export class Game implements AiCtx {
       }
       this.buffPop = 0.4
       audio.buff()
-      this.floatText(p.x, p.z, p.y + 78, def.name, id === 'nwind' ? '#b6ffd8' : '#ffd36a', 17)
+      const nowOn = id === 'nblade' ? this.bladeT > 0 : id === 'nwind' ? this.windT > 0 : id === 'ntiger' ? this.tigerT > 0 : id === 'norbit' ? this.orbitT > 0 : true
+      this.floatText(p.x, p.z, p.y + 78, nowOn ? def.name : `${def.name} 关闭`, id === 'nwind' ? '#b6ffd8' : '#ffd36a', 17)
       this.stamp(id === 'ndome' ? 'ring' : 'nen-orb', p.x, p.z, p.y + 46, 0.55, id === 'ndome' ? 1.5 : 1.1, true, p.facing)
       this.action = { kind: 'recoil', skillId: id, t: 0, dur: 0.42, step: 0, fired: true, queue: false, cancelable: false, allowJump: false, allowMove: false, superArmor: true, shot: 0 }
       return
     }
-    const dur = id === 'ntiger' ? 0.78 : id === 'nroar' ? 0.66 : id === 'nwave' ? 1.85 : 0.42
+    const dur = id === 'nroar' ? 0.66 : id === 'nwave' ? 1.85 : 0.42
     this.action = { kind: 'recoil', skillId: id, t: 0, dur, step: 0, fired: false, queue: false, cancelable: false, allowJump: false, allowMove: false, superArmor: id !== 'norb', shot: 0 }
     if (id === 'nwave') this.floatText(p.x, p.z, p.y + 84, '聚念气功波', '#ffd36a', 18)
   }
@@ -3897,21 +3904,7 @@ export class Game implements AiCtx {
   private tickNenSkill(a: ActionState, dt: number): void {
     const p = this.player
     const id = a.skillId
-    if (id === 'ntiger') {
-      const times = [0.16, 0.38, 0.6]
-      while (a.shot < 3 && a.t >= times[a.shot]) {
-        const last = a.shot === 2
-        p.x = clamp(p.x + p.facing * 64, 56, ROOM_W - 56)
-        this.bloodSwing(224, 92, {
-          coeff: NEN.tiger.coeff * (last ? 1.35 : 1), element: 'light', skillId: id,
-          knock: last ? 260 : 60, launch: last ? 620 : 120, hitstun: 0.45,
-          hitstop: last ? 0.1 : 0.05, shake: last ? 0.72 : 0.4,
-        })
-        this.stamp(last ? 'nen-dragon' : 'nen-tiger', p.x + p.facing * 104, p.z, p.y + 50, 0.38, last ? 1.05 : 0.95, true, p.facing)
-        audio.kick()
-        a.shot++
-      }
-    } else if (id === 'norb') {
+    if (id === 'norb') {
       if (!a.fired && a.t >= 0.18) {
         a.fired = true
         this.bullets.push(this.makeBullet({

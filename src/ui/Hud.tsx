@@ -84,7 +84,7 @@ export function Hud({ snap }: { snap: GameSnap }) {
           {snap.auras.map((aura) => (
             <div key={aura.id} className="buff" title={aura.name} style={{ borderColor: aura.color }}>
               <PixIcon id={`skill.${aura.id}`} size={22} />
-              <i>{aura.t.toFixed(0)}</i>
+              <i>{aura.t > 900 ? '∞' : aura.t.toFixed(0)}</i>
             </div>
           ))}
           {snap.sa && <span className="tag-sa">霸体</span>}
