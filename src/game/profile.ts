@@ -463,6 +463,12 @@ export class Profile {
     this.clears = data.clears ?? {}
     this.bestRank = data.bestRank ?? {}
     this.skillLevels = data.skillLevels ?? {}
+    // Skill renames: carry invested points to the replacement skill instead of trapping them.
+    const nenLevels = this.skillLevels.nen
+    if (nenLevels?.ndragon) {
+      nenLevels.nlotus = Math.max(nenLevels.nlotus ?? 0, nenLevels.ndragon)
+      delete nenLevels.ndragon
+    }
   }
 
   save(): void {
