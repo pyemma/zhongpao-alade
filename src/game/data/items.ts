@@ -2,7 +2,7 @@ import { uid } from '../consts'
 import type { AffixLine, EquipSlot, Item, Rarity, SpecialId, StatBlock, StatKey } from '../types'
 import { emptyStats } from '../types'
 import { AFFIXES } from './affixes'
-import { allPieces, type SetPiece } from './sets'
+import { SETS, allPieces, type SetPiece } from './sets'
 import { INFINITY_PIECES, INFINITY_SET_ID, MYTHICS } from './progression'
 
 export const RARITY_MUL: Record<Rarity, number> = {
@@ -188,9 +188,10 @@ export function createRandomItem(opts: {
   const slots: EquipSlot[] = ['weapon', 'top', 'bottom', 'shoes', 'bracelet', 'necklace', 'ring']
   const slot = opts.slot ?? pick(rng, slots)
   if (rarity === 'mythic') {
-    const def = pick(rng, MYTHICS)
+    const mythicPool = MYTHICS.filter((m) => m.slot !== 'weapon' || m.classId === owner)
+    const def = pick(rng, mythicPool.length ? mythicPool : MYTHICS)
     return craftItem({
-      name: def.name, slot: def.slot, rarity, level: opts.level,
+      name: def.name, slot: def.slot, rarity, level: opts.level, classId: def.slot === 'weapon' ? owner : undefined,
       base: baseFor(def.slot, rarity, opts.level, owner),
       affixes: rollAffixes(rng, rarity, opts.level),
       special: def.special, flavor: def.flavor, icon: def.icon,
@@ -207,14 +208,14 @@ export function createRandomItem(opts: {
       flavor: '集齐全部七件，无限之力才会苏醒。', icon: def.icon,
     })
   }
-  const dropClass = rng() < 0.7 ? owner : pick(rng, classes)
+  const dropClass = rng() < 0.85 ? owner : pick(rng, classes)
   if (rarity !== 'common' && rng() < 0.3) {
-    const pieces = allPieces().filter((p) => p.slot === slot && (p.classId === dropClass || !p.classId))
+    const pieces = allPieces().filter((p) => p.slot === slot && (p.classId ?? SETS.find((x) => x.id === p.setId)?.classId) === dropClass)
     if (pieces.length) return fromPiece(pick(rng, pieces), opts.level, rng, rarity)
   }
   const noun = slot === 'weapon' ? pick(rng, WEAPON_NOUN[dropClass]) : pick(rng, NOUN[slot])
   const EPIC_NAME: Record<EquipSlot, string> = {
-    weapon: '史诗·裁决重炮', top: '史诗·荣耀战衣', bottom: '史诗·铁壁护腿', shoes: '史诗·疾风之翼',
+    weapon: { launcher: '史诗·裁决重炮', berserker: '史诗·裁决巨剑', priest: '史诗·裁决战锤', nen: '史诗·裁决臂铠' }[dropClass] ?? '史诗·裁决之器', top: '史诗·荣耀战衣', bottom: '史诗·铁壁护腿', shoes: '史诗·疾风之翼',
     bracelet: '史诗·血玉手镯', necklace: '史诗·深海之心', ring: '史诗·翡翠君王',
   }
   const name = rarity === 'epic' ? EPIC_NAME[slot] : `${pick(rng, PREFIX[rarity])}·${noun}`
@@ -245,7 +246,7 @@ function fromPiece(piece: SetPiece, level: number, rng: () => number, rarity: Ra
     rarity: useRarity,
     level,
     setId: piece.setId,
-    classId: piece.classId,
+    classId: piece.classId ?? SETS.find((x) => x.id === piece.setId)?.classId,
     base: scaled,
     affixes: rollAffixes(rng, useRarity, level).slice(0, 2),
     special: piece.special,
