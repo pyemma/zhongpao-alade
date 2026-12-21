@@ -337,13 +337,13 @@ export const SKILLS: Record<string, SkillDef> = {
   bcrash: { id:'bcrash', name:'崩山裂地斩', detail:'高高跃起后以巨剑崩裂大地，血气岩浆从裂缝中喷涌，范围内的敌人被击飞。霸体。', mp:BLOOD.crash.mp, cd:BLOOD.crash.cd, cast:'instant', element:'phys', heavy:true, coeff:BLOOD.crash.coeff },
   nbasic: { id:'nbasic', name:'念气连打', detail:'掌、掌、双掌推、旋风踢四连击，每一击都向前压步。开启【光之兵刃】后拳脚附带光属性念气，伤害与暴击提高。', mp:0, cd:0, cast:'basic', element:'light', heavy:false, coeff:NEN.basic[3] },
   ntiger: { id:'ntiger', name:'龙虎拳', detail:'持续型增益（开关）：开启后普攻化作龙虎拳，拳头附带巨大虎头/龙首念气，普攻伤害 +45%、攻击范围大幅增加。再按一次关闭，死亡时消失。', mp:NEN.tiger.mp, cd:NEN.tiger.cd, cast:'buff', element:'light', heavy:false, coeff:NEN.tiger.coeff },
-  nlotus: { id:'nlotus', name:'念印幻流破', detail:'三觉主动（100级）：真·念帝结念印召唤双龙幻流，双龙盘旋焚毁周围后与念帝合力打出天地开辟的最后一击。双段伤害，霸体。', mp:NEN.lotus.mp, cd:NEN.lotus.cd, cast:'instant', element:'light', heavy:true, coeff:NEN.lotus.coeff },
-  nroar: { id:'nroar', name:'狮子吼', detail:'以念气发出狮吼冲击波，震飞并眩晕周围所有敌人。被围时的解围神技，霸体。', mp:NEN.roar.mp, cd:NEN.roar.cd, cast:'instant', element:'light', heavy:true, coeff:NEN.roar.coeff },
+  nlotus: { id:'nlotus', name:'念印幻流破', detail:'三觉主动（100级）：真·念帝结念印召唤双龙幻流，双龙盘旋焚毁周围后与念帝合力打出天地开辟的最后一击。双段伤害，霸体。可蓄力：按住技能键蓄力，松开释放，满蓄伤害 ×1.8、范围 ×1.5。', mp:NEN.lotus.mp, cd:NEN.lotus.cd, cast:'instant', element:'light', heavy:true, coeff:NEN.lotus.coeff },
+  nroar: { id:'nroar', name:'狮子吼', detail:'以念气发出狮吼冲击波，震飞并眩晕周围所有敌人。被围时的解围神技，霸体。可蓄力：按住蓄力松开释放，满蓄伤害 ×1.8、范围 ×1.5。', mp:NEN.roar.mp, cd:NEN.roar.cd, cast:'instant', element:'light', heavy:true, coeff:NEN.roar.coeff },
   norbit: { id:'norbit', name:'念力环绕', detail:'持续型增益（开关）：三枚念气珠环绕自身，持续灼伤靠近的敌人，直到再次按下关闭或死亡。贴身打连招时收益最高。', mp:NEN.orbit.mp, cd:NEN.orbit.cd, cast:'buff', element:'light', heavy:false, coeff:NEN.orbit.coeff },
-  nwave: { id:'nwave', name:'聚念气功波', detail:'最终大招：聚气后双掌推出龙形念气洪流，贯穿全屏、毁灭沿途一切。蓄力期间霸体，蓄满自动释放。', mp:NEN.wave.mp, cd:NEN.wave.cd, cast:'charge', element:'light', heavy:true, coeff:NEN.wave.coeff },
+  nwave: { id:'nwave', name:'聚念气功波', detail:'最终大招：聚气后双掌推出龙形念气洪流，贯穿全屏、毁灭沿途一切。可蓄力：按住 F 蓄力、松开释放（原聚气动画保留），满蓄伤害 ×1.8、光束更宽；蓄力期间霸体，蓄满自动释放。', mp:NEN.wave.mp, cd:NEN.wave.cd, cast:'charge', element:'light', heavy:true, coeff:NEN.wave.coeff },
   nblade: { id:'nblade', name:'光之兵刃', detail:'持续型增益（开关）：光属性念气缠绕双拳，攻击力与暴击率提高，普攻附带光爆，直到再次按下关闭或死亡。', mp:NEN.blade.mp, cd:NEN.blade.cd, cast:'buff', element:'light', heavy:false, coeff:0 },
   nwind: { id:'nwind', name:'风之气息', detail:'持续型增益（开关）：风之气息加身，移动速度与攻击速度大幅提高，直到再次按下关闭或死亡。', mp:NEN.wind.mp, cd:NEN.wind.cd, cast:'buff', element:'light', heavy:false, coeff:0 },
-  nsky: { id:'nsky', name:'念帝旋天破', detail:'二觉爆发：跃起将念气凝聚成巨型念气球后引爆，旋天冲击波席卷全屏，范围内的敌人被多次重创并击飞。蓄力期间霸体。', mp:NEN.sky.mp, cd:NEN.sky.cd, cast:'charge', element:'light', heavy:true, coeff:NEN.sky.coeff },
+  nsky: { id:'nsky', name:'念帝旋天破', detail:'二觉爆发：跃起将念气凝聚成巨型念气球后引爆，旋天冲击波席卷全屏，范围内的敌人被多次重创并击飞。可蓄力：按住 E 蓄力、松开跃起引爆，满蓄伤害 ×1.8、范围 ×1.5；蓄力期间霸体。', mp:NEN.sky.mp, cd:NEN.sky.cd, cast:'charge', element:'light', heavy:true, coeff:NEN.sky.coeff },
 }
 
 export const SKILL_ORDER = [

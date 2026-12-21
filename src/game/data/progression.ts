@@ -31,10 +31,10 @@ export const MYTHICS: MythicDef[] = [
 ]
 
 export const MYTHIC_SPECIAL_DESC: Partial<Record<SpecialId, string>> = {
-  mythic_overlord: '神话特效·霸主：全部伤害 +25%。',
-  mythic_executioner: '神话特效·处刑：暴击伤害额外 +50%。',
-  mythic_immortal: '神话特效·不朽：攻击吸血 5%，生命上限 +15%。',
-  mythic_tempest: '神话特效·风暴：攻击速度 +18%，移动速度 +15%，冷却缩减 +10%。',
+  mythic_overlord: '神话特效·霸主：全部伤害 +25%。重型技能命中时霸主巨爪从天拍下，范围追加 55% 伤害并击飞（2.5 秒内冷）。',
+  mythic_executioner: '神话特效·处刑：暴击伤害额外 +50%。技能对 30% 血量以下敌人变为处决形态 +35%；暴击召唤断头台落刃追加 70% 伤害（1.8 秒内冷）。',
+  mythic_immortal: '神话特效·不朽：攻击吸血 5%，生命上限 +15%，吸血溢出转护盾。受重击触发不朽护盾（12 秒内冷）；致命伤免死并回复 25% 生命（60 秒内冷）。',
+  mythic_tempest: '神话特效·风暴：攻击速度 +18%，移动速度 +15%，冷却缩减 +10%。技能命中处留下一道旋风残影持续切割 1.4 秒（3 秒内冷）。',
 }
 
 export const INFINITY_SET_ID = 'infinity'

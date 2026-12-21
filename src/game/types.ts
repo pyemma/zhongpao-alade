@@ -381,6 +381,9 @@ export interface ActionState {
   allowMove: boolean
   superArmor: boolean
   shot: number
+  /** 女气功蓄力倍率（释放时写入，点按为 1）。 */
+  chargeDmg?: number
+  chargeRange?: number
 }
 
 export type Phase = 'town' | 'dungeon' | 'reward' | 'dead'
