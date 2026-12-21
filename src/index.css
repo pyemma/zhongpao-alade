@@ -449,3 +449,27 @@ button:focus-visible, input:focus-visible { outline: 1px solid #ffe7a8; outline-
 .detail::-webkit-scrollbar { width: 10px; }
 .detail::-webkit-scrollbar-thumb { background: #8d7344; border-radius: 5px; }
 .detail .row-actions { position: sticky; bottom: 0; background: #121722; padding: 6px 0 2px; }
+
+/* 城镇主区修复：.town-main 继承了 align-items:center，侧栏(614px)/设置页(564px)
+   比 474px 行高还高时会被上下居中裁掉（套装说明、导出/重置按钮点不到且无滚动条）。
+   改为 stretch 后两栏等高，超出部分各自内部滚动。 */
+.town-main { align-items: stretch; }
+.side { min-height: 0; scrollbar-width: thin; scrollbar-color: #8d7344 #141824; }
+.side::-webkit-scrollbar, .settings::-webkit-scrollbar, .dungeon-grid::-webkit-scrollbar { width: 10px; }
+.side::-webkit-scrollbar-thumb, .settings::-webkit-scrollbar-thumb, .dungeon-grid::-webkit-scrollbar-thumb { background: #8d7344; border-radius: 5px; }
+.side::-webkit-scrollbar-track, .settings::-webkit-scrollbar-track, .dungeon-grid::-webkit-scrollbar-track { background: #141824; }
+.settings, .dungeon-grid { scrollbar-width: thin; scrollbar-color: #8d7344 #141824; padding-right: 4px; }
+
+/* 内容区填满主面板高度（去掉 348/392 的固定上限，notice 出现时靠 flex 收缩） */
+.skill-book, .craft-book { max-height: none; }
+.gear { max-height: none; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+.bag { flex: 1 1 auto; max-height: none; }
+.gear .detail, .forge .detail { max-height: none; min-height: 0; }
+
+/* 强化页：装备列表独立滚动（原来 max-height:100% 无效，整页滚 3000px+，
+   选到列表底部的装备后强化/洗练按钮被滚出屏幕），详情栏常驻右侧 */
+.forge { max-height: none; overflow: hidden; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+.forge-list { min-height: 0; max-height: none; overflow-y: scroll; padding-right: 4px; scrollbar-width: thin; scrollbar-color: #8d7344 #141824; }
+.forge-list::-webkit-scrollbar { width: 10px; }
+.forge-list::-webkit-scrollbar-thumb { background: #8d7344; border-radius: 5px; }
+.forge-list::-webkit-scrollbar-track { background: #141824; }

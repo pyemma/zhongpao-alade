@@ -504,12 +504,16 @@ function Forge({
               <button
                 type="button"
                 disabled={
+                  item.rarity === 'mythic' ||
                   item.rarity === 'common' ||
                   item.rarity === 'advanced' ||
                   profile.gold < reroll.gold ||
                   profile.cubes < reroll.cubes
                 }
+                title={item.rarity === 'mythic' ? '神话特效是这件装备的核心，不能洗掉' : undefined}
                 onClick={() => {
+                  // 神话特效不可洗练：randomSpecial 只出普通词条，洗掉后无法恢复。
+                  if (item.rarity === 'mythic') return
                   clickSound()
                   profile.gold -= reroll.gold
                   profile.cubes -= reroll.cubes
@@ -518,7 +522,7 @@ function Forge({
                   profile.touch()
                 }}
               >
-                洗练词条（{reroll.cubes} 结晶）
+                {item.rarity === 'mythic' ? '神话特效不可洗练' : `洗练词条（${reroll.cubes} 结晶）`}
               </button>
             </div>
             {item.special && <p className="special">{MYTHIC_SPECIAL_DESC[item.special] ?? affixById(item.special).desc}</p>}
