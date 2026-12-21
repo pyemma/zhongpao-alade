@@ -301,7 +301,8 @@ export function displayName(item: Item): string {
 
 /** Icon for any item, including old saves crafted before icons existed. */
 export function iconFor(item: Item): string {
-  if (item.icon) return item.icon
+  if (item.icon && item.icon !== 'set-lightorbit') return item.icon
+  if (item.setId === 'lightorbit' || item.icon === 'set-lightorbit') return 'set-lightorbit'
   const mythic = MYTHICS.find((m) => m.name === item.name)
   if (mythic) return mythic.icon
   const inf = INFINITY_PIECES.find((p) => p.name === item.name)
