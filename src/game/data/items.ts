@@ -298,3 +298,18 @@ export function randomSpecial(except?: SpecialId, rng: () => number = Math.rando
 export function displayName(item: Item): string {
   return item.enhance > 0 ? `${item.name} +${item.enhance}` : item.name
 }
+
+/** Icon for any item, including old saves crafted before icons existed. */
+export function iconFor(item: Item): string {
+  if (item.icon) return item.icon
+  const mythic = MYTHICS.find((m) => m.name === item.name)
+  if (mythic) return mythic.icon
+  const inf = INFINITY_PIECES.find((p) => p.name === item.name)
+  if (inf) return inf.icon
+  if (item.setId === 'lightorbit') return 'set-tigerstance'
+  if (item.setId && item.setId !== INFINITY_SET_ID) return `set-${item.setId}`
+  if (item.rarity === 'mythic') return 'mythic-overlord-grip'
+  if (item.rarity === 'infinite') return `infinity-${item.slot}`
+  if (item.rarity === 'epic') return `epic-${item.slot}`
+  return ['bracelet', 'necklace', 'ring'].includes(item.slot) ? `epic-${item.slot}` : `base-${item.slot}`
+}
