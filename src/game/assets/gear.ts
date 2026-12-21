@@ -47,6 +47,11 @@ async function load(): Promise<void> {
   if (quantumMissile) registerStrip('gear.missile', quantumMissile, 96, 224, { ax: 48, ay: 222 })
   if (microMissile) registerStrip('gear.microMissile', microMissile, 160, 64)
   if (tracer) registerStrip('gear.tracer', tracer, 96, 32, { ax: 72, ay: 16 })
+  const itemIcons = ['base-bottom', 'base-top', 'base-weapon', 'base-shoes', 'epic-bracelet', 'epic-bottom', 'epic-chest', 'epic-necklace', 'epic-top', 'epic-shoes', 'epic-ring', 'epic-weapon', 'infinity-bottom', 'infinity-bracelet', 'infinity-emblem', 'infinity-necklace', 'infinity-ring', 'infinity-weapon', 'infinity-shoes', 'infinity-top', 'mythic-abyss-walker', 'mythic-executioner-eye', 'mythic-gale-bracer', 'mythic-godfall-cannon', 'mythic-guillotine-ring', 'mythic-immortal-heart', 'mythic-overlord-grip', 'mythic-sky-armor', 'mythic-sky-nen', 'mythic-taotie-blade', 'mythic-tempest-boots', 'mythic-wrath-cross', 'set-bloodrage', 'set-frenzyheart', 'set-holyguard', 'set-judgment', 'set-molten', 'set-quantum', 'set-steel', 'set-tigerstance']
+  await Promise.all(itemIcons.map(async (name) => {
+    const img = await tryImage(`/assets/items-v2/${name}.png`)
+    if (img) assets.register(`item.${name}`, center(img))
+  }))
 
 }
 

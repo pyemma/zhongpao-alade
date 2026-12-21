@@ -9,16 +9,24 @@ export interface MythicDef {
   name: string
   slot: EquipSlot
   special: SpecialId
+  icon: string
   flavor: string
 }
 
+/** 神话装备：每件独立名字/图标/特效，三者互相关联。 */
 export const MYTHICS: MythicDef[] = [
-  { name: '神话·霸主之握', slot: 'bracelet', special: 'mythic_overlord', flavor: '握住它的人，不需要第二件装备。' },
-  { name: '神话·处刑者之瞳', slot: 'necklace', special: 'mythic_executioner', flavor: '它看谁，谁的弱点就先流血。' },
-  { name: '神话·不朽之心', slot: 'ring', special: 'mythic_immortal', flavor: '心跳声比战鼓更稳。' },
-  { name: '神话·风暴行者', slot: 'shoes', special: 'mythic_tempest', flavor: '风追不上穿它的人。' },
-  { name: '神话·苍穹战衣', slot: 'top', special: 'mythic_overlord', flavor: '天穹之下，唯我独尊。' },
-  { name: '神话·深渊行者', slot: 'bottom', special: 'mythic_immortal', flavor: '从深渊里走出来的人，不再怕黑。' },
+  { name: '神话·霸主之握', slot: 'bracelet', special: 'mythic_overlord', icon: 'mythic-overlord-grip', flavor: '金色巨爪握碎王座，握住它的人不需要第二件装备。' },
+  { name: '神话·苍穹战衣', slot: 'top', special: 'mythic_overlord', icon: 'mythic-sky-armor', flavor: '天穹之下，唯我独尊。' },
+  { name: '神话·处刑者之瞳', slot: 'necklace', special: 'mythic_executioner', icon: 'mythic-executioner-eye', flavor: '血色竖瞳看谁，谁的弱点就先流血。' },
+  { name: '神话·断头台指环', slot: 'ring', special: 'mythic_executioner', icon: 'mythic-guillotine-ring', flavor: '指环上的小铡刀，只为最后一击落下。' },
+  { name: '神话·不朽之心', slot: 'ring', special: 'mythic_immortal', icon: 'mythic-immortal-heart', flavor: '金色心脏永不停跳，伤口随心跳愈合。' },
+  { name: '神话·深渊行者', slot: 'bottom', special: 'mythic_immortal', icon: 'mythic-abyss-walker', flavor: '从深渊里走出来的人，不再怕黑。' },
+  { name: '神话·风暴行者', slot: 'shoes', special: 'mythic_tempest', icon: 'mythic-tempest-boots', flavor: '靴底缠着闪电，风追不上穿它的人。' },
+  { name: '神话·疾风护腕', slot: 'bracelet', special: 'mythic_tempest', icon: 'mythic-gale-bracer', flavor: '青色旋风绕腕，出手快过回声。' },
+  { name: '神话·灭世重炮·神罚', slot: 'weapon', special: 'mythic_overlord', icon: 'mythic-godfall-cannon', flavor: '炮口铭刻着神的名字——被划掉的那个。' },
+  { name: '神话·噬魂巨剑·饕餮', slot: 'weapon', special: 'mythic_immortal', icon: 'mythic-taotie-blade', flavor: '剑身张着嘴，饮血者亦被饮。' },
+  { name: '神话·审判十字架·天谴', slot: 'weapon', special: 'mythic_executioner', icon: 'mythic-wrath-cross', flavor: '圣光落下时，先问罪，后救赎。' },
+  { name: '神话·念帝臂铠·旋天', slot: 'weapon', special: 'mythic_tempest', icon: 'mythic-sky-nen', flavor: '臂铠上的念气漩涡永不停转。' },
 ]
 
 export const MYTHIC_SPECIAL_DESC: Partial<Record<SpecialId, string>> = {
@@ -29,14 +37,14 @@ export const MYTHIC_SPECIAL_DESC: Partial<Record<SpecialId, string>> = {
 }
 
 export const INFINITY_SET_ID = 'infinity'
-export const INFINITY_PIECES: { slot: EquipSlot; name: string }[] = [
-  { slot: 'weapon', name: '无限·终焉之器' },
-  { slot: 'top', name: '无限·永恒战衣' },
-  { slot: 'bottom', name: '无限·轮回长裤' },
-  { slot: 'shoes', name: '无限·光速战靴' },
-  { slot: 'bracelet', name: '无限·星环手镯' },
-  { slot: 'necklace', name: '无限·宇宙吊坠' },
-  { slot: 'ring', name: '无限·奇点指环' },
+export const INFINITY_PIECES: { slot: EquipSlot; name: string; icon: string }[] = [
+  { slot: 'weapon', name: '无限·终焉之器', icon: 'infinity-weapon' },
+  { slot: 'top', name: '无限·永恒战衣', icon: 'infinity-top' },
+  { slot: 'bottom', name: '无限·轮回长裤', icon: 'infinity-bottom' },
+  { slot: 'shoes', name: '无限·光速战靴', icon: 'infinity-shoes' },
+  { slot: 'bracelet', name: '无限·星环手镯', icon: 'infinity-bracelet' },
+  { slot: 'necklace', name: '无限·宇宙吊坠', icon: 'infinity-necklace' },
+  { slot: 'ring', name: '无限·奇点指环', icon: 'infinity-ring' },
 ]
 export const INFINITY_DESC =
   '无限套装（7/7 全齐激活）：全属性 +20%，技能攻击力 +35%，全部伤害 +30%。未集齐时无套装效果。'

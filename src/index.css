@@ -399,3 +399,22 @@ button:focus-visible, input:focus-visible { outline: 1px solid #ffe7a8; outline-
 .skill-points { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border: 1px solid #8d7344; background: #171c2a; margin-bottom: 8px; flex-wrap: wrap; }
 .skill-points b { color: #f3c96b; font-size: 15px; }
 .skill-points span { color: #9aa3b5; font-size: 12px; }
+
+/* 技能/强化页：内容区独立滚动，页签永远可见 */
+.main-panel .tabs { flex: 0 0 auto; position: sticky; top: 0; z-index: 5; background: #141a29; padding-bottom: 4px; }
+.skill-book, .forge, .gear, .dungeon-grid, .settings {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: #8d7344 #141824;
+  padding-right: 4px;
+}
+.skill-book::-webkit-scrollbar, .forge::-webkit-scrollbar, .gear::-webkit-scrollbar { width: 10px; }
+.skill-book::-webkit-scrollbar-thumb, .forge::-webkit-scrollbar-thumb, .gear::-webkit-scrollbar-thumb { background: #8d7344; border-radius: 5px; }
+.skill-book::-webkit-scrollbar-track, .forge::-webkit-scrollbar-track, .gear::-webkit-scrollbar-track { background: #141824; }
+.forge { align-items: start; }
+.forge-list { max-height: 100%; overflow-y: auto; scrollbar-width: thin; }
+.slot.r-mythic { border-color: #ff4d4d; box-shadow: inset 0 0 10px #ff4d4d88; }
+.slot.r-infinite { border-color: #7dffd4; box-shadow: inset 0 0 10px #7dffd488; }

@@ -72,6 +72,7 @@ export interface Item {
   affixes: AffixLine[]
   special?: SpecialId
   flavor?: string
+  icon?: string
 }
 
 export type CastKind = 'basic' | 'instant' | 'charge' | 'channel' | 'buff'
