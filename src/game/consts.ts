@@ -7,7 +7,7 @@ export const GROUND_FAR = 164
 export const GROUND_NEAR = 428
 export const GRAVITY = 1750
 export const SAVE_KEY = 'zhongpao-alade-save-v1'
-export const BAG_MAX = 24
+export const BAG_MAX = 60
 
 export const FONT =
   '"WenQuanYi Micro Hei", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", "Droid Sans Fallback", sans-serif'

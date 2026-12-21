@@ -308,13 +308,34 @@ export class Profile {
 
   addItem(item: Item): boolean {
     if (this.bag.length >= BAG_MAX) {
-      this.notice = '背包已满'
-      this.touch()
-      return false
+      // Never block pickup: auto-dismantle the lowest-rarity bag item for gold.
+      const rank: Record<Rarity, number> = { common: 1, advanced: 2, rare: 3, unique: 4, epic: 5, mythic: 6, infinite: 7 }
+      const sorted = [...this.bag].sort((a, b) => rank[a.rarity] - rank[b.rarity])
+      const victim = sorted[0]
+      if (victim && rank[victim.rarity] < rank[item.rarity]) {
+        this.dismantle(victim.uid)
+        this.notice = `背包已满，自动分解 ${victim.name}`
+      } else {
+        const gold = 30 * rank[item.rarity] * item.level
+        this.gold += gold
+        this.notice = `背包已满，${item.name} 自动分解为 ${gold} 金币`
+        this.touch()
+        return true
+      }
     }
     this.bag.push(item)
     this.touch()
     return true
+  }
+
+  /** One-click cleanup: dismantle everything below unique that is not equipped. */
+  dismantleLow(): number {
+    const rank: Record<Rarity, number> = { common: 1, advanced: 2, rare: 3, unique: 4, epic: 5, mythic: 6, infinite: 7 }
+    const targets = this.bag.filter((i) => rank[i.rarity] <= 3).map((i) => i.uid)
+    for (const id of targets) this.dismantle(id)
+    if (targets.length) this.notice = `已分解 ${targets.length} 件低品级装备`
+    this.touch()
+    return targets.length
   }
 
   dismantle(id: string): { gold: number; stones: number; cubes: number } | null {
