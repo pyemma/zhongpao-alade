@@ -196,6 +196,7 @@ export function renderGame(canvas: HTMLCanvasElement, g: Game): void {
 
   for (const w of g.warnings) drawWarning(ctx, w, cam, g.time)
   drawGroundFx(ctx, g, cam)
+  if (g.riftState === 'available' || g.riftState === 'inside') drawRift(ctx, cam, g.time, g.riftX)
   if (g.portalOn) drawPortal(ctx, cam, g.time, true)
   else if (!g.bossRoom) drawPortal(ctx, cam, g.time, false)
 
@@ -706,6 +707,24 @@ function drawWarning(
   ctx.lineWidth = 2
   ctx.strokeStyle = w.color
   ctx.stroke()
+  ctx.restore()
+}
+
+function drawRift(ctx: CanvasRenderingContext2D, cam: number, time: number, x: number): void {
+  const c = project(x, 155, 0, cam)
+  if (c.sx < -160 || c.sx > VIEW_W + 160) return
+  const pulse = 1 + Math.sin(time * 4) * 0.05
+  ctx.save()
+  ctx.globalAlpha = 0.92
+  drawVfx(ctx, 'abyss-rift', 0, c.sx, c.gy + 6, 0.62 * pulse * c.depth, 1, 0.95, true)
+  ctx.restore()
+  ctx.save()
+  ctx.font = 'bold 15px sans-serif'
+  ctx.textAlign = 'center'
+  ctx.fillStyle = '#c99aff'
+  ctx.shadowColor = '#5a2ca0'
+  ctx.shadowBlur = 8
+  ctx.fillText('深渊裂缝', c.sx, c.gy - 196 * c.depth)
   ctx.restore()
 }
 

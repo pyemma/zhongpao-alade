@@ -93,6 +93,7 @@ export interface GameSnap {
   lowHp: boolean
   sa: boolean
   portal: boolean
+  rift: { state: string; t: number } | null
   nearLoot: boolean
   reward: RewardInfo | null
   fps: number
@@ -196,6 +197,12 @@ export class Game implements AiCtx {
   orbitT = 0
   orbitTick = 0
   domeT = 0
+  /** 深渊裂缝：none 未出现 / available 可进入 / inside 裂缝房内 / done 已结束 */
+  riftState: 'none' | 'available' | 'inside' | 'done' = 'none'
+  riftRoom = -1
+  riftT = 0
+  riftX = 1050
+  private riftOriginLoots: Loot[] = []
   computed: Computed
   reward: RewardInfo | null = null
   fps = 60
@@ -330,6 +337,13 @@ export class Game implements AiCtx {
     this.victoryT = 0
     this.reward = null
     this.session = { time: 0, dmgTaken: 0, dmgDealt: 0, maxCombo: 0, kills: 0, gold: 0, exp: 0 }
+    // 深渊裂缝：每局最多1个，随机落在某个普通房间（?rift=1 调试强制出现于第一房）。
+    const riftChance = [0.3, 0.45, 0.6][diff.luck] ?? 0.3
+    const forceRift = typeof location !== 'undefined' && new URLSearchParams(location.search).get('rift') === '1'
+    this.riftState = 'none'
+    this.riftT = 0
+    this.riftOriginLoots = []
+    this.riftRoom = forceRift ? 0 : Math.random() < riftChance ? Math.floor(Math.random() * Math.max(1, this.route.length - 1)) : -1
     this.phase = 'dungeon'
     this.enterRoom(0)
     this.say(
@@ -346,6 +360,8 @@ export class Game implements AiCtx {
     audio.setCharge(false, 0)
     audio.setFlame(false)
     this.phase = 'town'
+    this.riftState = 'none'
+    this.riftRoom = -1
     this.paused = false
     this.action = null
     this.bullets = []
@@ -535,6 +551,7 @@ export class Game implements AiCtx {
       lowHp: !!p && p.hp < p.maxHp * AFFIX_NUM.lowHp,
       sa: this.playerSuper(),
       portal: this.portalOn,
+      rift: this.riftState === 'none' || this.riftState === 'done' ? null : { state: this.riftState, t: Math.max(0, this.riftT) },
       nearLoot: !!p && this.loots.some((l) => dist2(l.x, l.z, p.x, p.z) < 78),
       reward: this.reward,
       fps: this.fps,
@@ -2069,6 +2086,17 @@ export class Game implements AiCtx {
   private updateRoom(dt: number): void {
     if (this.phase !== 'dungeon' || this.player.dead) return
     const alive = this.actors.some((a) => a.team === 'enemy' && !a.dead)
+    if (this.riftState === 'inside') {
+      this.riftT -= dt
+      if (!alive) {
+        this.riftReward()
+        this.exitRift(true)
+      } else if (this.riftT <= 0) {
+        this.say('深渊裂缝崩塌，你被送回了原房间')
+        this.exitRift(false)
+      }
+      return
+    }
     if (!alive) {
       if (this.bossRoom) {
         if (!this.victoryStarted) this.startVictory()
@@ -2077,7 +2105,13 @@ export class Game implements AiCtx {
         this.gateArm = 0.45
         this.player.hp = Math.min(this.player.maxHp, this.player.hp + this.player.maxHp * 0.08)
         this.player.mp = Math.min(this.player.maxMp, this.player.mp + this.player.maxMp * 0.22)
-        this.say('房间清除，传送门已开启')
+        if (this.riftState === 'none' && this.roomIndex === this.riftRoom) {
+          this.riftState = 'available'
+          this.say('深渊裂缝出现了！走近按 G 进入（可选），或走右侧传送门继续')
+          audio.epic()
+        } else {
+          this.say('房间清除，传送门已开启')
+        }
         audio.room()
       }
     }
@@ -2179,6 +2213,86 @@ export class Game implements AiCtx {
       this.player.hp = Math.min(this.player.maxHp, this.player.hp + this.player.maxHp * 0.08)
       this.player.mp = Math.min(this.player.maxMp, this.player.mp + this.player.maxMp * 0.2)
     }
+  }
+
+  /** 进入深渊裂缝房：高密度精英 + 影子Boss，限时90秒，材料翻倍。 */
+  private enterRift(): void {
+    this.riftOriginLoots = this.loots
+    this.riftState = 'inside'
+    this.riftT = 90
+    this.roomName = '深渊裂缝'
+    this.bossRoom = false
+    this.portalOn = false
+    this.bullets = []
+    this.warnings = []
+    this.actors = []
+    this.loots = []
+    this.beams = []
+    this.orbital = null
+    this.action = null
+    this.player.x = 230
+    this.player.z = 150
+    this.player.y = 0
+    this.player.vx = 0
+    this.player.vz = 0
+    this.fade = 1
+    this.cam = clamp(this.player.x - 390, 0, ROOM_W - VIEW_W)
+    const forest = this.theme === 'forest'
+    const elites = forest ? ['minotaur', 'rock_golem', 'shadow_assassin'] : ['mech_guard', 'aegis_mech', 'furnace_flamer']
+    const fodder = forest ? ['goblin_spear', 'goblin_leaper', 'goblin_gun', 'goblin_mortar'] : ['suicide', 'sentry', 'arc_drone', 'mine_pod']
+    const base = this.route[this.roomIndex]?.spawns.length ?? 7
+    const count = Math.round(base * 1.5)
+    for (let i = 0; i < count; i++) {
+      const id = Math.random() < 0.55 ? elites[i % elites.length] : fodder[i % fodder.length]
+      this.spawnEnemy(id, 620 + (i % 6) * 190 + rand(-40, 40), 84 + (i % 4) * 52)
+    }
+    // 影子Boss：现有Boss放大血量/攻击，紫色染色区分。
+    this.spawnEnemy(forest ? 'boss_goblin' : 'boss_mech', 1500, 150)
+    const shadow = this.actors[this.actors.length - 1]
+    if (shadow) {
+      const mul = 1.35 + (this.diff?.luck ?? 0) * 0.25
+      shadow.hp = Math.round(shadow.hp * mul)
+      shadow.maxHp = shadow.hp
+      shadow.atk = Math.round(shadow.atk * 1.25)
+      shadow.name = `影子·${shadow.name}`
+      shadow.tint = '#8a5cff'
+    }
+    this.flash = Math.max(this.flash, 0.4)
+    this.say('深渊裂缝：90秒内清完拿宝箱，材料掉落翻倍！')
+    audio.epic()
+  }
+
+  private riftReward(): void {
+    const cores = (this.diff?.luck ?? 0) >= 2 ? 2 : 1
+    const gold = 1200 + (this.diff?.luck ?? 0) * 600
+    profile.addMaterials(10, cores)
+    profile.addGold(gold)
+    if (this.session) this.session.gold += gold
+    this.floatText(this.player.x, this.player.z, this.player.y + 110, `裂缝宝箱：神话碎片 +10 无限核心 +${cores} 金币 +${gold}`, '#c99aff', 18)
+    this.say(`裂缝宝箱开启：神话碎片 +10、无限核心 +${cores}、金币 +${gold}`)
+    audio.epic()
+  }
+
+  /** 回到原房间：恢复房间名与原掉落，正常出口开启。 */
+  private exitRift(cleared: boolean): void {
+    this.riftState = 'done'
+    this.riftT = 0
+    this.roomName = this.route[this.roomIndex]?.name ?? this.roomName
+    this.bossRoom = false
+    this.actors = []
+    this.bullets = []
+    this.warnings = []
+    this.loots = [...this.riftOriginLoots, ...this.loots]
+    this.riftOriginLoots = []
+    this.portalOn = true
+    this.gateArm = 0.45
+    this.player.x = this.riftX
+    this.player.z = 155
+    this.player.y = 0
+    this.player.vx = 0
+    this.player.vz = 0
+    this.fade = 1
+    if (cleared) this.say('裂缝已征服，传送门已开启')
   }
 
   private spawnEnemy(id: string, x: number, z: number): void {
@@ -2550,7 +2664,7 @@ export class Game implements AiCtx {
 
   /** 制造材料掉落：普通怪小概率碎片、精英较高、Boss 必掉碎片+概率核心，luck 越高越多。 */
   private dropMaterials(e: Actor): void {
-    const luck = this.diff?.luck ?? 0
+    const luck = (this.diff?.luck ?? 0) + (this.riftState === 'inside' ? 1 : 0)
     let shards = 0
     let cores = 0
     if (e.boss) {
@@ -2562,6 +2676,7 @@ export class Game implements AiCtx {
     } else if (Math.random() < 0.06 + luck * 0.03) {
       shards = 1
     }
+    if (this.riftState === 'inside') { shards *= 2; cores *= 2 }
     if (shards <= 0 && cores <= 0) return
     profile.addMaterials(shards, cores)
     const parts = [shards ? `神话碎片 +${shards}` : '', cores ? `无限核心 +${cores}` : ''].filter(Boolean).join(' ')
@@ -2571,7 +2686,7 @@ export class Game implements AiCtx {
   private dropItem(x: number, z: number, boss: boolean): void {
     const item = createRandomItem({
       level: Math.max(1, profile.level),
-      luck: this.diff?.luck ?? 0,
+      luck: (this.diff?.luck ?? 0) + (this.riftState === 'inside' ? 1 : 0),
       boss,
       classId: profile.classId,
     })
@@ -2584,6 +2699,10 @@ export class Game implements AiCtx {
 
   private pickup(auto: boolean): void {
     const p = this.player
+    if (!auto && this.riftState === 'available' && Math.abs(p.x - this.riftX) < 110 && Math.abs(p.z - 155) < 80) {
+      this.enterRift()
+      return
+    }
     for (const l of [...this.loots]) {
       const d = dist2(l.x, l.z, p.x, p.z)
       if (l.secured) continue
