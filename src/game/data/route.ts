@@ -42,7 +42,8 @@ export function rollRoute(dungeonId: string, diffId: string): RoomDef[] {
   const rng = Math.random
   const kit = dungeonId === 'factory' ? FACTORY : FOREST
   const hard = diffId !== 'normal'
-  const fights = hard ? 4 : 3
+  // 普通 4 房 + Boss，困难/深渊 5 房 + Boss。
+  const fights = hard ? 5 : 4
   const names = shuffle(rng, kit.names)
   const kinds = shuffle(rng, ['swarm', 'line', 'elite', 'ambush', 'battery'] as Kind[])
   const rooms: RoomDef[] = []
@@ -62,38 +63,68 @@ export function rollRoute(dungeonId: string, diffId: string): RoomDef[] {
 }
 
 function pack(kit: Kit, kind: Kind, hard: boolean, index: number, rng: Rng): SpawnPoint[] {
-  const extra = hard ? 1 : 0
-  let ids: string[] = []
-  if (kind === 'swarm') ids = take(rng, mix(kit.fodder, kit.rush), 4 + extra)
-  else if (kind === 'line') ids = [...take(rng, kit.ranged, 2 + extra), pick(rng, kit.rush)]
-  else if (kind === 'elite') {
-    ids = [pick(rng, kit.elite), ...take(rng, kit.fodder, 2 + (hard ? 1 : 0))]
-    if (hard || rng() < 0.4) ids.push(pick(rng, kit.support))
-  } else if (kind === 'ambush') ids = [...take(rng, kit.rush, 3 + extra), pick(rng, kit.ranged)]
-  else {
-    ids = [...take(rng, kit.ranged, 2), pick(rng, kit.fodder)]
-    if (index > 0 || hard) ids.push(pick(rng, kit.support))
+  // 普通每房 6-8 只，困难/深渊 8-11 只，后段房间再 +1。
+  const target = (hard ? 8 + Math.floor(rng() * 4) : 6 + Math.floor(rng() * 3)) + (index >= 3 ? 1 : 0)
+  const ids: string[] = []
+  if (kind === 'swarm') ids.push(...take(rng, mix(kit.fodder, kit.rush), 4))
+  else if (kind === 'line') ids.push(...take(rng, kit.ranged, 3), pick(rng, kit.rush))
+  else if (kind === 'elite') ids.push(pick(rng, kit.elite), ...take(rng, kit.fodder, 3))
+  else if (kind === 'ambush') ids.push(...take(rng, kit.rush, 4), pick(rng, kit.ranged))
+  else ids.push(...take(rng, kit.ranged, 3), pick(rng, kit.fodder))
+  // 随机混搭：精英 / 支援 / 远程 / 突进按概率混入，难度越高精英与支援越常见。
+  while (ids.length < target) {
+    const r = rng()
+    if (r < (hard ? 0.16 : 0.08)) ids.push(pick(rng, kit.elite))
+    else if (r < (hard ? 0.3 : 0.18)) ids.push(pick(rng, kit.support))
+    else if (r < 0.52) ids.push(pick(rng, kit.ranged))
+    else if (r < 0.76) ids.push(pick(rng, kit.rush))
+    else ids.push(pick(rng, kit.fodder))
   }
-  return place(ids, rng)
+  // 支援最多 2 只，避免回血链拖局。
+  let supports = 0
+  const capped = ids.map((id) => {
+    if (!kit.support.includes(id)) return id
+    supports++
+    return supports > 2 ? pick(rng, kit.ranged) : id
+  })
+  return place(shuffle(rng, capped), rng, kind === 'ambush')
 }
 
 function bossPack(kit: Kit, hard: boolean, rng: Rng): SpawnPoint[] {
-  const adds = hard ? [...take(rng, kit.fodder, 2), pick(rng, kit.ranged)] : take(rng, kit.fodder, 2)
-  const spots = place([kit.boss, ...adds], rng)
+  // Boss 房小怪：普通 3 只，困难/深渊 5 只（含支援/远程混搭）。
+  const adds = hard
+    ? [...take(rng, kit.fodder, 2), pick(rng, kit.ranged), pick(rng, kit.rush), pick(rng, kit.support)]
+    : [...take(rng, kit.fodder, 2), pick(rng, kit.ranged)]
+  const spots = place([kit.boss, ...adds], rng, false)
   const boss = spots[0]
   boss.x = 1180
   boss.z = 150
   return spots
 }
 
-function place(ids: string[], rng: Rng): SpawnPoint[] {
-  const xs = shuffle(rng, [600, 780, 980, 1160, 1340, 1500, 1660]).slice(0, ids.length)
-  const zs = shuffle(rng, [78, 124, 168, 214, 246])
-  return ids.map((id, i) => ({
-    id,
-    x: clampX(xs[i] + Math.round((rng() - 0.5) * 50)),
-    z: zs[i % zs.length],
-  }))
+/**
+ * 出生点更分散：正面大范围散布，另有约 1/4 怪物从玩家身后/两侧伏击
+ * （玩家出生 x=230，伏击点 x 90-190 或贴上下边 z 极值）。Boss 不伏击。
+ */
+function place(ids: string[], rng: Rng, ambushRoom: boolean): SpawnPoint[] {
+  const zs = [66, 92, 124, 150, 178, 214, 248]
+  return ids.map((id, i) => {
+    const isBoss = id.startsWith('boss_')
+    const ambush = !isBoss && i > 0 && rng() < (ambushRoom ? 0.42 : 0.24)
+    if (ambush) {
+      const behind = rng() < 0.65
+      return {
+        id,
+        x: behind ? 90 + Math.round(rng() * 100) : 300 + Math.round(rng() * 260),
+        z: pick(rng, [66, 78, 232, 248]),
+      }
+    }
+    return {
+      id,
+      x: clampX(520 + Math.round(rng() * 1240)),
+      z: zs[Math.floor(rng() * zs.length)] + Math.round((rng() - 0.5) * 18),
+    }
+  })
 }
 
 function clampX(x: number): number {

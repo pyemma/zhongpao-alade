@@ -3,6 +3,8 @@ import { ROOM_W } from '../consts'
 import type { Actor, Warning } from '../types'
 
 export interface AiCtx {
+  /** 难度欲望 0=普通 1=困难 2=深渊：冷却更短、追击更快、精英/Boss 技能更密。 */
+  aggression: number
   player: Actor
   actors: Actor[]
   hurtPlayer: (amount: number, fromX: number) => void
@@ -20,6 +22,7 @@ export function updateEnemyAI(e: Actor, ctx: AiCtx, dt: number): void {
   if (e.dead || e.hitstun > 0 || e.broken > 0) return
   if (e.y > 8 && !e.boss) return
   const p = ctx.player
+  elitePressure(e, ctx, dt)
   const dx = p.x - e.x
   const dz = p.z - e.z
   const dist = Math.hypot(dx, dz) || 1
@@ -87,6 +90,57 @@ function chase(e: Actor, dx: number, dz: number, dist: number, speed: number): v
   e.vz = (dz / dist) * speed
 }
 
+/** 攻击冷却倍率：普通 1 / 困难 0.88 / 深渊 0.76。 */
+function cdMul(ctx: AiCtx): number {
+  return 1 - 0.12 * Math.min(2, Math.max(0, ctx.aggression))
+}
+
+/**
+ * 包抄：约 1/3 的近战怪不直冲玩家正面，而是绕到玩家侧后方再贴身，
+ * 避免所有怪排成一条线被一发清掉。只在距离较远时绕，贴身后正常攻击。
+ */
+function flankChase(e: Actor, ctx: AiCtx, dx: number, dz: number, dist: number, speed: number): void {
+  if (e.id % 3 !== 0 || dist < 150) {
+    chase(e, dx, dz, dist, speed)
+    return
+  }
+  const p = ctx.player
+  const side = e.id % 2 === 0 ? 1 : -1
+  const tx = p.x - p.facing * 86
+  const tz = clamp(p.z + side * 74, 66, 248)
+  const fdx = tx - e.x
+  const fdz = tz - e.z
+  const fd = Math.hypot(fdx, fdz) || 1
+  if (fd < 42) chase(e, dx, dz, dist, speed)
+  else chase(e, fdx, fdz, fd, speed * 1.06)
+}
+
+/**
+ * 精英周期技能 + 残血狂暴（Boss 狂暴在各自 pattern 里加速）：
+ * - 精英每约 4.6s（难度越高越密）在玩家脚下放一个有预警的范围圈；
+ * - 精英/Boss 血量低于 35%/30% 狂暴：移速 +22%（只触发一次）。
+ */
+function elitePressure(e: Actor, ctx: AiCtx, dt: number): void {
+  const ratio = e.maxHp > 0 ? e.hp / e.maxHp : 1
+  if (!e.enraged && ((e.elite && !e.boss && ratio < 0.35) || (e.boss && ratio < 0.3))) {
+    e.enraged = true
+    e.speed = Math.round(e.speed * 1.22)
+    e.telegraph = Math.max(e.telegraph, 0.5)
+  }
+  if (!e.elite || e.boss) return
+  e.eliteT = (e.eliteT ?? 2.6 + (e.id % 5) * 0.5) - dt
+  if (e.eliteT > 0) return
+  e.eliteT = (4.6 - 0.5 * Math.min(2, ctx.aggression)) * (e.enraged ? 0.72 : 1)
+  const p = ctx.player
+  telegraph(
+    ctx,
+    { x: p.x, z: p.z, rx: 92, rz: 58, delay: 0.85, followPlayer: false, followId: 0, color: '#ff9a3c' },
+    46,
+    Math.round(e.atk * 1.15),
+    e.x,
+  )
+}
+
 function hold(e: Actor): void {
   e.vx = 0
   e.vz = 0
@@ -106,12 +160,12 @@ function melee(e: Actor, ctx: AiCtx, dt: number, dx: number, dz: number, dist: n
     return
   }
   e.cd -= dt
-  if (dist > e.radius + 28) chase(e, dx, dz, dist, e.speed)
+  if (dist > e.radius + 28) flankChase(e, ctx, dx, dz, dist, e.speed)
   else {
     hold(e)
     if (e.cd <= 0) {
       e.attackT = 0.5
-      e.cd = 1.05 + Math.random() * 0.35
+      e.cd = (1.05 + Math.random() * 0.35) * cdMul(ctx)
       e.swung = false
     }
   }
@@ -137,7 +191,7 @@ function ranged(e: Actor, ctx: AiCtx, dt: number, dx: number, dz: number, dist: 
   else hold(e)
   if (e.cd <= 0 && dist < 460) {
     e.attackT = 0.38
-    e.cd = 1.25 + Math.random() * 0.4
+    e.cd = (1.25 + Math.random() * 0.4) * cdMul(ctx)
     e.swung = false
   }
 }
@@ -215,7 +269,7 @@ function charger(e: Actor, ctx: AiCtx, dt: number, dx: number, dz: number, dist:
   if (dist < 210 && dist > 50 && e.cd <= 0 && ctx.player.y < 40) {
     e.mode = 'windup'
     e.attackT = 0.42
-    e.cd = 1.7
+    e.cd = (1.7) * cdMul(ctx)
     hold(e)
     return
   }
@@ -225,7 +279,7 @@ function charger(e: Actor, ctx: AiCtx, dt: number, dx: number, dz: number, dist:
     if (e.cd <= 0) {
       e.mode = 'windup'
       e.attackT = 0.42
-      e.cd = 1.7
+      e.cd = (1.7) * cdMul(ctx)
     }
   }
 }
@@ -238,7 +292,7 @@ function mortar(e: Actor, ctx: AiCtx, dt: number, dx: number, dz: number, dist: 
   else if (dist > far) chase(e, dx, dz, dist, e.speed * 0.8)
   else hold(e)
   if (e.cd > 0 || dist > 520) return
-  e.cd = 2.15
+  e.cd = (2.15) * cdMul(ctx)
   e.telegraph = 0.4
   telegraph(
     ctx,
@@ -288,7 +342,7 @@ function leaper(e: Actor, ctx: AiCtx, dt: number, dx: number, dz: number, dist: 
   if (e.cd <= 0 && dist < 340 && dist > 70 && ctx.player.y < 50) {
     e.mode = 'windup'
     e.attackT = 0.36
-    e.cd = 1.7
+    e.cd = (1.7) * cdMul(ctx)
     hold(e)
     return
   }
@@ -303,7 +357,7 @@ function support(e: Actor, ctx: AiCtx, dt: number, dx: number, dz: number, dist:
   else hold(e)
   if (e.cd > 0) return
   const healed = ctx.mend(e, Math.round(e.maxHp * 0.16))
-  e.cd = healed ? 2.3 : 1.7
+  e.cd = (healed ? 2.3 : 1.7) * cdMul(ctx)
   e.telegraph = 0.25
   if (healed) return
   telegraph(
@@ -330,7 +384,7 @@ function sniper(e: Actor, ctx: AiCtx, dt: number, dx: number, dz: number, dist: 
   if (e.cd > 0 || dist > 620 || dist < 80) return
   e.mode = 'windup'
   e.attackT = 0.86
-  e.cd = 2.4
+  e.cd = (2.4) * cdMul(ctx)
   const midX = (e.x + ctx.player.x) / 2
   telegraph(
     ctx,
@@ -354,7 +408,7 @@ function sniper(e: Actor, ctx: AiCtx, dt: number, dx: number, dz: number, dist: 
 function mine(e: Actor, ctx: AiCtx, dt: number, dx: number, dz: number, dist: number): void {
   e.cd -= dt
   if (e.cd <= 0 && dist < 460) {
-    e.cd = 1.65
+    e.cd = (1.65) * cdMul(ctx)
     telegraph(
       ctx,
       { x: e.x, z: e.z, rx: 60, rz: 40, delay: 1.05, followPlayer: false, followId: 0, color: '#ff7a4a' },
@@ -398,7 +452,8 @@ function nextPattern(e: Actor, count: number, durations: number[]): void {
 }
 
 function bossGoblin(e: Actor, ctx: AiCtx, dt: number, dx: number, dz: number, dist: number): void {
-  nextPattern(e, 4, [1.45, 1.35, 1.45, 1.15])
+  const pace = (e.enraged ? 0.72 : 1) * (1 - 0.06 * Math.min(2, ctx.aggression))
+  nextPattern(e, 4, [1.45 * pace, 1.35 * pace, 1.45 * pace, 1.15 * pace])
   e.patternT -= dt
   e.patternAge += dt
   if (e.pattern === 0) {
@@ -446,7 +501,7 @@ function bossGoblin(e: Actor, ctx: AiCtx, dt: number, dx: number, dz: number, di
   hold(e)
   if (!e.fuse) {
     e.fuse = true
-    if (ctx.adds() < 3) {
+    if (ctx.adds() < 3 + Math.min(2, ctx.aggression) + (e.enraged ? 1 : 0)) {
       ctx.spawn('goblin_spear', clamp(e.x - 80, 200, ROOM_W - 200), e.z - 40)
       ctx.spawn('goblin_gun', clamp(e.x + 70, 200, ROOM_W - 200), e.z + 36)
     } else {
@@ -464,7 +519,8 @@ function bossGoblin(e: Actor, ctx: AiCtx, dt: number, dx: number, dz: number, di
 }
 
 function bossMech(e: Actor, ctx: AiCtx, dt: number, dx: number, dz: number, dist: number): void {
-  nextPattern(e, 4, [1.55, 1.7, 1.6, 1.55])
+  const pace = (e.enraged ? 0.72 : 1) * (1 - 0.06 * Math.min(2, ctx.aggression))
+  nextPattern(e, 4, [1.55 * pace, 1.7 * pace, 1.6 * pace, 1.55 * pace])
   e.patternT -= dt
   e.patternAge += dt
   hold(e)
@@ -524,7 +580,7 @@ function bossMech(e: Actor, ctx: AiCtx, dt: number, dx: number, dz: number, dist
   e.telegraph = e.patternAge < 0.8 ? 0.55 : 0
   if (!e.fuse) {
     e.fuse = true
-    if (ctx.adds() < 2) {
+    if (ctx.adds() < 2 + Math.min(2, ctx.aggression) + (e.enraged ? 1 : 0)) {
       ctx.spawn('suicide', clamp(e.x - 120, 180, ROOM_W - 180), 90)
       ctx.spawn('suicide', clamp(e.x - 40, 180, ROOM_W - 180), 220)
     }
@@ -547,7 +603,7 @@ function spitter(e: Actor, ctx: AiCtx, dt: number, dx: number, dz: number, dist:
   else if (dist > 360) chase(e, dx, dz, dist, e.speed)
   else hold(e)
   if (e.cd > 0 || dist > 540) return
-  e.cd = 2.6
+  e.cd = (2.6) * cdMul(ctx)
   e.telegraph = 0.5
   for (let i = 0; i < 3; i++) {
     telegraph(
@@ -598,7 +654,7 @@ function assassin(e: Actor, ctx: AiCtx, dt: number, dx: number, dz: number, dist
   if (e.cd <= 0 && dist > 120 && dist < 560) {
     e.mode = 'windup'
     e.attackT = 0.55
-    e.cd = 3.1
+    e.cd = (3.1) * cdMul(ctx)
     hold(e)
     return
   }
@@ -639,12 +695,12 @@ function golem(e: Actor, ctx: AiCtx, dt: number, dx: number, dz: number, dist: n
   if (dist < 150 && e.cd <= 0) {
     e.mode = 'windup'
     e.attackT = 0.62
-    e.cd = 2.6
+    e.cd = (2.6) * cdMul(ctx)
     hold(e)
     return
   }
   if (dist > 300 && e.cd <= 0) {
-    e.cd = 2.9
+    e.cd = (2.9) * cdMul(ctx)
     e.telegraph = 0.45
     telegraph(ctx, { x: ctx.player.x, z: ctx.player.z, rx: 84, rz: 54, delay: 0.9, followPlayer: false, followId: 0, color: '#c9b18a' }, 44, Math.round(e.atk * 1.15), e.x)
     return
@@ -665,7 +721,7 @@ function drone(e: Actor, ctx: AiCtx, dt: number, dx: number, dz: number, dist: n
     e.vz = strafe * e.speed * 0.55
   }
   if (e.cd > 0 || dist > 520) return
-  e.cd = 2.2
+  e.cd = (2.2) * cdMul(ctx)
   e.telegraph = 0.5
   const midX = (e.x + ctx.player.x) / 2
   telegraph(
@@ -719,7 +775,7 @@ function flamer(e: Actor, ctx: AiCtx, dt: number, dx: number, dz: number, dist: 
   if (dist < 190 && e.cd <= 0 && Math.abs(dz) < 70) {
     e.mode = 'windup'
     e.attackT = 0.5
-    e.cd = 2.8
+    e.cd = (2.8) * cdMul(ctx)
     hold(e)
     return
   }
@@ -765,7 +821,7 @@ function aegis(e: Actor, ctx: AiCtx, dt: number, dx: number, dz: number, dist: n
   if (dist < 260 && dist > 60 && e.cd <= 0 && Math.abs(dz) < 56) {
     e.mode = 'windup'
     e.attackT = 0.48
-    e.cd = 2.7
+    e.cd = (2.7) * cdMul(ctx)
     hold(e)
     return
   }

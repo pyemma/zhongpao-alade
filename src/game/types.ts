@@ -203,6 +203,9 @@ export interface Actor {
   mode: string
   fuse: boolean
   contactCd: number
+  /** 精英周期技能计时 / 残血狂暴标记（可选，旧构造点不用填） */
+  eliteT?: number
+  enraged?: boolean
 }
 
 export interface Bullet {
