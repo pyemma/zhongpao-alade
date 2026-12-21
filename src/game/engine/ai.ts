@@ -126,12 +126,35 @@ function elitePressure(e: Actor, ctx: AiCtx, dt: number): void {
     e.enraged = true
     e.speed = Math.round(e.speed * 1.22)
     e.telegraph = Math.max(e.telegraph, 0.5)
+    // Boss 狂暴新招：召唤援军（上限控制，避免无限刷）。
+    if (e.boss && ctx.adds() < 4) {
+      const minion = e.defId === 'boss_frost' ? 'frost_wolf' : e.defId === 'boss_ember' ? 'ember_imp' : e.defId === 'boss_mech' ? 'suicide' : 'goblin_leaper'
+      ctx.spawn(minion, e.x - 160, clamp(e.z - 60, 70, 240))
+      ctx.spawn(minion, e.x - 160, clamp(e.z + 60, 70, 240))
+    }
   }
-  if (!e.elite || e.boss) return
+  if (!e.elite) return
   e.eliteT = (e.eliteT ?? 2.6 + (e.id % 5) * 0.5) - dt
   if (e.eliteT > 0) return
-  e.eliteT = (4.6 - 0.5 * Math.min(2, ctx.aggression)) * (e.enraged ? 0.72 : 1)
   const p = ctx.player
+  if (e.boss) {
+    // Boss 周期技能：狂暴后更密，交替范围圈与扇形弹幕。
+    e.eliteT = (e.enraged ? 3.4 : 5.2) - 0.4 * Math.min(2, ctx.aggression)
+    e.patternAge += 1
+    if (e.patternAge % 2 === 0) {
+      for (let i = -2; i <= 2; i++) ctx.shoot(e, 300, i * 46)
+    } else {
+      telegraph(ctx, { x: p.x, z: p.z, rx: 110, rz: 68, delay: 0.8, followPlayer: false, followId: 0, color: '#ff5a3c' }, 46, Math.round(e.atk * 1.25), e.x)
+    }
+    return
+  }
+  e.eliteT = (4.6 - 0.5 * Math.min(2, ctx.aggression)) * (e.enraged ? 0.72 : 1)
+  e.patternAge += 1
+  // 精英交替招式：范围圈 / 扇形弹幕（困难以上或狂暴时）。
+  if ((ctx.aggression >= 1 || e.enraged) && e.patternAge % 2 === 0) {
+    for (let i = -1; i <= 1; i++) ctx.shoot(e, 320, i * 52)
+    return
+  }
   telegraph(
     ctx,
     { x: p.x, z: p.z, rx: 92, rz: 58, delay: 0.85, followPlayer: false, followId: 0, color: '#ff9a3c' },
@@ -184,11 +207,21 @@ function ranged(e: Actor, ctx: AiCtx, dt: number, dx: number, dz: number, dist: 
     return
   }
   e.cd -= dt
-  const near = 150
-  const far = 280
-  if (dist < near) chase(e, -dx, -dz, dist, e.speed * 0.85)
-  else if (dist > far) chase(e, dx, dz, dist, e.speed)
-  else hold(e)
+  const near = 170
+  const far = 300
+  if (dist < near) {
+    // 远程怪被贴脸时后撤并横向走位拉开纵深，不站桩挨打。
+    const side = e.id % 2 === 0 ? 1 : -1
+    chase(e, -dx, -dz + side * 120, Math.hypot(dx, dz - side * 120) || 1, e.speed * 0.95)
+  } else if (dist > far) chase(e, dx, dz, dist, e.speed)
+  else {
+    // 保持距离时缓慢横移换位，弹道纵深不断变化。
+    const side = Math.sin((e.id * 7 + e.patternAge) * 1.7) > 0 ? 1 : -1
+    e.vx = 0
+    e.vz = side * e.speed * 0.32
+    if (e.z < 78) e.vz = Math.abs(e.vz)
+    if (e.z > 238) e.vz = -Math.abs(e.vz)
+  }
   if (e.cd <= 0 && dist < 460) {
     e.attackT = 0.38
     e.cd = (1.25 + Math.random() * 0.4) * cdMul(ctx)

@@ -35,6 +35,9 @@ export type SpecialId =
   | 'mythic_executioner'
   | 'mythic_immortal'
   | 'mythic_tempest'
+  | 'mythic_meteor'
+  | 'mythic_timewarp'
+  | 'mythic_crimson'
 
 export type Element = 'phys' | 'fire' | 'light' | 'elec'
 
@@ -145,9 +148,13 @@ export interface DungeonDef {
   id: string
   name: string
   subtitle: string
-  theme: 'forest' | 'factory'
+  theme: 'forest' | 'factory' | 'frost' | 'ember'
   desc: string
   recommend: string
+  /** 特色掉落说明（选图 UI 展示） */
+  lootNote?: string
+  /** 解锁等级（缺省 1） */
+  unlockLevel?: number
   difficulties: DiffDef[]
   rooms: RoomDef[]
 }
@@ -206,6 +213,10 @@ export interface Actor {
   /** 精英周期技能计时 / 残血狂暴标记（可选，旧构造点不用填） */
   eliteT?: number
   enraged?: boolean
+  /** 精英随机强化词缀：swift 疾风 / vampiric 吸血 / shield 护盾 / explosive 爆裂 */
+  affix?: string
+  /** 时滞神话冻结/减速计时（秒） */
+  slowT?: number
 }
 
 export interface Bullet {

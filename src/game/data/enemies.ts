@@ -224,6 +224,22 @@ export const ENEMIES: Record<string, EnemyDef> = {
     id: 'aegis_mech', name: '盾卫机兵', ai: 'aegis', hp: 2600, atk: 82, defense: 38,
     speed: 52, radius: 28, height: 52, elite: true, sprite: 'enemy.aegis', scale: 1.8,
   },
+  // ---- 冰雪宫殿 ----
+  frost_spear: { id: 'frost_spear', name: '冰原枪兵', ai: 'melee', hp: 720, atk: 68, defense: 16, speed: 96, radius: 18, height: 36, sprite: 'enemy.spear', scale: 1.8, tint: '#9ad7ff' },
+  frost_archer: { id: 'frost_archer', name: '冰霜射手', ai: 'ranged', hp: 580, atk: 52, defense: 12, speed: 84, radius: 16, height: 34, sprite: 'enemy.gunner', scale: 1.75, tint: '#bfe9ff' },
+  frost_wolf: { id: 'frost_wolf', name: '霜牙突袭者', ai: 'leaper', hp: 620, atk: 88, defense: 10, speed: 142, radius: 16, height: 34, sprite: 'enemy.spear', scale: 1.8, tint: '#e8f6ff' },
+  frost_shaman: { id: 'frost_shaman', name: '冰霜萨满', ai: 'support', hp: 1050, atk: 48, defense: 16, speed: 76, radius: 16, height: 36, elite: true, sprite: 'enemy.gunner', scale: 1.8, tint: '#7ee7ff' },
+  frost_golem: { id: 'frost_golem', name: '冰岩傀儡', ai: 'golem', hp: 4200, atk: 118, defense: 50, speed: 48, radius: 32, height: 58, elite: true, sprite: 'enemy.golem', scale: 1.95, tint: '#9ad7ff' },
+  frost_assassin: { id: 'frost_assassin', name: '寒影刺客', ai: 'assassin', hp: 940, atk: 108, defense: 14, speed: 150, radius: 16, height: 36, elite: true, sprite: 'enemy.assassin', scale: 1.75, tint: '#bfe9ff' },
+  boss_frost: { id: 'boss_frost', name: '冰雪女王·艾尔莎', ai: 'boss_goblin', hp: 15200, atk: 112, defense: 44, speed: 84, radius: 36, height: 68, boss: true, elite: true, breakMax: 130, sprite: 'enemy.boss_goblin', scale: 2.15, tint: '#bfe9ff' },
+  // ---- 熔火洞窟 ----
+  ember_imp: { id: 'ember_imp', name: '熔火小鬼', ai: 'suicide', hp: 460, atk: 190, defense: 8, speed: 130, radius: 16, height: 28, sprite: 'enemy.suicide', scale: 1.85, tint: '#ff8a4a' },
+  ember_gunner: { id: 'ember_gunner', name: '熔火炮手', ai: 'mortar', hp: 640, atk: 86, defense: 14, speed: 66, radius: 16, height: 34, sprite: 'enemy.gunner', scale: 1.75, tint: '#ffb15a' },
+  ember_brute: { id: 'ember_brute', name: '熔岩蛮兽', ai: 'charger', hp: 2600, atk: 102, defense: 36, speed: 74, radius: 26, height: 52, elite: true, sprite: 'enemy.minotaur', scale: 1.95, tint: '#ff7a4a' },
+  ember_flamer: { id: 'ember_flamer', name: '熔火喷吐者', ai: 'flamer', hp: 2300, atk: 68, defense: 36, speed: 60, radius: 26, height: 50, elite: true, sprite: 'enemy.flamer', scale: 1.85, tint: '#ff9a5a' },
+  ember_aegis: { id: 'ember_aegis', name: '熔岩盾卫', ai: 'aegis', hp: 3200, atk: 96, defense: 46, speed: 56, radius: 28, height: 52, elite: true, sprite: 'enemy.aegis', scale: 1.85, tint: '#ffb15a' },
+  ember_drone: { id: 'ember_drone', name: '熔火无人机', ai: 'drone', hp: 820, atk: 76, defense: 16, speed: 116, radius: 16, height: 30, elite: true, sprite: 'enemy.drone', scale: 1.7, tint: '#ff8a4a' },
+  boss_ember: { id: 'boss_ember', name: '熔火领主·炎魔', ai: 'boss_mech', hp: 19500, atk: 126, defense: 56, speed: 74, radius: 42, height: 74, boss: true, elite: true, breakMax: 150, sprite: 'enemy.boss_mech', scale: 2.0, tint: '#ff8a4a' },
 }
 
 export function getEnemy(id: string): EnemyDef {

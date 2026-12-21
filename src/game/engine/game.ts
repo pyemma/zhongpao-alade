@@ -136,7 +136,7 @@ export class Game implements AiCtx {
   shakeY = 0
   flash = 0
   fade = 0
-  theme: 'forest' | 'factory' = 'forest'
+  theme: 'forest' | 'factory' | 'frost' | 'ember' = 'forest'
   roomIndex = 0
   roomName = ''
   roomCount = 0
@@ -201,7 +201,7 @@ export class Game implements AiCtx {
   /** 女气功蓄力中：按住攻击技能键蓄力，松开释放。 */
   nenCharge: { id: string; t: number; tier: number } | null = null
   /** 神话特效内部冷却（秒），防高频/递归触发。 */
-  mythicCd = { overlord: 0, executioner: 0, immortalShield: 0, immortalRevive: 0, tempest: 0 }
+  mythicCd = { overlord: 0, executioner: 0, immortalShield: 0, immortalRevive: 0, tempest: 0, meteor: 0, timewarp: 0, crimson: 0, voidRift: 0 }
   /** 风暴神话留下的旋风残影切割区。 */
   tempestZones: { x: number; z: number; t: number; tick: number; amount: number }[] = []
   /** 深渊裂缝：none 未出现 / available 可进入 / inside 裂缝房内 / done 已结束 */
@@ -339,7 +339,7 @@ export class Game implements AiCtx {
     this.shieldCd = 0
     this.orbital = null
     this.nenCharge = null
-    this.mythicCd = { overlord: 0, executioner: 0, immortalShield: 0, immortalRevive: 0, tempest: 0 }
+    this.mythicCd = { overlord: 0, executioner: 0, immortalShield: 0, immortalRevive: 0, tempest: 0, meteor: 0, timewarp: 0, crimson: 0, voidRift: 0 }
     this.tempestZones = []
     this.action = null
     this.paused = false
@@ -1859,8 +1859,16 @@ export class Game implements AiCtx {
         e.hitstun -= dt
         e.vx *= Math.pow(0.08, dt)
         e.vz *= Math.pow(0.08, dt)
+      } else if ((e.slowT ?? 0) > 0) {
+        // 时滞冻结：普通/精英完全冻结，Boss 只减速到四成。
+        e.slowT = (e.slowT ?? 0) - dt
+        if (e.boss) updateEnemyAI(e, this, dt * 0.4)
+        else { e.vx *= Math.pow(0.05, dt); e.vz *= Math.pow(0.05, dt) }
       } else {
         updateEnemyAI(e, this, dt)
+      }
+      if (e.affix === 'vampiric' && !e.dead) {
+        e.hp = Math.min(e.maxHp, e.hp + e.maxHp * 0.012 * dt)
       }
       if (e.defId === 'arc_drone' && e.hitstun <= 0) {
         // Drones hover; only a hard launch knocks them out of the sky.
@@ -2334,9 +2342,15 @@ export class Game implements AiCtx {
     this.player.vz = 0
     this.fade = 1
     this.cam = clamp(this.player.x - 390, 0, ROOM_W - VIEW_W)
-    const forest = this.theme === 'forest'
-    const elites = forest ? ['minotaur', 'rock_golem', 'shadow_assassin'] : ['mech_guard', 'aegis_mech', 'furnace_flamer']
-    const fodder = forest ? ['goblin_spear', 'goblin_leaper', 'goblin_gun', 'goblin_mortar'] : ['suicide', 'sentry', 'arc_drone', 'mine_pod']
+    const kits: Record<string, { elites: string[]; fodder: string[]; boss: string }> = {
+      forest: { elites: ['minotaur', 'rock_golem', 'shadow_assassin'], fodder: ['goblin_spear', 'goblin_leaper', 'goblin_gun', 'goblin_mortar'], boss: 'boss_goblin' },
+      factory: { elites: ['mech_guard', 'aegis_mech', 'furnace_flamer'], fodder: ['suicide', 'sentry', 'arc_drone', 'mine_pod'], boss: 'boss_mech' },
+      frost: { elites: ['frost_golem', 'frost_assassin', 'frost_shaman'], fodder: ['frost_spear', 'frost_wolf', 'frost_archer'], boss: 'boss_frost' },
+      ember: { elites: ['ember_brute', 'ember_flamer', 'ember_aegis'], fodder: ['ember_imp', 'ember_gunner', 'ember_drone'], boss: 'boss_ember' },
+    }
+    const kit = kits[this.theme] ?? kits.forest
+    const elites = kit.elites
+    const fodder = kit.fodder
     const base = this.route[this.roomIndex]?.spawns.length ?? 7
     const count = Math.round(base * 1.5)
     for (let i = 0; i < count; i++) {
@@ -2344,7 +2358,7 @@ export class Game implements AiCtx {
       this.spawnEnemy(id, 620 + (i % 6) * 190 + rand(-40, 40), 84 + (i % 4) * 52)
     }
     // 影子Boss：现有Boss放大血量/攻击，紫色染色区分。
-    this.spawnEnemy(forest ? 'boss_goblin' : 'boss_mech', 1500, 150)
+    this.spawnEnemy(kit.boss, 1500, 150)
     const shadow = this.actors[this.actors.length - 1]
     if (shadow) {
       const mul = 1.35 + (this.diff?.luck ?? 0) * 0.25
@@ -2362,10 +2376,10 @@ export class Game implements AiCtx {
   private riftReward(): void {
     const cores = (this.diff?.luck ?? 0) >= 2 ? 2 : 1
     const gold = 1200 + (this.diff?.luck ?? 0) * 600
-    profile.addMaterials(10, cores)
+    profile.addMaterials(10, cores, { void: 3 + (this.diff?.luck ?? 0) * 2 })
     profile.addGold(gold)
     if (this.session) this.session.gold += gold
-    this.floatText(this.player.x, this.player.z, this.player.y + 110, `裂缝宝箱：神话碎片 +10 无限核心 +${cores} 金币 +${gold}`, '#c99aff', 18)
+    this.floatText(this.player.x, this.player.z, this.player.y + 110, `裂缝宝箱：神话碎片 +10 无限核心 +${cores} 虚空残片 +${3 + (this.diff?.luck ?? 0) * 2} 金币 +${gold}`, '#c99aff', 18)
     this.say(`裂缝宝箱开启：神话碎片 +10、无限核心 +${cores}、金币 +${gold}`)
     audio.epic()
   }
@@ -2394,8 +2408,10 @@ export class Game implements AiCtx {
 
   private spawnEnemy(id: string, x: number, z: number): void {
     const def = getEnemy(id)
-    const hpMul = (this.diff?.hp ?? 1) * (def.boss ? 1 : 1 + this.roomIndex * 0.08)
-    const atkMul = this.diff?.atk ?? 1
+    // 怪物加强：普通血量 +40%、精英 +60%、Boss +80%（再乘难度），攻击 +8%。
+    const tierHp = def.boss ? 1.8 : def.elite ? 1.6 : 1.4
+    const hpMul = (this.diff?.hp ?? 1) * tierHp * (def.boss ? 1 : 1 + this.roomIndex * 0.08)
+    const atkMul = (this.diff?.atk ?? 1) * 1.08
     const actor: Actor = {
       id: this.nid++,
       team: 'enemy',
@@ -2448,6 +2464,20 @@ export class Game implements AiCtx {
       fuse: false,
       contactCd: 0,
     }
+    // 精英随机强化词缀：疾风/吸血/护盾/爆裂（难度越高越常见）。
+    if (def.elite && !def.boss && Math.random() < 0.5 + this.aggression * 0.18) {
+      const affixes = [
+        { id: 'swift', label: '疾风' },
+        { id: 'vampiric', label: '吸血' },
+        { id: 'shield', label: '护盾' },
+        { id: 'explosive', label: '爆裂' },
+      ]
+      const a = affixes[Math.floor(Math.random() * affixes.length)]
+      actor.affix = a.id
+      actor.name = `${a.label}·${actor.name}`
+      if (a.id === 'swift') actor.speed = Math.round(actor.speed * 1.32)
+      if (a.id === 'shield') actor.defense += 18
+    }
     this.actors.push(actor)
   }
 
@@ -2457,18 +2487,20 @@ export class Game implements AiCtx {
     const session = this.session!
     const rank = this.calcRank()
     const mult = RANK_MULT[rank] ?? 1
-    const clearGold = Math.round((this.dungeonId === 'factory' ? 1680 : this.diff.id === 'hard' ? 1080 : 760) * mult)
-    const clearExp = Math.round((this.dungeonId === 'factory' ? 340 : this.diff.id === 'hard' ? 220 : 150) * mult)
+    const tierGold: Record<string, number> = { forest: 950, factory: 2100, frost: 2600, ember: 3200 }
+    const tierExp: Record<string, number> = { forest: 190, factory: 430, frost: 540, ember: 660 }
+    const clearGold = Math.round((tierGold[this.dungeonId] ?? 950) * (this.diff.id === 'abyss' ? 1.35 : this.diff.id === 'hard' ? 1.15 : 1) * mult)
+    const clearExp = Math.round((tierExp[this.dungeonId] ?? 190) * (this.diff.id === 'abyss' ? 1.35 : this.diff.id === 'hard' ? 1.15 : 1) * mult)
     const exp = session.exp + clearExp
     profile.addGold(clearGold)
     const leveled = profile.gainExp(exp)
     if (leveled) audio.level()
     const luck = this.diff.luck
     const items = [
-      createRandomItem({ level: profile.level, luck, boss: true, classId: profile.classId }),
-      createRandomItem({ level: profile.level, luck, boss: true, classId: profile.classId }),
+      createRandomItem({ level: profile.level, luck, boss: true, classId: profile.classId, dungeonId: this.dungeonId }),
+      createRandomItem({ level: profile.level, luck, boss: true, classId: profile.classId, dungeonId: this.dungeonId }),
     ]
-    if (luck >= 1 || Math.random() < 0.45) items.push(createRandomItem({ level: profile.level, luck, boss: luck > 0, classId: profile.classId }))
+    if (luck >= 1 || Math.random() < 0.45) items.push(createRandomItem({ level: profile.level, luck, boss: luck > 0, classId: profile.classId, dungeonId: this.dungeonId }))
     const shown = []
     for (const item of items) {
       if (!profile.addItem(item)) {
@@ -2543,6 +2575,9 @@ export class Game implements AiCtx {
       if (spec.skillId) dmg *= skillDamageMul(profile.classId, getClass(profile.classId).skillIds, profile.skillLevels[profile.classId] ?? {}, spec.skillId)
       if (mods.infinity) dmg *= 1.3
       if (mods.affixes.has('mythic_overlord')) dmg *= 1.25
+      // 神话·血怒：生命越低伤害越高（最多 +45%）。
+      if (mods.affixes.has('mythic_crimson')) dmg *= 1 + (1 - this.player.hp / Math.max(1, this.player.maxHp)) * 0.45
+      if (e.affix === 'shield') dmg *= 0.72
       if (!spec.basic) {
         let skill = s.skillAtk + (spec.heavy ? mods.heavySkill : 0)
         if (this.buffT > 0) skill += TUNE.buff.skillAtk
@@ -2635,6 +2670,41 @@ export class Game implements AiCtx {
         this.tempestZones.push({ x: e.x, z: e.z, t: 1.4, tick: 0.01, amount: amount * 0.18 })
         this.stamp('nen-vortex', e.x, e.z, 70, 0.5, 1.1, true, 1)
         this.floatText(e.x, e.z, e.y + e.height + 34, '疾风残影', '#9be7ff', 15)
+      }
+      if (mods.affixes.has('mythic_meteor') && this.mythicCd.meteor <= 0 && e.hp > 0) {
+        // 星陨：陨石雨轰击目标区域。
+        this.mythicCd.meteor = 3
+        for (let i = 0; i < 5; i++) {
+          this.stamp('bolt', e.x + rand(-130, 130), e.z + rand(-46, 46), 120, 0.5, 1.1, true, 1)
+        }
+        this.floatText(e.x, e.z, e.y + e.height + 34, '星陨', '#ffb15a', 17)
+        this.explode(e.x, e.z, 190, { flat: Math.max(1, Math.round(amount * 0.9)), element: 'fire', skillId: 'mythic_meteor', proc: false, noCrit: true, knock: 200, launch: 420, hitstun: 0.45, hitstop: 0.05, shake: 0.5 })
+      }
+      if (mods.affixes.has('mythic_timewarp') && this.mythicCd.timewarp <= 0 && e.hp > 0) {
+        // 时滞：冻结周围敌人（Boss 只减速），返还全部技能 1 秒冷却。
+        this.mythicCd.timewarp = 4
+        for (const o of this.actors) {
+          if (o.dead || dist2(o.x, o.z, e.x, e.z) > 240) continue
+          o.slowT = Math.max(o.slowT ?? 0, o.boss ? 2.2 : 1.2)
+        }
+        for (const id of Object.keys(this.cooldowns)) this.cooldowns[id] = Math.max(0, this.cooldowns[id] - 1)
+        this.stamp('ring', e.x, e.z, 60, 0.55, 1.7, true, 1)
+        this.floatText(e.x, e.z, e.y + e.height + 34, '时滞冻结', '#9ad7ff', 16)
+      }
+      if (mods.affixes.has('mythic_crimson') && this.mythicCd.crimson <= 0 && e.hp > 0) {
+        // 血怒：血爆追加并吸血。
+        this.mythicCd.crimson = 2
+        this.stamp('blood-cross-v', e.x, e.z, e.y + 70, 0.45, 1.15, true, 1)
+        this.floatText(e.x, e.z, e.y + e.height + 34, '血爆', '#ff4d6a', 16)
+        this.player.hp = Math.min(this.player.maxHp, this.player.hp + amount * 0.04)
+        this.explode(e.x, e.z, 140, { flat: Math.max(1, Math.round(amount * 0.4)), element: 'phys', skillId: 'mythic_crimson', proc: false, noCrit: true, knock: 160, launch: 300, hitstun: 0.35, hitstop: 0.04, shake: 0.35 })
+      }
+      if (mods.infinityVoid && this.mythicCd.voidRift <= 0 && e.hp > 0) {
+        // 无限·虚空 7/7：技能命中撕开虚空裂口追加伤害。
+        this.mythicCd.voidRift = 1.6
+        this.stamp('nen-vortex', e.x, e.z, 80, 0.45, 1.25, true, 1)
+        this.floatText(e.x, e.z, e.y + e.height + 34, '虚空裂口', '#c99aff', 15)
+        this.explode(e.x, e.z, 150, { flat: Math.max(1, Math.round(amount * 0.45)), element: 'elec', skillId: 'infinity_void', proc: false, noCrit: true, knock: 120, launch: 260, hitstun: 0.3, hitstop: 0.03, shake: 0.3 })
       }
     }
     const label = counter && crit ? '破招暴击 ' : counter ? '破招 ' : crit ? '暴击 ' : ''
@@ -2777,10 +2847,10 @@ export class Game implements AiCtx {
     e.vx = this.player.facing * 80
     if (this.session) {
       this.session.kills++
-      this.session.exp += e.boss ? 36 : e.elite ? 14 : 6
+      this.session.exp += e.boss ? 60 : e.elite ? 22 : 9
     }
     if (!e.boss) {
-      const gold = Math.round((10 + e.maxHp * 0.01) * (e.elite ? 1.45 : 1))
+      const gold = Math.round((14 + e.maxHp * 0.012) * (e.elite ? 1.6 : 1))
       profile.addGold(gold)
       if (this.session) this.session.gold += gold
       this.floatText(e.x, e.z, e.y + 36, `+${gold} 金币`, '#ffd56a', 12)
@@ -2789,6 +2859,11 @@ export class Game implements AiCtx {
       this.player.hp = Math.min(this.player.maxHp, this.player.hp + this.player.maxHp * AFFIX_NUM.killHeal)
       this.killHaste = AFFIX_NUM.killHasteDur
       this.floatText(this.player.x, this.player.z, this.player.y + 52, '生命回复', '#8dff9a', 13)
+    }
+    if (e.affix === 'explosive') {
+      this.booms.push({ x: e.x, z: e.z, r: 110, life: 0.35, max: 0.35, color: '#ff7a4a' })
+      this.floatText(e.x, e.z, e.y + 70, '爆裂!', '#ff7a4a', 15)
+      if (this.player.y < 60 && dist2(this.player.x, this.player.z, e.x, e.z) < 110) this.hurtPlayer(Math.round(e.atk * 0.9), e.x)
     }
     this.dropMaterials(e)
     const chance = e.boss ? 1 : e.elite ? 0.5 : 0.32
@@ -2800,6 +2875,9 @@ export class Game implements AiCtx {
     const luck = (this.diff?.luck ?? 0) + (this.riftState === 'inside' ? 1 : 0)
     let shards = 0
     let cores = 0
+    let ice = 0
+    let ember = 0
+    let void_ = 0
     if (e.boss) {
       shards = 4 + luck * 2
       if (Math.random() < 0.35 + luck * 0.25) cores = 1 + (luck >= 2 && Math.random() < 0.5 ? 1 : 0)
@@ -2809,11 +2887,32 @@ export class Game implements AiCtx {
     } else if (Math.random() < 0.06 + luck * 0.03) {
       shards = 1
     }
-    if (this.riftState === 'inside') { shards *= 2; cores *= 2 }
-    if (shards <= 0 && cores <= 0) return
-    profile.addMaterials(shards, cores)
-    const parts = [shards ? `神话碎片 +${shards}` : '', cores ? `无限核心 +${cores}` : ''].filter(Boolean).join(' ')
-    this.floatText(e.x, e.z, e.y + 58, parts, cores ? '#7dffd4' : '#ff8a8a', 14)
+    // 特色材料按地下城产出：冰雪→冰晶核心，熔火→熔火精华，裂缝→虚空残片。
+    const themed = this.dungeonId === 'frost' ? 'ice' : this.dungeonId === 'ember' ? 'ember' : ''
+    let themedN = 0
+    if (themed) {
+      if (e.boss) themedN = 3 + luck
+      else if (e.elite && Math.random() < 0.5 + luck * 0.1) themedN = 1 + (Math.random() < 0.4 ? 1 : 0)
+      else if (Math.random() < 0.09 + luck * 0.02) themedN = 1
+      if (themed === 'ice') ice = themedN
+      else ember = themedN
+      if (e.boss) void_ += 2
+    }
+    if (this.riftState === 'inside') {
+      shards *= 2; cores *= 2; ice *= 2; ember *= 2
+      if (Math.random() < 0.3) void_ += 1
+      if (e.boss) void_ += 2
+    }
+    if (shards <= 0 && cores <= 0 && ice <= 0 && ember <= 0 && void_ <= 0) return
+    profile.addMaterials(shards, cores, { ice, ember, void: void_ })
+    const parts = [
+      shards ? `神话碎片 +${shards}` : '',
+      cores ? `无限核心 +${cores}` : '',
+      ice ? `冰晶核心 +${ice}` : '',
+      ember ? `熔火精华 +${ember}` : '',
+      void_ ? `虚空残片 +${void_}` : '',
+    ].filter(Boolean).join(' ')
+    this.floatText(e.x, e.z, e.y + 58, parts, void_ ? '#c99aff' : cores ? '#7dffd4' : ice ? '#9ad7ff' : ember ? '#ffb15a' : '#ff8a8a', 14)
   }
 
   private dropItem(x: number, z: number, boss: boolean): void {
@@ -2822,6 +2921,7 @@ export class Game implements AiCtx {
       luck: (this.diff?.luck ?? 0) + (this.riftState === 'inside' ? 1 : 0),
       boss,
       classId: profile.classId,
+      dungeonId: this.dungeonId,
     })
     this.loots.push({ uid: this.nid++, item, x, z, y: 42, vy: 250, age: 0 })
     if (item.rarity === 'epic') {

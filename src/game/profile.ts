@@ -2,7 +2,7 @@ import { BAG_MAX, SAVE_KEY } from './consts'
 import { getClass } from './data/classes'
 import { createInfinityItem, createMythicItem, craftItem, dismantleYield, type DismantleYield } from './data/items'
 import { computeStats, type Computed } from './engine/stats'
-import { INFINITY_CRAFT_COST, MYTHIC_CRAFT_COST, POINTS_PER_LEVEL, SKILL_LV_MAX, type MythicDef } from './data/progression'
+import { infinityCraftCost, mythicCraftCost, POINTS_PER_LEVEL, SKILL_LV_MAX, type CraftCost, type MythicDef } from './data/progression'
 import type { EquipSlot, Item, Rarity } from './types'
 import { SLOT_ORDER } from './types'
 
@@ -31,6 +31,9 @@ export interface SaveData {
   /** 制造材料（旧存档无此字段，默认 0） */
   mythicShards?: number
   infinityCores?: number
+  iceCores?: number
+  emberEssence?: number
+  voidShards?: number
 }
 
 const RANK_ORDER = ['C', 'B', 'A', 'S', 'SS', 'SSS']
@@ -53,6 +56,9 @@ export class Profile {
   cubes = 8
   mythicShards = 0
   infinityCores = 0
+  iceCores = 0
+  emberEssence = 0
+  voidShards = 0
   equip: Record<EquipSlot, Item | null> = emptyEquip()
   bag: Item[] = []
   settings: Settings = defaultSettings()
@@ -134,6 +140,9 @@ export class Profile {
     this.cubes = 8
     this.mythicShards = 0
     this.infinityCores = 0
+    this.iceCores = 0
+    this.emberEssence = 0
+    this.voidShards = 0
     this.settings = defaultSettings()
     this.clears = {}
     this.bestRank = {}
@@ -370,9 +379,15 @@ export class Profile {
     this.cubes += yield_.cubes
     this.mythicShards += yield_.shards
     this.infinityCores += yield_.cores
+    this.iceCores += yield_.ice
+    this.emberEssence += yield_.ember
+    this.voidShards += yield_.void
     const mats = [
       yield_.shards ? `神话碎片 +${yield_.shards}` : '',
       yield_.cores ? `无限核心 +${yield_.cores}` : '',
+      yield_.ice ? `冰晶核心 +${yield_.ice}` : '',
+      yield_.ember ? `熔火精华 +${yield_.ember}` : '',
+      yield_.void ? `虚空残片 +${yield_.void}` : '',
     ].filter(Boolean).join('，')
     this.notice = `分解获得 ${yield_.gold} 金币${mats ? `，${mats}` : ''}`
     this.touch()
@@ -380,30 +395,47 @@ export class Profile {
   }
 
   /** 地下城击杀掉落的制造材料直接入账。 */
-  addMaterials(shards: number, cores: number): void {
-    if (shards <= 0 && cores <= 0) return
+  addMaterials(shards: number, cores: number, extra?: { ice?: number; ember?: number; void?: number }): void {
+    const ice = extra?.ice ?? 0
+    const ember = extra?.ember ?? 0
+    const void_ = extra?.void ?? 0
+    if (shards <= 0 && cores <= 0 && ice <= 0 && ember <= 0 && void_ <= 0) return
     this.mythicShards += shards
     this.infinityCores += cores
+    this.iceCores += ice
+    this.emberEssence += ember
+    this.voidShards += void_
     this.touch()
   }
 
-  canCraftMythic(): boolean {
-    const c = MYTHIC_CRAFT_COST
-    return this.mythicShards >= c.shards && this.stones >= c.stones && this.gold >= c.gold && this.bag.length < BAG_MAX
+  canAfford(c: CraftCost): boolean {
+    return this.mythicShards >= c.shards && this.infinityCores >= c.cores && this.stones >= c.stones
+      && this.gold >= c.gold && this.iceCores >= c.ice && this.emberEssence >= c.ember && this.voidShards >= c.void
+      && this.bag.length < BAG_MAX
   }
 
-  canCraftInfinity(): boolean {
-    const c = INFINITY_CRAFT_COST
-    return this.infinityCores >= c.cores && this.mythicShards >= c.shards && this.gold >= c.gold && this.bag.length < BAG_MAX
+  private payCost(c: CraftCost): void {
+    this.mythicShards -= c.shards
+    this.infinityCores -= c.cores
+    this.stones -= c.stones
+    this.gold -= c.gold
+    this.iceCores -= c.ice
+    this.emberEssence -= c.ember
+    this.voidShards -= c.void
+  }
+
+  canCraftMythic(def?: MythicDef): boolean {
+    return def ? this.canAfford(mythicCraftCost(def)) : this.bag.length < BAG_MAX
+  }
+
+  canCraftInfinity(piece?: { setId?: string }): boolean {
+    return piece ? this.canAfford(infinityCraftCost(piece)) : this.bag.length < BAG_MAX
   }
 
   craftMythic(def: MythicDef): Item | null {
     if (this.bag.length >= BAG_MAX) { this.notice = '背包已满，无法制造'; this.touch(); return null }
-    if (!this.canCraftMythic()) { this.notice = '制造材料不足'; this.touch(); return null }
-    const c = MYTHIC_CRAFT_COST
-    this.mythicShards -= c.shards
-    this.stones -= c.stones
-    this.gold -= c.gold
+    if (!this.canCraftMythic(def)) { this.notice = '制造材料不足'; this.touch(); return null }
+    this.payCost(mythicCraftCost(def))
     const item = createMythicItem(def, this.level, this.classId)
     this.bag.push(item)
     this.notice = `制造成功：${item.name} 已放入背包`
@@ -411,13 +443,10 @@ export class Profile {
     return item
   }
 
-  craftInfinity(piece: { slot: EquipSlot; name: string; icon: string }): Item | null {
+  craftInfinity(piece: { slot: EquipSlot; name: string; icon: string; setId?: string }): Item | null {
     if (this.bag.length >= BAG_MAX) { this.notice = '背包已满，无法制造'; this.touch(); return null }
-    if (!this.canCraftInfinity()) { this.notice = '制造材料不足'; this.touch(); return null }
-    const c = INFINITY_CRAFT_COST
-    this.infinityCores -= c.cores
-    this.mythicShards -= c.shards
-    this.gold -= c.gold
+    if (!this.canCraftInfinity(piece)) { this.notice = '制造材料不足'; this.touch(); return null }
+    this.payCost(infinityCraftCost(piece))
     const item = createInfinityItem(piece, this.level, this.classId)
     this.bag.push(item)
     this.notice = `制造成功：${item.name} 已放入背包`
@@ -498,6 +527,9 @@ export class Profile {
       skillLevels: this.skillLevels,
       mythicShards: this.mythicShards,
       infinityCores: this.infinityCores,
+      iceCores: this.iceCores,
+      emberEssence: this.emberEssence,
+      voidShards: this.voidShards,
     }
   }
 
@@ -531,6 +563,9 @@ export class Profile {
     this.skillLevels = data.skillLevels ?? {}
     this.mythicShards = data.mythicShards ?? 0
     this.infinityCores = data.infinityCores ?? 0
+    this.iceCores = data.iceCores ?? 0
+    this.emberEssence = data.emberEssence ?? 0
+    this.voidShards = data.voidShards ?? 0
     // Skill renames: carry invested points to the replacement skill instead of trapping them.
     const nenLevels = this.skillLevels.nen
     if (nenLevels?.ndragon) {
