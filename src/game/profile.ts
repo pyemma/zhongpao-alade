@@ -2,6 +2,7 @@ import { BAG_MAX, SAVE_KEY } from './consts'
 import { getClass } from './data/classes'
 import { craftItem } from './data/items'
 import { computeStats, type Computed } from './engine/stats'
+import { POINTS_PER_LEVEL, SKILL_LV_MAX } from './data/progression'
 import type { EquipSlot, Item, Rarity } from './types'
 import { SLOT_ORDER } from './types'
 
@@ -26,6 +27,7 @@ export interface SaveData {
   settings: Settings
   clears: Record<string, number>
   bestRank: Record<string, string>
+  skillLevels?: Record<string, Record<string, number>>
 }
 
 const RANK_ORDER = ['C', 'B', 'A', 'S', 'SS', 'SSS']
@@ -51,6 +53,8 @@ export class Profile {
   settings: Settings = defaultSettings()
   clears: Record<string, number> = {}
   bestRank: Record<string, string> = {}
+  /** classId -> skillId -> invested points */
+  skillLevels: Record<string, Record<string, number>> = {}
   notice = ''
   private listeners = new Set<() => void>()
 
@@ -302,11 +306,11 @@ export class Profile {
       stones: 0,
       cubes: 0,
     }
-    const table: Record<Rarity, number> = { common: 1, advanced: 2, rare: 4, unique: 7, epic: 12 }
+    const table: Record<Rarity, number> = { common: 1, advanced: 2, rare: 4, unique: 7, epic: 12, mythic: 30, infinite: 40 }
     const r = table[item.rarity]
     yield_.gold = Math.round(28 * r * item.level + 24 * item.enhance * r)
     yield_.stones = r + item.enhance
-    yield_.cubes = item.rarity === 'epic' ? 2 : item.rarity === 'unique' ? 1 : 0
+    yield_.cubes = item.rarity === 'mythic' || item.rarity === 'infinite' ? 6 : item.rarity === 'epic' ? 2 : item.rarity === 'unique' ? 1 : 0
     this.bag.splice(idx, 1)
     this.gold += yield_.gold
     this.stones += yield_.stones
@@ -329,8 +333,36 @@ export class Profile {
       this.level += 1
       up = true
     }
+    if (up) this.notice = `升级！获得 ${POINTS_PER_LEVEL} 点技能点，去技能页加点。`
     this.touch()
     return up
+  }
+
+  /** Total points earned from levels; spent points are subtracted per class. */
+  skillPointsTotal(): number {
+    return Math.max(0, (this.level - 1) * POINTS_PER_LEVEL)
+  }
+  skillPointsSpent(classId = this.classId): number {
+    return Object.values(this.skillLevels[classId] ?? {}).reduce((a, b) => a + b, 0)
+  }
+  skillPointsLeft(classId = this.classId): number {
+    return Math.max(0, this.skillPointsTotal() - this.skillPointsSpent(classId))
+  }
+  skillLevel(skillId: string, classId = this.classId): number {
+    return this.skillLevels[classId]?.[skillId] ?? 0
+  }
+  upgradeSkill(skillId: string): boolean {
+    if (this.skillPointsLeft() <= 0) return false
+    const cur = this.skillLevel(skillId)
+    if (cur >= SKILL_LV_MAX) return false
+    ;(this.skillLevels[this.classId] ??= {})[skillId] = cur + 1
+    this.touch()
+    return true
+  }
+  resetSkills(): void {
+    this.skillLevels[this.classId] = {}
+    this.notice = '技能点已重置'
+    this.touch()
   }
 
   noteRank(key: string, rank: string): void {
@@ -358,6 +390,7 @@ export class Profile {
       settings: this.settings,
       clears: this.clears,
       bestRank: this.bestRank,
+      skillLevels: this.skillLevels,
     }
   }
 
@@ -388,6 +421,7 @@ export class Profile {
     this.settings = { ...defaultSettings(), ...data.settings }
     this.clears = data.clears ?? {}
     this.bestRank = data.bestRank ?? {}
+    this.skillLevels = data.skillLevels ?? {}
   }
 
   save(): void {

@@ -3,6 +3,7 @@ import type { AffixLine, EquipSlot, Item, Rarity, SpecialId, StatBlock, StatKey 
 import { emptyStats } from '../types'
 import { AFFIXES } from './affixes'
 import { allPieces, type SetPiece } from './sets'
+import { INFINITY_PIECES, INFINITY_SET_ID, MYTHICS } from './progression'
 
 export const RARITY_MUL: Record<Rarity, number> = {
   common: 1,
@@ -10,6 +11,8 @@ export const RARITY_MUL: Record<Rarity, number> = {
   rare: 1.5,
   unique: 1.85,
   epic: 2.3,
+  mythic: 3.1,
+  infinite: 2.7,
 }
 
 const PREFIX: Record<Rarity, string[]> = {
@@ -18,6 +21,8 @@ const PREFIX: Record<Rarity, string[]> = {
   rare: ['秘银', '兽骨', '骑士', '幽林'],
   unique: ['天界', '荣耀', '咒印', '星辉'],
   epic: ['毁灭', '永恒', '裁决', '星界', '灭世'],
+  mythic: ['神话'],
+  infinite: ['无限'],
 }
 
 export const CLASS_LABEL: Record<string, string> = { launcher: '枪炮师', berserker: '狂战士', priest: '圣职', nen: '女气功师' }
@@ -102,7 +107,7 @@ function baseFor(slot: EquipSlot, rarity: Rarity, level: number, classId?: strin
 }
 
 function rollAffixes(rng: () => number, rarity: Rarity, level: number): AffixLine[] {
-  const count = { common: 1, advanced: 2, rare: 2, unique: 3, epic: 3 }[rarity]
+  const count = { common: 1, advanced: 2, rare: 2, unique: 3, epic: 3, mythic: 4, infinite: 3 }[rarity]
   const mul = (0.75 + level * 0.03) * (0.85 + RARITY_MUL[rarity] * 0.18)
   const used = new Set<StatKey>()
   const lines: AffixLine[] = []
@@ -123,7 +128,7 @@ function rollAffixes(rng: () => number, rarity: Rarity, level: number): AffixLin
 }
 
 function rollSpecial(rng: () => number, rarity: Rarity): SpecialId | undefined {
-  const chance = { common: 0, advanced: 0.05, rare: 0.28, unique: 0.8, epic: 1 }[rarity]
+  const chance = { common: 0, advanced: 0.05, rare: 0.28, unique: 0.8, epic: 1, mythic: 1, infinite: 1 }[rarity]
   if (rng() > chance) return undefined
   return pick(rng, AFFIXES).id
 }
@@ -176,8 +181,30 @@ export function createRandomItem(opts: {
   let rarity = opts.rarity ?? rollRarity(rng, opts.luck ?? 0)
   if (opts.boss && (rarity === 'common' || rarity === 'advanced')) rarity = 'rare'
   if (opts.boss && rng() < (opts.luck === 2 ? 0.38 : opts.luck === 1 ? 0.16 : 0.07)) rarity = 'epic'
+  if (opts.boss && rng() < (opts.luck === 2 ? 0.05 : opts.luck === 1 ? 0.02 : 0.008)) rarity = 'mythic'
+  if (opts.boss && rng() < (opts.luck === 2 ? 0.025 : opts.luck === 1 ? 0.008 : 0.003)) rarity = 'infinite'
   const slots: EquipSlot[] = ['weapon', 'top', 'bottom', 'shoes', 'bracelet', 'necklace', 'ring']
   const slot = opts.slot ?? pick(rng, slots)
+  if (rarity === 'mythic') {
+    const def = pick(rng, MYTHICS)
+    return craftItem({
+      name: def.name, slot: def.slot, rarity, level: opts.level,
+      base: baseFor(def.slot, rarity, opts.level, owner),
+      affixes: rollAffixes(rng, rarity, opts.level),
+      special: def.special, flavor: def.flavor,
+    })
+  }
+  if (rarity === 'infinite') {
+    const def = INFINITY_PIECES.find((p) => p.slot === slot) ?? INFINITY_PIECES[0]
+    return craftItem({
+      name: def.name, slot: def.slot, rarity, level: opts.level, setId: INFINITY_SET_ID,
+      classId: def.slot === 'weapon' ? owner : undefined,
+      base: baseFor(def.slot, rarity, opts.level, owner),
+      affixes: rollAffixes(rng, rarity, opts.level),
+      special: rollSpecial(rng, rarity),
+      flavor: '集齐全部七件，无限之力才会苏醒。',
+    })
+  }
   const dropClass = rng() < 0.7 ? owner : pick(rng, classes)
   if (rarity !== 'common' && rng() < 0.3) {
     const pieces = allPieces().filter((p) => p.slot === slot && (p.classId === dropClass || !p.classId))
@@ -241,11 +268,11 @@ export function enhanceCost(item: Item): { gold: number; stones: number; chance:
 }
 
 export function dismantleYield(item: Item): { gold: number; stones: number; cubes: number } {
-  const r = { common: 1, advanced: 2, rare: 4, unique: 7, epic: 12 }[item.rarity]
+  const r = { common: 1, advanced: 2, rare: 4, unique: 7, epic: 12, mythic: 30, infinite: 40 }[item.rarity]
   return {
     gold: Math.round(28 * r * item.level + 24 * item.enhance * r),
     stones: r + item.enhance,
-    cubes: item.rarity === 'epic' ? 2 : item.rarity === 'unique' ? 1 : 0,
+    cubes: item.rarity === 'mythic' || item.rarity === 'infinite' ? 6 : item.rarity === 'epic' ? 2 : item.rarity === 'unique' ? 1 : 0,
   }
 }
 

@@ -293,7 +293,7 @@ export function renderGame(canvas: HTMLCanvasElement, g: Game): void {
   ctx.globalAlpha = 1
 
   for (const loot of g.loots) {
-    if (loot.item.rarity !== 'epic' && loot.item.rarity !== 'unique') continue
+    if (!['epic','unique','mythic','infinite'].includes(loot.item.rarity)) continue
     const pr = project(loot.x, loot.z, 18, cam)
     ctx.font = `700 12px ${FONT}`
     ctx.fillStyle = RARITY_COLOR[loot.item.rarity]
@@ -736,11 +736,11 @@ function drawPortal(ctx: CanvasRenderingContext2D, cam: number, time: number, op
 }
 
 function drawBeam(ctx: CanvasRenderingContext2D, x: number, z: number, cam: number, rarity: string, time: number): void {
-  if (rarity !== 'epic' && rarity !== 'unique') return
+  if (!['epic','unique','mythic','infinite'].includes(rarity)) return
   const c = project(x, z, 0, cam)
   const epic = rarity === 'epic'
   const h = epic ? c.gy : c.gy * 0.72
-  const col = epic ? '255, 210, 90' : '255, 130, 210'
+  const col = rarity === 'mythic' ? '255, 70, 70' : rarity === 'infinite' ? '110, 255, 210' : epic ? '255, 210, 90' : '255, 130, 210'
   const grad = ctx.createLinearGradient(c.sx, c.gy, c.sx, c.gy - h)
   grad.addColorStop(0, `rgba(${col},0.05)`)
   grad.addColorStop(0.2, `rgba(${col},0.75)`)

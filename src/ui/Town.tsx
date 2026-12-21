@@ -3,6 +3,7 @@ import { audio } from '../game/audio/Synth'
 import { CLASSES } from '../game/data/classes'
 import { AFFIXES, affixById } from '../game/data/affixes'
 import { SETS } from '../game/data/sets'
+import { INFINITY_DESC, MYTHIC_SPECIAL_DESC, SKILL_LV_DMG, SKILL_LV_MAX, SYNERGY_PER_LV, synergiesFor } from '../game/data/progression'
 import { displayName, dismantleYield, enhanceCost, itemStats, rerollCost, randomSpecial } from '../game/data/items'
 import { DUNGEONS } from '../game/data/dungeons'
 import { ELEMENT_LABEL, SKILLS } from '../game/data/skills'
@@ -25,7 +26,7 @@ import { HeroStage, PixIcon } from './pix'
 type Tab = 'gear' | 'skill' | 'forge' | 'dungeon' | 'settings'
 type Filter = 'all' | 'weapon' | 'armor' | 'jewel' | 'set'
 
-const RARITY_RANK: Record<Item['rarity'], number> = { epic: 5, unique: 4, rare: 3, advanced: 2, common: 1 }
+const RARITY_RANK: Record<Item['rarity'], number> = { infinite: 7, mythic: 6, epic: 5, unique: 4, rare: 3, advanced: 2, common: 1 }
 
 function useRev(): number {
   return useSyncExternalStore(profile.subscribe, () => profile.rev, () => profile.rev)
@@ -127,7 +128,11 @@ export function Town({ initialTab }: { initialTab: Tab }) {
               ))}
           </ul>
           <div className="set-block">
-            {SETS.map((set) => {
+            <div>
+              <b style={{ color: RARITY_COLOR.infinite }}>无限套装 {stats.sets.infinity ?? 0}/7</b>
+              <p className={(stats.sets.infinity ?? 0) >= 7 ? 'on' : ''}>{INFINITY_DESC}</p>
+            </div>
+            {SETS.filter((set) => set.classId === profile.classId).map((set) => {
               const n = stats.sets[set.id] ?? 0
               return (
                 <div key={set.id}>
@@ -298,7 +303,11 @@ function ItemDetail({
             )
           })}
       </ul>
-      {item.special && <p className="special">{affixById(item.special).desc}</p>}
+      {item.special && <p className="special">{MYTHIC_SPECIAL_DESC[item.special] ?? affixById(item.special).desc}</p>}
+      {item.rarity === 'mythic' && <p className="special">神话装备没有套装效果，单件特效即全部。</p>}
+      {item.setId === 'infinity' && (
+        <div className="set-inline"><b style={{ color: RARITY_COLOR.infinite }}>无限套装</b><p>{INFINITY_DESC}</p></div>
+      )}
       {set && (
         <div className="set-inline">
           <b>{set.name}</b>
@@ -358,8 +367,15 @@ function ItemDetail({
 function SkillBook({ stats }: { stats: ReturnType<typeof profile.stats> }) {
   const atk = profile.classId === 'priest' ? priestPower(stats.stats) : attackPower(stats.stats)
   const job = CLASSES.find((entry) => entry.id === profile.classId) ?? CLASSES[0]
+  const left = profile.skillPointsLeft()
+  const syn = synergiesFor(profile.classId, job.skillIds)
   return (
     <div className="skill-book">
+      <div className="skill-points">
+        <b>技能点：{left}</b>
+        <span>（每升 1 级 +2 点；技能每级伤害 +{Math.round(SKILL_LV_DMG * 100)}%，上限 {SKILL_LV_MAX} 级；关联技能每级给目标 +{Math.round(SYNERGY_PER_LV * 100)}%）</span>
+        <button type="button" onClick={() => { clickSound(); profile.resetSkills() }}>重置加点</button>
+      </div>
       {job.skillIds.map((id) => {
         const sk = SKILLS[id]
         if (!sk) return null
@@ -372,6 +388,14 @@ function SkillBook({ stats }: { stats: ReturnType<typeof profile.stats> }) {
               <header>
                 <b>{sk.name}</b>
                 <span>按键 {keyOf(id)}</span>
+                <span>Lv.{1 + profile.skillLevel(id)}</span>
+                <button
+                  type="button"
+                  disabled={left <= 0 || profile.skillLevel(id) >= SKILL_LV_MAX}
+                  onClick={() => { clickSound(); profile.upgradeSkill(id) }}
+                >
+                  升级 +
+                </button>
               </header>
               <p>{sk.detail}</p>
               <p className="meta">
@@ -380,6 +404,12 @@ function SkillBook({ stats }: { stats: ReturnType<typeof profile.stats> }) {
                 {sk.cast === 'buff' && sk.coeff <= 0 ? ' · 增益' : ''}
                 {expect > 0 ? ` · 当前面板约 ${expect}` : ''}
               </p>
+              {syn.filter((x) => x.source === id).map((x) => (
+                <p key={x.target} className="meta">关联：升级本技能，每级使【{SKILLS[x.target]?.name ?? x.target}】伤害 +{Math.round(SYNERGY_PER_LV * 100)}%（当前 +{Math.round(profile.skillLevel(id) * SYNERGY_PER_LV * 100)}%）</p>
+              ))}
+              {syn.filter((x) => x.target === id).map((x) => (
+                <p key={x.source} className="meta">受【{SKILLS[x.source]?.name ?? x.source}】关联增益：当前 +{Math.round(profile.skillLevel(x.source) * SYNERGY_PER_LV * 100)}%</p>
+              ))}
             </div>
           </article>
         )
@@ -482,7 +512,11 @@ function Forge({
                 洗练词条（{reroll.cubes} 结晶）
               </button>
             </div>
-            {item.special && <p className="special">{affixById(item.special).desc}</p>}
+            {item.special && <p className="special">{MYTHIC_SPECIAL_DESC[item.special] ?? affixById(item.special).desc}</p>}
+      {item.rarity === 'mythic' && <p className="special">神话装备没有套装效果，单件特效即全部。</p>}
+      {item.setId === 'infinity' && (
+        <div className="set-inline"><b style={{ color: RARITY_COLOR.infinite }}>无限套装</b><p>{INFINITY_DESC}</p></div>
+      )}
             {!item.special && <p className="meta">稀有及以上可以洗出特殊词条。</p>}
             {msg && <p className="notice-line">{msg}</p>}
             <ul className="affix-guide">

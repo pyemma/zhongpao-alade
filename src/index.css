@@ -356,3 +356,46 @@ button:focus-visible, input:focus-visible { outline: 1px solid #ffe7a8; outline-
   border: 1px solid #ff8d8d;
   padding: 6px;
 }
+
+.loading {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background:
+    radial-gradient(ellipse 70% 45% at 50% 38%, #2a1e10 0%, transparent 70%),
+    linear-gradient(180deg, #0b0e16 0%, #07080c 100%);
+  color: #efe7d6;
+}
+.loading-title {
+  font-size: 56px;
+  font-weight: 900;
+  letter-spacing: 0.18em;
+  color: #f3c96b;
+  text-shadow: 0 0 24px #b96a1e88, 0 3px 0 #5a3410;
+}
+.loading-sub { font-size: 13px; letter-spacing: 0.55em; color: #9a8a68; }
+.loading-bar {
+  width: min(520px, 80vw);
+  height: 16px;
+  margin-top: 26px;
+  border: 1px solid #8d7344;
+  background: #141824;
+  box-shadow: inset 0 0 0 2px #07080c;
+  overflow: hidden;
+}
+.loading-bar i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #b96a1e, #f3c96b);
+  box-shadow: 0 0 14px #f3c96b99;
+  transition: width 0.16s ease-out;
+}
+.loading-pct { font-size: 15px; color: #e6b15a; font-variant-numeric: tabular-nums; }
+.loading-tip { margin-top: 10px; font-size: 13px; color: #8f96a8; }
+.skill-points { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border: 1px solid #8d7344; background: #171c2a; margin-bottom: 8px; flex-wrap: wrap; }
+.skill-points b { color: #f3c96b; font-size: 15px; }
+.skill-points span { color: #9aa3b5; font-size: 12px; }

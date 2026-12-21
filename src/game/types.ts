@@ -1,4 +1,4 @@
-export type Rarity = 'common' | 'advanced' | 'rare' | 'unique' | 'epic'
+export type Rarity = 'common' | 'advanced' | 'rare' | 'unique' | 'epic' | 'mythic' | 'infinite'
 
 export type EquipSlot = 'weapon' | 'top' | 'bottom' | 'shoes' | 'bracelet' | 'necklace' | 'ring'
 
@@ -31,6 +31,10 @@ export type SpecialId =
   | 'holy_shield'
   | 'thorns'
   | 'execute'
+  | 'mythic_overlord'
+  | 'mythic_executioner'
+  | 'mythic_immortal'
+  | 'mythic_tempest'
 
 export type Element = 'phys' | 'fire' | 'light' | 'elec'
 
@@ -393,6 +397,8 @@ export const RARITY_LABEL: Record<Rarity, string> = {
   rare: '稀有',
   unique: '神器',
   epic: '史诗',
+  mythic: '神话',
+  infinite: '无限',
 }
 
 export const RARITY_COLOR: Record<Rarity, string> = {
@@ -401,6 +407,8 @@ export const RARITY_COLOR: Record<Rarity, string> = {
   rare: '#c58bff',
   unique: '#ff79d2',
   epic: '#ffb13b',
+  mythic: '#ff4d4d',
+  infinite: '#7dffd4',
 }
 
 export const STAT_LABEL: Record<StatKey, string> = {
