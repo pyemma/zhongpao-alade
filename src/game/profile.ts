@@ -85,8 +85,13 @@ export class Profile {
   setClass(id: string): void {
     const def = getClass(id)
     if (!def.playable || def.id === this.classId) return
-    this.classId = def.id
     const w = this.equip.weapon
+    if (w?.classId && w.classId !== def.id && this.bag.length >= BAG_MAX) {
+      this.notice = '背包已满，先清理背包再切换职业（当前武器需要卸下放入背包）'
+      this.touch()
+      return
+    }
+    this.classId = def.id
     if (w?.classId && w.classId !== def.id) {
       this.equip.weapon = null
       this.bag.push(w)
