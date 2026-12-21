@@ -694,8 +694,8 @@ export class Game implements AiCtx {
         life: 2.4,
         flat: e.atk,
         radius: 8,
-        element: 'phys',
-        skillId: 'enemy',
+        element: e.defId.startsWith('ember_') || e.defId === 'boss_ember' ? 'fire' : e.defId === 'arc_drone' ? 'elec' : 'phys',
+        skillId: `enemy:${e.defId}`,
         proc: false,
       }),
     )
