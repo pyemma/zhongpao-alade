@@ -437,3 +437,15 @@ button:focus-visible, input:focus-visible { outline: 1px solid #ffe7a8; outline-
 .craft-row { display: grid; grid-template-columns: 44px 1fr; gap: 8px; padding: 8px 4px; border-bottom: 1px solid #2a3144; }
 .craft-row header { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
 .craft-row p { margin: 2px 0; }
+
+/* 装备页：背包格子区与详情区各自固定高度滚动，分解等按钮永远可点 */
+.gear { max-height: 392px; overflow: hidden; align-items: start; }
+.bag-wrap { display: flex; flex-direction: column; min-height: 0; }
+.bag { overflow-y: scroll; max-height: 332px; min-height: 0; align-content: start; padding-right: 4px; scrollbar-width: thin; scrollbar-color: #8d7344 #141824; }
+.bag::-webkit-scrollbar { width: 10px; }
+.bag::-webkit-scrollbar-thumb { background: #8d7344; border-radius: 5px; }
+.bag::-webkit-scrollbar-track { background: #141824; }
+.detail { max-height: 392px; overflow-y: scroll; scrollbar-width: thin; scrollbar-color: #8d7344 #141824; }
+.detail::-webkit-scrollbar { width: 10px; }
+.detail::-webkit-scrollbar-thumb { background: #8d7344; border-radius: 5px; }
+.detail .row-actions { position: sticky; bottom: 0; background: #121722; padding: 6px 0 2px; }
