@@ -4,7 +4,7 @@ import { CLASSES } from '../game/data/classes'
 import { AFFIXES, affixById } from '../game/data/affixes'
 import { SETS } from '../game/data/sets'
 import { INFINITY_DESC, MYTHIC_SPECIAL_DESC, SKILL_LV_DMG, SKILL_LV_MAX, SYNERGY_PER_LV, synergiesFor } from '../game/data/progression'
-import { displayName, dismantleYield, enhanceCost, itemStats, rerollCost, randomSpecial } from '../game/data/items'
+import { displayName, dismantleYield, enhanceCost, iconFor, itemStats, rerollCost, randomSpecial } from '../game/data/items'
 import { DUNGEONS } from '../game/data/dungeons'
 import { ELEMENT_LABEL, SKILLS } from '../game/data/skills'
 import { api } from '../game/engine/api'
@@ -186,7 +186,7 @@ export function Town({ initialTab }: { initialTab: Tab }) {
                         if (it) setSel(it.uid)
                       }}
                     >
-                      {it?.icon ? <PixIcon id={`item.${it.icon}`} size={30} /> : <PixIcon id={`slot.${slot}`} size={22} />}
+                      {it ? <PixIcon id={`item.${iconFor(it)}`} size={30} /> : <PixIcon id={`slot.${slot}`} size={22} />}
                       <em>{SLOT_LABEL[slot]}</em>
                       {it && <strong style={{ color: RARITY_COLOR[it.rarity] }}>{it.enhance > 0 ? `+${it.enhance}` : '●'}</strong>}
                     </button>
@@ -232,7 +232,7 @@ export function Town({ initialTab }: { initialTab: Tab }) {
                           setSel(item.uid)
                         }}
                       >
-                        {item.icon ? <PixIcon id={`item.${item.icon}`} size={28} /> : <PixIcon id={`slot.${item.slot}`} size={20} />}
+                        <PixIcon id={`item.${iconFor(item)}`} size={28} />
                         <strong style={{ color: RARITY_COLOR[item.rarity] }}>{item.enhance > 0 ? `+${item.enhance}` : ''}</strong>
                       </button>
                     ))}
@@ -280,7 +280,7 @@ function ItemDetail({
   return (
     <div className="detail">
       <h3 style={{ color: RARITY_COLOR[item.rarity] }}>
-        {item.icon && <PixIcon id={`item.${item.icon}`} size={40} />} {displayName(item)}
+        <PixIcon id={`item.${iconFor(item)}`} size={40} /> {displayName(item)}
       </h3>
       <p className="meta">
         {RARITY_LABEL[item.rarity]} · {SLOT_LABEL[item.slot]} · 等级 {item.level}{item.classId ? ` · ${item.classId === 'berserker' ? '狂战士' : item.classId === 'priest' ? '圣职' : item.classId === 'nen' ? '女气功师' : '枪炮师'}专属` : ''}
@@ -465,7 +465,7 @@ function Forge({
         ) : (
           <>
             <h3 style={{ color: RARITY_COLOR[item.rarity] }}>
-        {item.icon && <PixIcon id={`item.${item.icon}`} size={40} />} {displayName(item)}
+        <PixIcon id={`item.${iconFor(item)}`} size={40} /> {displayName(item)}
       </h3>
             <p>
               成功率 {Math.round(cost.chance * 100)}% · 消耗 {cost.gold} 金币、{cost.stones} 强化石
