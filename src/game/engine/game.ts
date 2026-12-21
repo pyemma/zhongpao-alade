@@ -3922,6 +3922,18 @@ export class Game implements AiCtx {
           hitstop: last ? 0.18 : 0.05, shake: last ? 1.3 : 0.55,
         })
         this.stamp('nen-lotus', p.x, p.z, p.y + 70, 0.65, 0.9 + a.shot * 0.55, true, p.facing)
+        const orbAng = a.shot * 1.15
+        this.stamp('nen-dhead', p.x + Math.cos(orbAng) * radius * 0.75, p.z + Math.sin(orbAng) * 30, p.y + 110 + Math.sin(orbAng * 2) * 46, 0.5, 1.15, true, Math.cos(orbAng) >= 0 ? 1 : -1)
+        this.stamp('nen-dhead', p.x - Math.cos(orbAng) * radius * 0.75, p.z - Math.sin(orbAng) * 30, p.y + 110 - Math.sin(orbAng * 2) * 46, 0.5, 1.15, true, Math.cos(orbAng) >= 0 ? -1 : 1)
+        this.stamp('nen-petals', p.x, p.z, p.y + 56, 0.6, 0.8 + a.shot * 0.5, true, p.facing)
+        if (last) {
+          this.stamp('nen-pillar', p.x, p.z, p.y + 190, 0.9, 2.6, true, p.facing)
+          this.stamp('nen-vortex', p.x, p.z, p.y + 120, 0.9, 2.8, true, p.facing)
+          for (let i = 0; i < 42; i++) {
+            const ang = rand(0, Math.PI * 2)
+            this.fx({ x: p.x + Math.cos(ang) * rand(30, 320), z: p.z + rand(-46, 46), y: p.y + rand(10, 260), vx: Math.cos(ang) * rand(160, 560), vy: rand(60, 380), color: i % 3 ? '#ffd36a' : '#ffffff', life: rand(0.4, 0.9), size: 4 })
+          }
+        }
         this.stamp('nen-roar', p.x, p.z, p.y + 60, 0.5, (radius * 2) / 320, true, p.facing)
         for (let i = 0; i < 10; i++) {
           const ang = (i / 10) * Math.PI * 2 + a.shot * 0.5
@@ -3950,6 +3962,17 @@ export class Game implements AiCtx {
           })
           this.stamp('nen-roar', p.x, p.z, p.y + 90, 0.7, (NEN.sky.radius * 2) / 320, true, p.facing)
           this.stamp('nen-lion', p.x, p.z, p.y + 110, 0.55, 1.7, true, p.facing)
+          this.stamp('nen-vortex', p.x, p.z, p.y + 130, 0.65, 1.6 + a.shot * 0.5, true, p.facing)
+          this.stamp('nen-petals', p.x, p.z, p.y + 70, 0.6, 1.2 + a.shot * 0.45, true, p.facing)
+          if (a.shot === ticks - 1) {
+            this.stamp('nen-pillar', p.x, p.z, p.y + 200, 0.9, 2.8, true, p.facing)
+            this.stamp('nen-dhead', p.x + 190, p.z, p.y + 170, 0.7, 1.5, true, 1)
+            this.stamp('nen-dhead', p.x - 190, p.z, p.y + 170, 0.7, 1.5, true, -1)
+            for (let i = 0; i < 36; i++) {
+              const ang = rand(0, Math.PI * 2)
+              this.fx({ x: p.x + Math.cos(ang) * rand(30, 300), z: p.z + rand(-42, 42), y: p.y + rand(10, 280), vx: Math.cos(ang) * rand(140, 500), vy: rand(80, 420), color: i % 3 ? '#ffe9a8' : '#ffffff', life: rand(0.4, 0.9), size: 4 })
+            }
+          }
           if (first) { this.flash = Math.max(this.flash, 0.55); audio.explosion(true) }
           a.shot++
         }
