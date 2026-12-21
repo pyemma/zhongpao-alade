@@ -198,6 +198,12 @@ export class Game implements AiCtx {
   orbitT = 0
   orbitTick = 0
   domeT = 0
+  /** 女气功蓄力中：按住攻击技能键蓄力，松开释放。 */
+  nenCharge: { id: string; t: number; tier: number } | null = null
+  /** 神话特效内部冷却（秒），防高频/递归触发。 */
+  mythicCd = { overlord: 0, executioner: 0, immortalShield: 0, immortalRevive: 0, tempest: 0 }
+  /** 风暴神话留下的旋风残影切割区。 */
+  tempestZones: { x: number; z: number; t: number; tick: number; amount: number }[] = []
   /** 深渊裂缝：none 未出现 / available 可进入 / inside 裂缝房内 / done 已结束 */
   riftState: 'none' | 'available' | 'inside' | 'done' = 'none'
   riftRoom = -1
@@ -332,6 +338,9 @@ export class Game implements AiCtx {
     this.orbitTick = 0
     this.shieldCd = 0
     this.orbital = null
+    this.nenCharge = null
+    this.mythicCd = { overlord: 0, executioner: 0, immortalShield: 0, immortalRevive: 0, tempest: 0 }
+    this.tempestZones = []
     this.action = null
     this.paused = false
     this.victoryStarted = false
@@ -410,6 +419,11 @@ export class Game implements AiCtx {
     }
     if (p.hitstun > 0) return `${body}.hurt`
     const a = this.action
+    if (body === 'nen' && a?.kind === 'charge') {
+      const n = rowLen('nen.channel')
+      if (n > 1) return `nen.channel.${Math.min(n - 1, Math.floor(clamp(a.t / 1.5, 0, 0.999) * n))}`
+      return 'nen.channel'
+    }
     if (a && ['kick','hstrike','hbasic','hpillar','hcross','horb','bbasic','bmountain','bcross','bhand','brage','bblade','bcrash','nbasic','nlotus','nroar','nwave','nsky'].includes(a.skillId)) {
       const heavy = (body === 'priest' && ['hstrike','hpillar','hcross','horb'].includes(a.skillId)) || ((body === 'berserker' || body === 'berserkerDual') && ['bmountain','brage','bcrash'].includes(a.skillId)) || (body === 'nen' && ['ntiger','nroar'].includes(a.skillId))
       if (body === 'nen' && a.skillId === 'nbasic') {
@@ -515,7 +529,7 @@ export class Game implements AiCtx {
       this.action?.kind === 'charge'
         ? {
             id: this.action.skillId,
-            ratio: clamp(this.action.t / (this.action.skillId === 'laser' ? TUNE.laser.charge : TUNE.orb.charge), 0, 1),
+            ratio: clamp(this.action.t / (this.isNen() ? 1.5 : this.action.skillId === 'laser' ? TUNE.laser.charge : TUNE.orb.charge), 0, 1),
           }
         : null
     return {
@@ -595,6 +609,26 @@ export class Game implements AiCtx {
     }
     p.hp -= dealt
     if (this.session) this.session.dmgTaken += dealt
+    // 神话·不朽：重击触发不朽护盾（12 秒内冷）；致命伤免死一次（60 秒内冷）。
+    if (this.computed.mods.affixes.has('mythic_immortal')) {
+      if (p.hp > 0 && dealt > p.maxHp * 0.05 && this.mythicCd.immortalShield <= 0) {
+        this.mythicCd.immortalShield = 12
+        this.shield = Math.max(this.shield, Math.round(p.maxHp * 0.12))
+        this.floatText(p.x, p.z, p.y + 86, '不朽护盾', '#ffe9a8', 16)
+        this.stamp('ring', p.x, p.z, p.y + 48, 0.55, 1.1, true, 1)
+      }
+      if (p.hp <= 0 && this.mythicCd.immortalRevive <= 0) {
+        this.mythicCd.immortalRevive = 60
+        p.hp = Math.round(p.maxHp * 0.25)
+        this.shield = Math.max(this.shield, Math.round(p.maxHp * 0.2))
+        p.invuln = Math.max(p.invuln, 1.5)
+        this.flash = Math.max(this.flash, 0.55)
+        this.floatText(p.x, p.z, p.y + 96, '不朽重生', '#ffe9a8', 20)
+        this.stamp('nen-pillar', p.x, p.z, p.y + 150, 0.8, 1.9, true, 1)
+        this.stamp('ring', p.x, p.z, p.y + 48, 0.7, 1.6, true, 1)
+        audio.explosion(true)
+      }
+    }
     if (this.computed.mods.affixes.has('thorns')) {
       let best: Actor | null = null
       let bd = 1e9
@@ -629,7 +663,7 @@ export class Game implements AiCtx {
     if (p.hp <= 0) {
       p.hp = 0
       p.dead = true
-      this.bladeT = 0; this.windT = 0; this.orbitT = 0; this.tigerT = 0
+      this.bladeT = 0; this.windT = 0; this.orbitT = 0; this.tigerT = 0; this.nenCharge = null
       this.phase = 'dead'
       this.action = null
       audio.setFlame(false)
@@ -855,6 +889,21 @@ export class Game implements AiCtx {
     }
     if (this.killHaste > 0) this.killHaste -= dt
     if (this.chainCd > 0) this.chainCd -= dt
+    for (const k of Object.keys(this.mythicCd) as (keyof typeof this.mythicCd)[]) {
+      if (this.mythicCd[k] > 0) this.mythicCd[k] -= dt
+    }
+    if (this.tempestZones.length) {
+      for (const zn of this.tempestZones) {
+        zn.t -= dt
+        zn.tick -= dt
+        if (Math.random() < 0.7) this.stamp('nen-vortex', zn.x, zn.z, 64, 0.3, 0.85, true, 1)
+        if (zn.tick <= 0 && zn.t > 0) {
+          zn.tick = 0.35
+          this.explode(zn.x, zn.z, 132, { flat: Math.max(1, Math.round(zn.amount)), element: 'light', skillId: 'mythic_tempest', proc: false, noCrit: true, knock: 60, launch: 120, hitstun: 0.2, hitstop: 0, shake: 0.08 })
+        }
+      }
+      this.tempestZones = this.tempestZones.filter((zn) => zn.t > 0)
+    }
     if (this.cdrText > 0) this.cdrText -= dt
     if (this.landT > 0) this.landT -= dt
     if (this.muzzle > 0) this.muzzle -= dt
@@ -889,12 +938,15 @@ export class Game implements AiCtx {
         this.tapR = this.time
       }
       if (this.input.pressed.has(b.jump)) {
-        if (this.input.down.has(b.down) && p.y <= 1 && p.hitstun <= 0 && (!this.action || this.action.cancelable)) this.startBackstep()
+        if (this.input.down.has(b.down) && p.y <= 1 && p.hitstun <= 0 && (!this.action || this.action.cancelable || this.nenCharge)) this.startBackstep()
         else this.jumpBuf = 0.12
       }
       if (this.action?.kind === 'charge') {
         const code = b.skills[this.action.skillId]
-        if (code && this.input.released.has(code) && this.action.t > 0.03) this.releaseCharge()
+        if (code && this.input.released.has(code)) {
+          if (this.nenCharge) this.releaseNenCharge()
+          else if (this.action.t > 0.03) this.releaseCharge()
+        }
       }
     }
     if (this.buf && (!this.action || this.action.cancelable)) {
@@ -989,7 +1041,7 @@ export class Game implements AiCtx {
     this.backstepT = 0.26
     p.vy = 460
     p.invuln = Math.max(p.invuln, 0.3)
-    if (this.action?.cancelable) this.action = null
+    if (this.action?.cancelable || this.nenCharge) { this.action = null; this.nenCharge = null }
     this.dust(p.x, p.z, 7)
     audio.dash()
   }
@@ -1396,7 +1448,7 @@ export class Game implements AiCtx {
       if (e.dead || e.team !== 'enemy') continue
       const dx = (e.x - p.x) * p.facing
       if (dx < 10 || dx > 980) continue
-      if (Math.abs(e.z - p.z) > width * 0.5 + e.radius * 0.35) continue
+      if (Math.abs(e.z - p.z) > width * 0.75 + e.radius * 0.5) continue
       this.hurtEnemy(e, {
         coeff,
         element: 'light',
@@ -1488,6 +1540,30 @@ export class Game implements AiCtx {
       if (this.action?.skillId !== 'flame') audio.setFlame(false)
       return
     }
+    if (a.kind === 'charge' && this.nenCharge) {
+      // 女气功蓄力：站定霸体，念气汇聚；三档 0.4/0.9/1.5s，满蓄自动释放。
+      const nc = this.nenCharge
+      nc.t += dt
+      a.t = nc.t
+      const p = this.player
+      const tier = nc.t >= 1.5 ? 3 : nc.t >= 0.9 ? 2 : nc.t >= 0.4 ? 1 : 0
+      if (tier > nc.tier) {
+        nc.tier = tier
+        this.floatText(p.x, p.z, p.y + 96, tier >= 3 ? '满蓄！' : `蓄力 ${tier} 档`, '#ffd36a', tier >= 3 ? 19 : 15)
+        this.flash = Math.max(this.flash, tier >= 3 ? 0.35 : 0.12)
+        audio.buff()
+      }
+      const ratio = clamp(nc.t / 1.5, 0, 1)
+      for (let i = 0; i < 2; i++) {
+        const ang = rand(0, Math.PI * 2)
+        const rr = 90 - ratio * 45
+        this.fx({ x: p.x + Math.cos(ang) * rr, z: p.z + rand(-24, 24), y: p.y + 48 + Math.sin(ang) * 52, vx: -Math.cos(ang) * 240, vy: -Math.sin(ang) * 200, color: Math.random() > 0.3 ? '#ffd36a' : '#fff6d0', life: 0.3, size: 3 })
+      }
+      if (Math.random() < 0.65) this.stamp('nen-bigorb', p.x + p.facing * 40, p.z, p.y + 56, 0.2, 0.3 + ratio * 0.95, true, p.facing)
+      if (Math.random() < 0.3) this.stamp('nen-orb', p.x, p.z, p.y + 46, 0.25, 0.7 + ratio * 0.7, true, p.facing)
+      if (nc.t >= 1.5) this.releaseNenCharge()
+      return
+    }
     if (a.kind === 'charge') {
       const rate = this.computed.mods.affixes.has('charge_boost') ? AFFIX_NUM.chargeSpeed : 1
       a.t += dt * rate
@@ -1552,7 +1628,7 @@ export class Game implements AiCtx {
         for (const e of this.actors) {
           if (e.dead) continue
           const dx = (e.x - p.x) * p.facing
-          if (dx > -8 && dx < 82 && Math.abs(e.z - p.z) < 48 && e.y < 86) {
+          if (dx > -8 && dx < 82 && Math.abs(e.z - p.z) < 72 && e.y < 86) {
             launched = true
             this.hurtEnemy(e, {
               coeff: TUNE.kick,
@@ -1657,7 +1733,7 @@ export class Game implements AiCtx {
       if (e.dead) continue
       const dx = (e.x - p.x) * p.facing
       const dz = Math.abs(e.z - p.z)
-      if (dx > 8 && dx < reach && dz < 16 + dx * 0.03 && e.y < 100) {
+      if (dx > 8 && dx < reach && dz < 24 + dx * 0.045 && e.y < 100) {
         this.hurtEnemy(e, {
           coeff: TUNE.flame.coeff,
           element: 'fire',
@@ -1896,11 +1972,11 @@ export class Game implements AiCtx {
       }
       if (b.skillId === 'horb') {
         const hit = this.actors.some(
-          (e) => !e.dead && Math.abs(b.x - e.x) < b.radius + e.radius && Math.abs(b.z - e.z) < 22 + e.radius * 0.3 && e.y < 168,
+          (e) => !e.dead && Math.abs(b.x - e.x) < b.radius + e.radius && Math.abs(b.z - e.z) < 33 + e.radius * 0.45 && e.y < 168,
         )
         if (hit || b.life <= 0) {
           const victim = this.actors.find(
-            (e) => !e.dead && Math.abs(b.x - e.x) < b.radius + e.radius + 8 && Math.abs(b.z - e.z) < 28 + e.radius * 0.3,
+            (e) => !e.dead && Math.abs(b.x - e.x) < b.radius + e.radius + 8 && Math.abs(b.z - e.z) < 42 + e.radius * 0.45,
           )
           if (victim) {
             b.x = victim.x
@@ -1952,7 +2028,7 @@ export class Game implements AiCtx {
     for (const e of this.actors) {
       if (e.dead || b.hits.includes(e.id)) continue
       if (Math.abs(b.x - e.x) > b.radius + e.radius) continue
-      if (Math.abs(b.z - e.z) > 18 + e.radius * 0.3) continue
+      if (Math.abs(b.z - e.z) > 27 + e.radius * 0.45) continue
       if (e.y > 168) continue
       b.hits.push(e.id)
       b.pierce -= 1
@@ -1982,7 +2058,7 @@ export class Game implements AiCtx {
   private explode(x: number, z: number, radius: number, spec: HitSpec): void {
     for (const e of this.actors) {
       if (e.dead) continue
-      const d = Math.hypot(e.x - x, (e.z - z) * 1.15)
+      const d = Math.hypot(e.x - x, (e.z - z) * 0.78)
       const air = ['hpillar','horb','hstrike','bmountain','brage','bcrash'].includes(spec.skillId) ? 320 : 140
       if (d <= radius + e.radius * 0.25 && e.y < air) {
         const fall = 1 - (d / Math.max(1, radius)) * 0.28
@@ -2489,6 +2565,8 @@ export class Game implements AiCtx {
       if (this.isBerserker() && spec.basic && this.furyT > 0) dmg *= mods.dualBasicMul
       if (this.isPriest() && ['hstrike', 'hpillar', 'hcross'].includes(spec.skillId)) dmg *= mods.holyMul
       if (mods.affixes.has('execute') && e.hp < e.maxHp * AFFIX_NUM.executeHp) dmg *= AFFIX_NUM.executeMul
+      // 神话·处刑：对 30% 血量以下敌人，技能变为处决形态 +35%。
+      if (mods.affixes.has('mythic_executioner') && !spec.basic && e.hp < e.maxHp * 0.3) dmg *= 1.35
       if (e.defId === 'aegis_mech' && (this.player.x - e.x) * e.facing > 0) dmg *= 0.35
       if ((e.burn > 0 || e.shock > 0) && mods.affixes.has('dot_amp')) dmg *= 1 + AFFIX_NUM.dotAmp
       if (e.shock > 0) dmg *= 1.12 + mods.shockBonus
@@ -2519,11 +2597,45 @@ export class Game implements AiCtx {
       if (mods.affixes.has('blood_drain')) drain += AFFIX_NUM.bloodDrain
       if (mods.bloodDrain > 0) drain += mods.bloodDrain * (1 + (1 - this.player.hp / Math.max(1, this.player.maxHp)))
       if (mods.affixes.has('mythic_immortal')) drain += 0.05
-      if (drain > 0) this.player.hp = Math.min(this.player.maxHp, this.player.hp + amount * drain)
+      if (drain > 0) {
+        const healed = amount * drain
+        const room = Math.max(0, this.player.maxHp - this.player.hp)
+        this.player.hp += Math.min(room, healed)
+        // 神话·不朽：吸血溢出转化为护盾（上限 20% 生命）。
+        if (mods.affixes.has('mythic_immortal') && healed > room) {
+          this.shield = Math.min(this.player.maxHp * 0.2, this.shield + (healed - room))
+        }
+      }
     }
     if (spec.proc !== false && mods.judgmentPillar && this.isPriest() && !spec.basic && Math.random() < 0.22 && e.hp > 0) {
       this.stamp('bolt', e.x, e.z, 0, 0.45, 0.9, true, 1)
       this.hurtEnemy(e, { flat: Math.max(1, amount * 0.5), element: 'light', skillId: 'judgment', proc: false, noCrit: true })
+    }
+    // 神话形态特效：追加伤害一律 proc:false，不再触发自身/其他神话。
+    if (spec.proc !== false && !spec.basic && e.hp > 0) {
+      if (spec.heavy && mods.affixes.has('mythic_overlord') && this.mythicCd.overlord <= 0) {
+        // 霸主：重型技能命中时霸主巨爪从天拍下，范围追加+击飞。
+        this.mythicCd.overlord = 2.5
+        this.stamp('nen-lion', e.x, e.z, e.y + 110, 0.55, 1.35, true, this.player.facing)
+        this.stamp('ring', e.x, e.z, e.y + 30, 0.45, 1.5, true, 1)
+        this.floatText(e.x, e.z, e.y + e.height + 34, '霸主巨爪', '#ffd36a', 17)
+        this.explode(e.x, e.z, 164, { flat: Math.max(1, Math.round(amount * 0.55)), element: 'light', skillId: 'mythic_overlord', proc: false, noCrit: true, knock: 280, launch: 460, hitstun: 0.5, hitstop: 0.06, shake: 0.55 })
+      }
+      if (crit && mods.affixes.has('mythic_executioner') && this.mythicCd.executioner <= 0 && e.hp > 0) {
+        // 处刑：暴击召唤断头台落刃追加一击。
+        this.mythicCd.executioner = 1.8
+        this.stamp('blood-cross-v', e.x, e.z, e.y + 110, 0.45, 1.25, true, 1)
+        this.stamp('lightning', e.x, e.z, 0, 0.4, 1.0, true, 1)
+        this.floatText(e.x, e.z, e.y + e.height + 34, '断头台', '#ff5a5a', 17)
+        this.hurtEnemy(e, { flat: Math.max(1, Math.round(amount * 0.7)), element: 'phys', skillId: 'mythic_executioner', proc: false, noCrit: true, knock: 120, launch: 200, hitstun: 0.35, hitstop: 0.05, shake: 0.4 })
+      }
+      if (mods.affixes.has('mythic_tempest') && this.mythicCd.tempest <= 0 && e.hp > 0) {
+        // 风暴：技能命中处留下一道旋风残影，持续切割 1.4 秒。
+        this.mythicCd.tempest = 3
+        this.tempestZones.push({ x: e.x, z: e.z, t: 1.4, tick: 0.01, amount: amount * 0.18 })
+        this.stamp('nen-vortex', e.x, e.z, 70, 0.5, 1.1, true, 1)
+        this.floatText(e.x, e.z, e.y + e.height + 34, '疾风残影', '#9be7ff', 15)
+      }
     }
     const label = counter && crit ? '破招暴击 ' : counter ? '破招 ' : crit ? '暴击 ' : ''
     const color = counter ? '#ffe14a' : crit ? '#ffd15a' : spec.element === 'fire' ? '#ff8a3a' : spec.element === 'elec' ? '#7ee7ff' : spec.element === 'light' ? '#fff3bf' : '#fff6ea'
@@ -2943,7 +3055,7 @@ export class Game implements AiCtx {
     for (const e of this.actors) {
       if (e.dead || e.team !== 'enemy') continue
       if (Math.abs(b.x - e.x) > b.radius + e.radius) continue
-      if (Math.abs(b.z - e.z) > 22 + e.radius * 0.3) continue
+      if (Math.abs(b.z - e.z) > 33 + e.radius * 0.45) continue
       if (e.y > 160) continue
       this.latchShell(b, e.id)
       return
@@ -3702,7 +3814,7 @@ export class Game implements AiCtx {
     for (const e of this.actors) {
       if (e.dead) continue
       const dx = (e.x - p.x) * p.facing
-      if (dx > -12 && dx < reach && Math.abs(e.z - p.z) < width && e.y < 96) this.hurtEnemy(e, spec)
+      if (dx > -12 && dx < reach && Math.abs(e.z - p.z) < Math.min(150, width * 1.4) && e.y < 96) this.hurtEnemy(e, spec)
     }
   }
 
@@ -3901,7 +4013,7 @@ export class Game implements AiCtx {
         for (const e of this.actors) {
           if (e.dead) continue
           const dx = (e.x - p.x) * p.facing
-          if (dx > -10 && dx < 168 && Math.abs(e.z - p.z) < 76 && e.y < 150) {
+          if (dx > -10 && dx < 168 && Math.abs(e.z - p.z) < 110 && e.y < 150) {
             e.x += (x - e.x) * 0.55; e.z += (p.z - e.z) * 0.55
             e.vx = 0; e.vz = 0; e.hitstun = Math.max(e.hitstun, 0.34); e.flash = 0.12
           }
@@ -3971,7 +4083,7 @@ export class Game implements AiCtx {
     for (const e of this.actors) {
       if (e.dead) continue
       const dx = (e.x - p.x) * p.facing
-      if (dx > -26 && dx < reach && Math.abs(e.z - p.z) < width && e.y < 150) this.hurtEnemy(e, spec)
+      if (dx > -26 && dx < reach && Math.abs(e.z - p.z) < Math.min(170, width * 1.4) && e.y < 150) this.hurtEnemy(e, spec)
     }
   }
 
@@ -4048,12 +4160,37 @@ export class Game implements AiCtx {
     }
   }
 
-  private castNen(id: string): void {
+  /** 女气功可蓄力攻击技能（普攻与开关 buff 除外）。 */
+  private static readonly NEN_CHARGEABLE = ['nroar', 'nlotus', 'nwave', 'nsky']
+
+  private releaseNenCharge(): void {
+    const nc = this.nenCharge
+    if (!nc) return
+    this.nenCharge = null
+    this.action = null
+    const tier = nc.t >= 1.5 ? 3 : nc.t >= 0.9 ? 2 : nc.t >= 0.4 ? 1 : 0
+    const dmg = [1, 1.25, 1.5, 1.8][tier]
+    const range = [1, 1.15, 1.32, 1.5][tier]
+    this.castNen(nc.id, { dmg, range })
+  }
+
+  private castNen(id: string, charge?: { dmg: number; range: number }): void {
     if (id === 'nbasic') { this.wantNenBasic(); return }
     if (this.player.dead || this.player.hitstun > 0) return
     const def = SKILLS[id]
     if (!def || (this.cooldowns[id] ?? 0) > 0) return
     if (this.action && !this.action.cancelable) { this.buf = id; this.bufT = 0.35; return }
+    // 按住蓄力：键还按着且未带蓄力倍率时先进入蓄力（不扣蓝、不进冷却，释放时才结算）。
+    // 点按松开即以 1.0 倍释放，手感与数值不变；缓冲触发时键已松开则直接释放。
+    if (!charge && Game.NEN_CHARGEABLE.includes(id)) {
+      const code = binds(profile.settings.wasd, 'nen').skills[id]
+      if (code && this.input.down.has(code)) {
+        if (this.player.mp < def.mp) { this.noMp(); return }
+        this.nenCharge = { id, t: 0, tier: 0 }
+        this.action = { kind: 'charge', skillId: id, t: 0, dur: 1.5, step: 0, fired: false, queue: false, cancelable: false, allowJump: false, allowMove: false, superArmor: true, shot: 0 }
+        return
+      }
+    }
     if (!this.spend(def.mp)) return
     this.startCd(id, def.cd)
     const p = this.player
@@ -4072,7 +4209,8 @@ export class Game implements AiCtx {
       return
     }
     const dur = id === 'nroar' ? 0.66 : id === 'nwave' ? 1.85 : id === 'nsky' ? 2.1 : id === 'nlotus' ? 1.6 : 0.42
-    this.action = { kind: 'recoil', skillId: id, t: 0, dur, step: 0, fired: false, queue: false, cancelable: false, allowJump: false, allowMove: false, superArmor: true, shot: 0 }
+    this.action = { kind: 'recoil', skillId: id, t: 0, dur, step: 0, fired: false, queue: false, cancelable: false, allowJump: false, allowMove: false, superArmor: true, shot: 0, chargeDmg: charge?.dmg ?? 1, chargeRange: charge?.range ?? 1 }
+    if ((charge?.dmg ?? 1) > 1) this.floatText(p.x, p.z, p.y + 104, `蓄力 ×${charge!.dmg}`, '#ffd36a', 16)
     if (id === 'nwave') this.floatText(p.x, p.z, p.y + 84, '聚念气功波', '#ffd36a', 18)
     if (id === 'nsky') { this.floatText(p.x, p.z, p.y + 92, '念帝旋天破', '#ffd36a', 19); p.vy = Math.max(p.vy, 620) }
     if (id === 'nlotus') this.floatText(p.x, p.z, p.y + 92, '念印幻流破', '#ffd36a', 19)
@@ -4081,19 +4219,21 @@ export class Game implements AiCtx {
   private tickNenSkill(a: ActionState, dt: number): void {
     const p = this.player
     const id = a.skillId
+    const cDmg = a.chargeDmg ?? 1
+    const cRange = a.chargeRange ?? 1
     if (id === 'nlotus') {
       // 念印幻流破：金莲在脚下绽放，花瓣冲击波层层扩散，最后一爆收尾。
       const ticks = 6
       while (a.shot < ticks && a.t >= 0.25 + a.shot * 0.18) {
         const last = a.shot === ticks - 1
-        const radius = last ? NEN.lotus.radius : 130 + a.shot * 42
+        const radius = (last ? NEN.lotus.radius : 130 + a.shot * 42) * cRange
         this.explode(p.x, p.z, radius, {
-          coeff: NEN.lotus.coeff * (last ? 0.8 : 0.2 / (ticks - 1)) * this.computed.mods.nenHeavyMul,
-          element: 'light', skillId: id,
+          coeff: NEN.lotus.coeff * cDmg * (last ? 0.8 : 0.2 / (ticks - 1)) * this.computed.mods.nenHeavyMul,
+          element: 'light', skillId: id, heavy: true,
           knock: last ? 420 : 180, launch: last ? 680 : 260, hitstun: 0.7,
           hitstop: last ? 0.18 : 0.05, shake: last ? 1.3 : 0.55,
         })
-        this.stamp('nen-lotus', p.x, p.z, p.y + 70, 0.65, 0.9 + a.shot * 0.55, true, p.facing)
+        this.stamp('nen-lotus', p.x, p.z, p.y + 70, 0.65, (0.9 + a.shot * 0.55) * cRange, true, p.facing)
         const orbAng = a.shot * 1.15
         this.stamp('nen-dhead', p.x + Math.cos(orbAng) * radius * 0.75, p.z + Math.sin(orbAng) * 30, p.y + 110 + Math.sin(orbAng * 2) * 46, 0.5, 1.15, true, Math.cos(orbAng) >= 0 ? 1 : -1)
         this.stamp('nen-dhead', p.x - Math.cos(orbAng) * radius * 0.75, p.z - Math.sin(orbAng) * 30, p.y + 110 - Math.sin(orbAng * 2) * 46, 0.5, 1.15, true, Math.cos(orbAng) >= 0 ? -1 : 1)
@@ -4128,11 +4268,11 @@ export class Game implements AiCtx {
         const boomT = a.t - NEN.sky.charge
         while (a.shot < ticks && boomT >= a.shot * 0.16) {
           const first = a.shot === 0
-          this.explode(p.x, p.z, NEN.sky.radius, {
-            coeff: (NEN.sky.coeff / ticks) * this.computed.mods.nenHeavyMul, element: 'light', skillId: id,
+          this.explode(p.x, p.z, NEN.sky.radius * cRange, {
+            coeff: (NEN.sky.coeff * cDmg / ticks) * this.computed.mods.nenHeavyMul, element: 'light', skillId: id, heavy: true,
             knock: 380, launch: 640, hitstun: 0.8, hitstop: first ? 0.16 : 0.05, shake: first ? 1.2 : 0.7,
           })
-          this.stamp('nen-roar', p.x, p.z, p.y + 90, 0.7, (NEN.sky.radius * 2) / 320, true, p.facing)
+          this.stamp('nen-roar', p.x, p.z, p.y + 90, 0.7, (NEN.sky.radius * cRange * 2) / 320, true, p.facing)
           this.stamp('nen-lion', p.x, p.z, p.y + 110, 0.55, 1.7, true, p.facing)
           this.stamp('nen-vortex', p.x, p.z, p.y + 130, 0.65, 1.6 + a.shot * 0.5, true, p.facing)
           this.stamp('nen-petals', p.x, p.z, p.y + 70, 0.6, 1.2 + a.shot * 0.45, true, p.facing)
@@ -4152,12 +4292,12 @@ export class Game implements AiCtx {
     } else if (id === 'nroar') {
       if (!a.fired && a.t >= 0.3) {
         a.fired = true
-        this.explode(p.x, p.z, NEN.roar.radius, {
-          coeff: NEN.roar.coeff * this.computed.mods.nenHeavyMul, element: 'light', skillId: id,
+        this.explode(p.x, p.z, NEN.roar.radius * cRange, {
+          coeff: NEN.roar.coeff * cDmg * this.computed.mods.nenHeavyMul, element: 'light', skillId: id, heavy: true,
           knock: 320, launch: 520, hitstun: 0.95, hitstop: 0.12, shake: 0.9,
         })
-        this.stamp('nen-roar', p.x, p.z, p.y + 56, 0.65, (NEN.roar.radius * 2) / 320, true, p.facing)
-        this.stamp('nen-lion', p.x, p.z, p.y + 62, 0.6, (NEN.roar.radius * 2) / 320, true, p.facing)
+        this.stamp('nen-roar', p.x, p.z, p.y + 56, 0.65, (NEN.roar.radius * cRange * 2) / 320, true, p.facing)
+        this.stamp('nen-lion', p.x, p.z, p.y + 62, 0.6, (NEN.roar.radius * cRange * 2) / 320, true, p.facing)
         this.flash = Math.max(this.flash, 0.22)
         audio.explosion(true)
       }
@@ -4174,13 +4314,13 @@ export class Game implements AiCtx {
         const beamT = a.t - NEN.wave.charge
         while (a.shot < ticks && beamT >= a.shot * 0.13) {
           const first = a.shot === 0
-          this.bloodSwing(ROOM_W, 150, {
-            coeff: (NEN.wave.coeff / ticks) * this.computed.mods.nenHeavyMul, element: 'light', skillId: id,
+          this.bloodSwing(ROOM_W, 150 * cRange, {
+            coeff: (NEN.wave.coeff * cDmg / ticks) * this.computed.mods.nenHeavyMul, element: 'light', skillId: id, heavy: true,
             knock: 200, launch: 420, hitstun: 0.6, hitstop: first ? 0.14 : 0.04, shake: first ? 1 : 0.5,
           })
           this.beams.push({
             x: p.x + p.facing * 52, z: p.z, y: p.y + 56, len: ROOM_W, dir: p.facing,
-            thick: 92, life: 0.22, max: 0.22, color: '#ffd36a', tx: p.x, tz: p.z,
+            thick: 92 * cRange, life: 0.22, max: 0.22, color: '#ffd36a', tx: p.x, tz: p.z,
             vertical: false, style: 'nenbeam',
           })
           for (let i = 0; i < 8; i++) {
