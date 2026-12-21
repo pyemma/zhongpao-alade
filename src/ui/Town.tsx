@@ -186,7 +186,7 @@ export function Town({ initialTab }: { initialTab: Tab }) {
                         if (it) setSel(it.uid)
                       }}
                     >
-                      <PixIcon id={`slot.${slot}`} size={22} />
+                      {it?.icon ? <PixIcon id={`item.${it.icon}`} size={30} /> : <PixIcon id={`slot.${slot}`} size={22} />}
                       <em>{SLOT_LABEL[slot]}</em>
                       {it && <strong style={{ color: RARITY_COLOR[it.rarity] }}>{it.enhance > 0 ? `+${it.enhance}` : '●'}</strong>}
                     </button>
@@ -232,7 +232,7 @@ export function Town({ initialTab }: { initialTab: Tab }) {
                           setSel(item.uid)
                         }}
                       >
-                        <PixIcon id={`slot.${item.slot}`} size={20} />
+                        {item.icon ? <PixIcon id={`item.${item.icon}`} size={28} /> : <PixIcon id={`slot.${item.slot}`} size={20} />}
                         <strong style={{ color: RARITY_COLOR[item.rarity] }}>{item.enhance > 0 ? `+${item.enhance}` : ''}</strong>
                       </button>
                     ))}
@@ -279,7 +279,9 @@ function ItemDetail({
   const yield_ = dismantleYield(item)
   return (
     <div className="detail">
-      <h3 style={{ color: RARITY_COLOR[item.rarity] }}>{displayName(item)}</h3>
+      <h3 style={{ color: RARITY_COLOR[item.rarity] }}>
+        {item.icon && <PixIcon id={`item.${item.icon}`} size={40} />} {displayName(item)}
+      </h3>
       <p className="meta">
         {RARITY_LABEL[item.rarity]} · {SLOT_LABEL[item.slot]} · 等级 {item.level}{item.classId ? ` · ${item.classId === 'berserker' ? '狂战士' : item.classId === 'priest' ? '圣职' : item.classId === 'nen' ? '女气功师' : '枪炮师'}专属` : ''}
         {where !== 'bag' ? ' · 已装备' : ''}
@@ -462,7 +464,9 @@ function Forge({
           <p>选择装备进行强化或洗练。失败不会损坏装备，最高 +12。</p>
         ) : (
           <>
-            <h3 style={{ color: RARITY_COLOR[item.rarity] }}>{displayName(item)}</h3>
+            <h3 style={{ color: RARITY_COLOR[item.rarity] }}>
+        {item.icon && <PixIcon id={`item.${item.icon}`} size={40} />} {displayName(item)}
+      </h3>
             <p>
               成功率 {Math.round(cost.chance * 100)}% · 消耗 {cost.gold} 金币、{cost.stones} 强化石
             </p>
