@@ -3,7 +3,7 @@ import type { AffixLine, EquipSlot, Item, Rarity, SpecialId, StatBlock, StatKey 
 import { emptyStats } from '../types'
 import { AFFIXES } from './affixes'
 import { SETS, allPieces, type SetPiece } from './sets'
-import { INFINITY_PIECES, INFINITY_SET_ID, MYTHICS } from './progression'
+import { INFINITY_PIECES, INFINITY_SET_ID, MYTHICS, type MythicDef } from './progression'
 
 export const RARITY_MUL: Record<Rarity, number> = {
   common: 1,
@@ -233,6 +233,32 @@ export function createRandomItem(opts: {
   })
 }
 
+/** 制造神话装备：与掉落同规格（baseFor + 4 词缀 + 神话特效）。 */
+export function createMythicItem(def: MythicDef, level: number, classId: string, rng: () => number = Math.random): Item {
+  return craftItem({
+    name: def.name, slot: def.slot, rarity: 'mythic', level,
+    classId: def.slot === 'weapon' ? (def.classId ?? classId) : undefined,
+    base: baseFor(def.slot, 'mythic', level, classId),
+    affixes: rollAffixes(rng, 'mythic', level),
+    special: def.special, flavor: def.flavor, icon: def.icon,
+  })
+}
+
+/** 制造无限装备：与掉落同规格（baseFor + 3 词缀 + 随机特效）。 */
+export function createInfinityItem(
+  piece: { slot: EquipSlot; name: string; icon: string },
+  level: number, classId: string, rng: () => number = Math.random,
+): Item {
+  return craftItem({
+    name: piece.name, slot: piece.slot, rarity: 'infinite', level, setId: INFINITY_SET_ID,
+    classId: piece.slot === 'weapon' ? classId : undefined,
+    base: baseFor(piece.slot, 'infinite', level, classId),
+    affixes: rollAffixes(rng, 'infinite', level),
+    special: rollSpecial(rng, 'infinite'),
+    flavor: '集齐全部七件，无限之力才会苏醒。', icon: piece.icon,
+  })
+}
+
 function fromPiece(piece: SetPiece, level: number, rng: () => number, rarity: Rarity): Item {
   const useRarity: Rarity =
     rarity === 'epic' || piece.rarity === 'epic' ? 'epic' : piece.rarity
@@ -277,12 +303,17 @@ export function enhanceCost(item: Item): { gold: number; stones: number; chance:
   }
 }
 
-export function dismantleYield(item: Item): { gold: number; stones: number; cubes: number } {
+export interface DismantleYield { gold: number; stones: number; cubes: number; shards: number; cores: number }
+
+export function dismantleYield(item: Item): DismantleYield {
   const r = { common: 1, advanced: 2, rare: 4, unique: 7, epic: 12, mythic: 30, infinite: 40 }[item.rarity]
   return {
     gold: Math.round(28 * r * item.level + 24 * item.enhance * r),
     stones: r + item.enhance,
     cubes: item.rarity === 'mythic' || item.rarity === 'infinite' ? 6 : item.rarity === 'epic' ? 2 : item.rarity === 'unique' ? 1 : 0,
+    // 制造材料：神器少量碎片、史诗 3 碎片、神话 15 碎片、无限 6 核心+10 碎片，低品级不产出。
+    shards: item.rarity === 'infinite' ? 10 : item.rarity === 'mythic' ? 15 : item.rarity === 'epic' ? 3 : item.rarity === 'unique' ? 1 : 0,
+    cores: item.rarity === 'infinite' ? 6 : 0,
   }
 }
 

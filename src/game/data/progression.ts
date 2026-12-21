@@ -47,6 +47,10 @@ export const INFINITY_PIECES: { slot: EquipSlot; name: string; icon: string }[] 
   { slot: 'necklace', name: '无限·宇宙吊坠', icon: 'infinity-necklace' },
   { slot: 'ring', name: '无限·奇点指环', icon: 'infinity-ring' },
 ]
+/** 制造消耗：神话=神话碎片+强化石+金币；无限=无限核心+神话碎片+金币。 */
+export const MYTHIC_CRAFT_COST = { shards: 30, stones: 20, gold: 5000 }
+export const INFINITY_CRAFT_COST = { cores: 12, shards: 30, gold: 10000 }
+
 export const INFINITY_DESC =
   '无限套装（7/7 全齐激活）：全属性 +20%，技能攻击力 +35%，全部伤害 +30%。未集齐时无套装效果。'
 

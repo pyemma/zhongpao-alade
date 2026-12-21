@@ -3,7 +3,7 @@ import { audio } from '../game/audio/Synth'
 import { CLASSES } from '../game/data/classes'
 import { AFFIXES, affixById } from '../game/data/affixes'
 import { SETS } from '../game/data/sets'
-import { INFINITY_DESC, MYTHIC_SPECIAL_DESC, SKILL_LV_DMG, SKILL_LV_MAX, SYNERGY_PER_LV, synergiesFor } from '../game/data/progression'
+import { INFINITY_CRAFT_COST, INFINITY_DESC, INFINITY_PIECES, MYTHIC_CRAFT_COST, MYTHIC_SPECIAL_DESC, MYTHICS, SKILL_LV_DMG, SKILL_LV_MAX, SYNERGY_PER_LV, synergiesFor } from '../game/data/progression'
 import { displayName, dismantleYield, enhanceCost, iconFor, itemStats, rerollCost, randomSpecial } from '../game/data/items'
 import { DUNGEONS } from '../game/data/dungeons'
 import { ELEMENT_LABEL, SKILLS } from '../game/data/skills'
@@ -23,7 +23,7 @@ import {
 } from '../game/types'
 import { HeroStage, PixIcon } from './pix'
 
-type Tab = 'gear' | 'skill' | 'forge' | 'dungeon' | 'settings'
+type Tab = 'gear' | 'skill' | 'forge' | 'craft' | 'dungeon' | 'settings'
 type Filter = 'all' | 'weapon' | 'armor' | 'jewel' | 'set'
 
 const RARITY_RANK: Record<Item['rarity'], number> = { infinite: 7, mythic: 6, epic: 5, unique: 4, rare: 3, advanced: 2, common: 1 }
@@ -80,6 +80,8 @@ export function Town({ initialTab }: { initialTab: Tab }) {
           <span>金币 {profile.gold}</span>
           <span>强化石 {profile.stones}</span>
           <span>净化结晶 {profile.cubes}</span>
+          <span style={{ color: RARITY_COLOR.mythic }}>神话碎片 {profile.mythicShards}</span>
+          <span style={{ color: RARITY_COLOR.infinite }}>无限核心 {profile.infinityCores}</span>
           <span className="power">战斗力 {stats.power}</span>
         </div>
       </header>
@@ -153,6 +155,7 @@ export function Town({ initialTab }: { initialTab: Tab }) {
                 ['gear', '装备背包'],
                 ['skill', '技能'],
                 ['forge', '强化洗练'],
+                ['craft', '制造'],
                 ['dungeon', '选择地下城'],
                 ['settings', '设置'],
               ] as [Tab, string][]
@@ -250,6 +253,7 @@ export function Town({ initialTab }: { initialTab: Tab }) {
           )}
           {tab === 'skill' && <SkillBook stats={stats} />}
           {tab === 'forge' && <Forge sel={sel} onSelect={setSel} msg={forgeMsg} setMsg={setForgeMsg} />}
+          {tab === 'craft' && <CraftBoard onCrafted={setSel} />}
           {tab === 'dungeon' && <DungeonBoard />}
           {tab === 'settings' && <Settings armReset={armReset} setArmReset={setArmReset} />}
         </section>
@@ -359,7 +363,7 @@ function ItemDetail({
               onSelect(null)
             }}
           >
-            {armBreak === item.uid ? `确认分解（${yield_.gold}金）` : '分解'}
+            {armBreak === item.uid ? `确认分解（${yield_.gold}金${yield_.shards ? `+${yield_.shards}碎片` : ''}${yield_.cores ? `+${yield_.cores}核心` : ''}）` : '分解'}
           </button>
         )}
       </div>
@@ -536,6 +540,75 @@ function Forge({
   )
 }
 
+function CraftBoard({ onCrafted }: { onCrafted: (uid: string) => void }) {
+  const mc = MYTHIC_CRAFT_COST
+  const ic = INFINITY_CRAFT_COST
+  const mythics = MYTHICS.filter((m) => m.slot !== 'weapon' || m.classId === profile.classId)
+  const owned = (name: string) =>
+    Object.values(profile.equip).some((i) => i?.name === name) || profile.bag.some((i) => i.name === name)
+  return (
+    <div className="craft-book">
+      <div className="skill-points">
+        <b>神话碎片：{profile.mythicShards}</b>
+        <b style={{ color: RARITY_COLOR.infinite }}>无限核心：{profile.infinityCores}</b>
+        <span>来源：地下城击杀掉落（精英/Boss 更多，难度越高越多）；分解史诗/神话/无限装备。制造装备等级 = 当前等级 Lv.{profile.level}，词缀随机。</span>
+      </div>
+      <h3 className="craft-head" style={{ color: RARITY_COLOR.mythic }}>神话装备制造（无套装，单件强力特效）</h3>
+      {mythics.map((def) => (
+        <article key={def.name} className="craft-row">
+          <PixIcon id={`item.${def.icon}`} size={40} />
+          <div>
+            <header>
+              <b style={{ color: RARITY_COLOR.mythic }}>{def.name}</b>
+              <span>{SLOT_LABEL[def.slot]}{def.slot === 'weapon' ? ' · 本职业' : ''}{owned(def.name) ? ' · 已拥有' : ''}</span>
+              <button
+                type="button"
+                className="primary"
+                disabled={!profile.canCraftMythic()}
+                onClick={() => { clickSound(); const it = profile.craftMythic(def); if (it) { audio.epic(); onCrafted(it.uid) } }}
+              >
+                制造
+              </button>
+            </header>
+            <p className="special">{MYTHIC_SPECIAL_DESC[def.special]}</p>
+            <p className="flavor">{def.flavor}</p>
+            <p className="meta">
+              消耗 神话碎片 {mc.shards}（持有 {profile.mythicShards}）· 强化石 {mc.stones}（持有 {profile.stones}）· 金币 {mc.gold}（持有 {profile.gold}）
+              {profile.bag.length >= 60 ? ' · 背包已满' : ''}
+            </p>
+          </div>
+        </article>
+      ))}
+      <h3 className="craft-head" style={{ color: RARITY_COLOR.infinite }}>无限装备制造（7 件全齐激活套装）</h3>
+      <p className="meta">{INFINITY_DESC}</p>
+      {INFINITY_PIECES.map((piece) => (
+        <article key={piece.name} className="craft-row">
+          <PixIcon id={`item.${piece.icon}`} size={40} />
+          <div>
+            <header>
+              <b style={{ color: RARITY_COLOR.infinite }}>{piece.name}</b>
+              <span>{SLOT_LABEL[piece.slot]}{owned(piece.name) ? ' · 已拥有' : ''}</span>
+              <button
+                type="button"
+                className="primary"
+                disabled={!profile.canCraftInfinity()}
+                onClick={() => { clickSound(); const it = profile.craftInfinity(piece); if (it) { audio.epic(); onCrafted(it.uid) } }}
+              >
+                制造
+              </button>
+            </header>
+            <p className="special">{INFINITY_DESC}</p>
+            <p className="meta">
+              消耗 无限核心 {ic.cores}（持有 {profile.infinityCores}）· 神话碎片 {ic.shards}（持有 {profile.mythicShards}）· 金币 {ic.gold}（持有 {profile.gold}）
+              {profile.bag.length >= 60 ? ' · 背包已满' : ''}
+            </p>
+          </div>
+        </article>
+      ))}
+    </div>
+  )
+}
+
 function DungeonBoard() {
   return (
     <div className="dungeon-grid">
@@ -571,7 +644,7 @@ function DungeonBoard() {
           </div>
         </article>
       ))}
-      <p className="meta dungeon-note">途中返回城镇会保留金币和已拾取装备，通关经验在首领战利后结算。</p>
+      <p className="meta dungeon-note">每房怪物更多、组合与出生点随机（含身后伏击），精英与首领会放范围技能、残血狂暴。击杀掉落神话碎片/无限核心，可在「制造」页打造神话与无限装备。途中返回城镇会保留金币、材料和已拾取装备。</p>
     </div>
   )
 }

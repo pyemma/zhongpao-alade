@@ -1,8 +1,8 @@
 import { BAG_MAX, SAVE_KEY } from './consts'
 import { getClass } from './data/classes'
-import { craftItem } from './data/items'
+import { createInfinityItem, createMythicItem, craftItem, dismantleYield, type DismantleYield } from './data/items'
 import { computeStats, type Computed } from './engine/stats'
-import { POINTS_PER_LEVEL, SKILL_LV_MAX } from './data/progression'
+import { INFINITY_CRAFT_COST, MYTHIC_CRAFT_COST, POINTS_PER_LEVEL, SKILL_LV_MAX, type MythicDef } from './data/progression'
 import type { EquipSlot, Item, Rarity } from './types'
 import { SLOT_ORDER } from './types'
 
@@ -28,6 +28,9 @@ export interface SaveData {
   clears: Record<string, number>
   bestRank: Record<string, string>
   skillLevels?: Record<string, Record<string, number>>
+  /** 制造材料（旧存档无此字段，默认 0） */
+  mythicShards?: number
+  infinityCores?: number
 }
 
 const RANK_ORDER = ['C', 'B', 'A', 'S', 'SS', 'SSS']
@@ -48,6 +51,8 @@ export class Profile {
   gold = 8600
   stones = 48
   cubes = 8
+  mythicShards = 0
+  infinityCores = 0
   equip: Record<EquipSlot, Item | null> = emptyEquip()
   bag: Item[] = []
   settings: Settings = defaultSettings()
@@ -122,6 +127,8 @@ export class Profile {
     this.gold = 8600
     this.stones = 48
     this.cubes = 8
+    this.mythicShards = 0
+    this.infinityCores = 0
     this.settings = defaultSettings()
     this.clears = {}
     this.bestRank = {}
@@ -338,27 +345,70 @@ export class Profile {
     return targets.length
   }
 
-  dismantle(id: string): { gold: number; stones: number; cubes: number } | null {
+  dismantle(id: string): DismantleYield | null {
     const idx = this.bag.findIndex((i) => i.uid === id)
     if (idx < 0) return null
     const item = this.bag[idx]
-    const yield_ = {
-      gold: 0,
-      stones: 0,
-      cubes: 0,
-    }
-    const table: Record<Rarity, number> = { common: 1, advanced: 2, rare: 4, unique: 7, epic: 12, mythic: 30, infinite: 40 }
-    const r = table[item.rarity]
-    yield_.gold = Math.round(28 * r * item.level + 24 * item.enhance * r)
-    yield_.stones = r + item.enhance
-    yield_.cubes = item.rarity === 'mythic' || item.rarity === 'infinite' ? 6 : item.rarity === 'epic' ? 2 : item.rarity === 'unique' ? 1 : 0
+    const yield_ = dismantleYield(item)
     this.bag.splice(idx, 1)
     this.gold += yield_.gold
     this.stones += yield_.stones
     this.cubes += yield_.cubes
-    this.notice = `分解获得 ${yield_.gold} 金币`
+    this.mythicShards += yield_.shards
+    this.infinityCores += yield_.cores
+    const mats = [
+      yield_.shards ? `神话碎片 +${yield_.shards}` : '',
+      yield_.cores ? `无限核心 +${yield_.cores}` : '',
+    ].filter(Boolean).join('，')
+    this.notice = `分解获得 ${yield_.gold} 金币${mats ? `，${mats}` : ''}`
     this.touch()
     return yield_
+  }
+
+  /** 地下城击杀掉落的制造材料直接入账。 */
+  addMaterials(shards: number, cores: number): void {
+    if (shards <= 0 && cores <= 0) return
+    this.mythicShards += shards
+    this.infinityCores += cores
+    this.touch()
+  }
+
+  canCraftMythic(): boolean {
+    const c = MYTHIC_CRAFT_COST
+    return this.mythicShards >= c.shards && this.stones >= c.stones && this.gold >= c.gold && this.bag.length < BAG_MAX
+  }
+
+  canCraftInfinity(): boolean {
+    const c = INFINITY_CRAFT_COST
+    return this.infinityCores >= c.cores && this.mythicShards >= c.shards && this.gold >= c.gold && this.bag.length < BAG_MAX
+  }
+
+  craftMythic(def: MythicDef): Item | null {
+    if (this.bag.length >= BAG_MAX) { this.notice = '背包已满，无法制造'; this.touch(); return null }
+    if (!this.canCraftMythic()) { this.notice = '制造材料不足'; this.touch(); return null }
+    const c = MYTHIC_CRAFT_COST
+    this.mythicShards -= c.shards
+    this.stones -= c.stones
+    this.gold -= c.gold
+    const item = createMythicItem(def, this.level, this.classId)
+    this.bag.push(item)
+    this.notice = `制造成功：${item.name} 已放入背包`
+    this.touch()
+    return item
+  }
+
+  craftInfinity(piece: { slot: EquipSlot; name: string; icon: string }): Item | null {
+    if (this.bag.length >= BAG_MAX) { this.notice = '背包已满，无法制造'; this.touch(); return null }
+    if (!this.canCraftInfinity()) { this.notice = '制造材料不足'; this.touch(); return null }
+    const c = INFINITY_CRAFT_COST
+    this.infinityCores -= c.cores
+    this.mythicShards -= c.shards
+    this.gold -= c.gold
+    const item = createInfinityItem(piece, this.level, this.classId)
+    this.bag.push(item)
+    this.notice = `制造成功：${item.name} 已放入背包`
+    this.touch()
+    return item
   }
 
   addGold(n: number): void {
@@ -432,6 +482,8 @@ export class Profile {
       clears: this.clears,
       bestRank: this.bestRank,
       skillLevels: this.skillLevels,
+      mythicShards: this.mythicShards,
+      infinityCores: this.infinityCores,
     }
   }
 
@@ -463,6 +515,8 @@ export class Profile {
     this.clears = data.clears ?? {}
     this.bestRank = data.bestRank ?? {}
     this.skillLevels = data.skillLevels ?? {}
+    this.mythicShards = data.mythicShards ?? 0
+    this.infinityCores = data.infinityCores ?? 0
     // Skill renames: carry invested points to the replacement skill instead of trapping them.
     const nenLevels = this.skillLevels.nen
     if (nenLevels?.ndragon) {

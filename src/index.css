@@ -423,3 +423,17 @@ button:focus-visible, input:focus-visible { outline: 1px solid #ffe7a8; outline-
 .skill-book { max-height: 348px; overflow-y: scroll; }
 .forge { max-height: 348px; overflow-y: scroll; }
 .skill-row { padding: 10px 4px; }
+
+/* 制造页：与技能页相同的固定高度滚动 */
+.craft-book {
+  flex: 1 1 auto; min-height: 0; max-height: 348px;
+  overflow-y: scroll; overflow-x: hidden;
+  scrollbar-width: thin; scrollbar-color: #8d7344 #141824; padding-right: 4px;
+}
+.craft-book::-webkit-scrollbar { width: 10px; }
+.craft-book::-webkit-scrollbar-thumb { background: #8d7344; border-radius: 5px; }
+.craft-book::-webkit-scrollbar-track { background: #141824; }
+.craft-head { margin: 10px 0 4px; font-size: 14px; }
+.craft-row { display: grid; grid-template-columns: 44px 1fr; gap: 8px; padding: 8px 4px; border-bottom: 1px solid #2a3144; }
+.craft-row header { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.craft-row p { margin: 2px 0; }

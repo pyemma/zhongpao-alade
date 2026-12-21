@@ -6,11 +6,11 @@ import { DeadScreen, PauseMenu, RewardCard } from './ui/Overlay'
 import { Hud } from './ui/Hud'
 import { Town } from './ui/Town'
 
-type Tab = 'gear' | 'skill' | 'forge' | 'dungeon' | 'settings'
+type Tab = 'gear' | 'skill' | 'forge' | 'craft' | 'dungeon' | 'settings'
 
 function readTab(): Tab {
   const tab = new URLSearchParams(location.search).get('tab')
-  if (tab === 'skill' || tab === 'forge' || tab === 'dungeon' || tab === 'settings' || tab === 'gear') return tab
+  if (tab === 'skill' || tab === 'forge' || tab === 'craft' || tab === 'dungeon' || tab === 'settings' || tab === 'gear') return tab
   return 'gear'
 }
 

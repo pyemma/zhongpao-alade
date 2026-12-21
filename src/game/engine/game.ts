@@ -124,6 +124,8 @@ interface HitSpec {
 const RANK_MULT: Record<string, number> = { C: 1, B: 1.05, A: 1.12, S: 1.22, SS: 1.32, SSS: 1.45 }
 
 export class Game implements AiCtx {
+  /** AiCtx 难度欲望 = 当前难度 luck（0 普通 / 1 困难 / 2 深渊） */
+  aggression = 0
   phase: Phase = 'town'
   paused = false
   time = 0
@@ -285,6 +287,7 @@ export class Game implements AiCtx {
     const diff = dungeon.difficulties.find((d) => d.id === diffId) ?? dungeon.difficulties[0]
     this.dungeonId = dungeon.id
     this.diff = diff
+    this.aggression = diff.luck
     this.dungeonName = dungeon.name
     this.diffName = diff.name
     this.theme = dungeon.theme
@@ -2192,7 +2195,7 @@ export class Game implements AiCtx {
       maxMp: 0,
       defense: def.defense,
       atk: Math.round(def.atk * atkMul),
-      speed: def.speed,
+      speed: Math.round(def.speed * (1 + 0.06 * this.aggression)),
       radius: def.radius,
       height: def.height,
       hitstun: 0,
@@ -2532,8 +2535,29 @@ export class Game implements AiCtx {
       this.killHaste = AFFIX_NUM.killHasteDur
       this.floatText(this.player.x, this.player.z, this.player.y + 52, '生命回复', '#8dff9a', 13)
     }
+    this.dropMaterials(e)
     const chance = e.boss ? 1 : e.elite ? 0.5 : 0.32
     if (Math.random() < chance) this.dropItem(e.x + rand(-8, 8), e.z, !!e.boss)
+  }
+
+  /** 制造材料掉落：普通怪小概率碎片、精英较高、Boss 必掉碎片+概率核心，luck 越高越多。 */
+  private dropMaterials(e: Actor): void {
+    const luck = this.diff?.luck ?? 0
+    let shards = 0
+    let cores = 0
+    if (e.boss) {
+      shards = 4 + luck * 2
+      if (Math.random() < 0.35 + luck * 0.25) cores = 1 + (luck >= 2 && Math.random() < 0.5 ? 1 : 0)
+    } else if (e.elite) {
+      if (Math.random() < 0.55 + luck * 0.12) shards = 1 + (Math.random() < 0.35 + luck * 0.15 ? 1 : 0)
+      if (luck >= 2 && Math.random() < 0.06) cores = 1
+    } else if (Math.random() < 0.06 + luck * 0.03) {
+      shards = 1
+    }
+    if (shards <= 0 && cores <= 0) return
+    profile.addMaterials(shards, cores)
+    const parts = [shards ? `神话碎片 +${shards}` : '', cores ? `无限核心 +${cores}` : ''].filter(Boolean).join(' ')
+    this.floatText(e.x, e.z, e.y + 58, parts, cores ? '#7dffd4' : '#ff8a8a', 14)
   }
 
   private dropItem(x: number, z: number, boss: boolean): void {
