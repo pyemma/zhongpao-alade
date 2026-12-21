@@ -3,7 +3,7 @@ import type { AffixLine, EquipSlot, Item, Rarity, SpecialId, StatBlock, StatKey 
 import { emptyStats } from '../types'
 import { AFFIXES } from './affixes'
 import { SETS, allPieces, type SetPiece } from './sets'
-import { INFINITY_PIECES, INFINITY_SET_ID, MYTHICS, type MythicDef } from './progression'
+import { INFINITY_PIECES, INFINITY_SET_ID, INFINITY_VOID_PIECES, INFINITY_VOID_SET_ID, MYTHICS, type MythicDef } from './progression'
 
 export const RARITY_MUL: Record<Rarity, number> = {
   common: 1,
@@ -176,6 +176,8 @@ export function createRandomItem(opts: {
   boss?: boolean
   /** Drops bias toward this class (70%); other classes still appear for alts. */
   classId?: string
+  /** 分地下城掉落倾向：不同图神话特效/无限套权重不同。 */
+  dungeonId?: string
 }): Item {
   const classes = ['launcher', 'berserker', 'priest', 'nen']
   const owner = opts.classId && classes.includes(opts.classId) ? opts.classId : 'launcher'
@@ -189,7 +191,20 @@ export function createRandomItem(opts: {
   const slot = opts.slot ?? pick(rng, slots)
   if (rarity === 'mythic') {
     const mythicPool = MYTHICS.filter((m) => m.slot !== 'weapon' || m.classId === owner)
-    const def = pick(rng, mythicPool.length ? mythicPool : MYTHICS)
+    // 分地下城倾向：森林霸主/不朽、工厂处刑/风暴、冰雪时滞、熔火星陨/血怒权重×4。
+    const affinity: Record<string, string[]> = {
+      forest: ['mythic_overlord', 'mythic_immortal'],
+      factory: ['mythic_executioner', 'mythic_tempest'],
+      frost: ['mythic_timewarp'],
+      ember: ['mythic_meteor', 'mythic_crimson'],
+    }
+    const fav = affinity[opts.dungeonId ?? ''] ?? []
+    const weighted: MythicDef[] = []
+    for (const m of mythicPool) {
+      weighted.push(m)
+      if (fav.includes(m.special)) weighted.push(m, m, m)
+    }
+    const def = pick(rng, weighted.length ? weighted : MYTHICS)
     return craftItem({
       name: def.name, slot: def.slot, rarity, level: opts.level, classId: def.slot === 'weapon' ? owner : undefined,
       base: baseFor(def.slot, rarity, opts.level, owner),
@@ -198,14 +213,18 @@ export function createRandomItem(opts: {
     })
   }
   if (rarity === 'infinite') {
-    const def = INFINITY_PIECES.find((p) => p.slot === slot) ?? INFINITY_PIECES[0]
+    // 冰雪/熔火以无限·虚空为主（65%），森林/工厂以原无限为主（虚空 15%）。
+    const voidChance = opts.dungeonId === 'frost' || opts.dungeonId === 'ember' ? 0.65 : 0.15
+    const voidSet = rng() < voidChance
+    const pieces = voidSet ? INFINITY_VOID_PIECES : INFINITY_PIECES
+    const def = pieces.find((p) => p.slot === slot) ?? pieces[0]
     return craftItem({
-      name: def.name, slot: def.slot, rarity, level: opts.level, setId: INFINITY_SET_ID,
+      name: def.name, slot: def.slot, rarity, level: opts.level, setId: voidSet ? INFINITY_VOID_SET_ID : INFINITY_SET_ID,
       classId: def.slot === 'weapon' ? owner : undefined,
       base: baseFor(def.slot, rarity, opts.level, owner),
       affixes: rollAffixes(rng, rarity, opts.level),
       special: rollSpecial(rng, rarity),
-      flavor: '集齐全部七件，无限之力才会苏醒。', icon: def.icon,
+      flavor: voidSet ? '虚空在甲胄里低语，集齐七件它才会回答。' : '集齐全部七件，无限之力才会苏醒。', icon: def.icon,
     })
   }
   const dropClass = rng() < 0.85 ? owner : pick(rng, classes)
@@ -248,16 +267,17 @@ export function createMythicItem(def: MythicDef, level: number, classId: string,
 
 /** 制造无限装备：与掉落同规格（baseFor + 3 词缀 + 随机特效）。 */
 export function createInfinityItem(
-  piece: { slot: EquipSlot; name: string; icon: string },
+  piece: { slot: EquipSlot; name: string; icon: string; setId?: string },
   level: number, classId: string, rng: () => number = Math.random,
 ): Item {
+  const voidSet = piece.setId === INFINITY_VOID_SET_ID
   return craftItem({
-    name: piece.name, slot: piece.slot, rarity: 'infinite', level, setId: INFINITY_SET_ID,
+    name: piece.name, slot: piece.slot, rarity: 'infinite', level, setId: voidSet ? INFINITY_VOID_SET_ID : INFINITY_SET_ID,
     classId: piece.slot === 'weapon' ? classId : undefined,
     base: baseFor(piece.slot, 'infinite', level, classId),
     affixes: rollAffixes(rng, 'infinite', level),
     special: rollSpecial(rng, 'infinite'),
-    flavor: '集齐全部七件，无限之力才会苏醒。', icon: piece.icon,
+    flavor: voidSet ? '虚空在甲胄里低语，集齐七件它才会回答。' : '集齐全部七件，无限之力才会苏醒。', icon: piece.icon,
   })
 }
 
@@ -305,7 +325,7 @@ export function enhanceCost(item: Item): { gold: number; stones: number; chance:
   }
 }
 
-export interface DismantleYield { gold: number; stones: number; cubes: number; shards: number; cores: number }
+export interface DismantleYield { gold: number; stones: number; cubes: number; shards: number; cores: number; ice: number; ember: number; void: number }
 
 export function dismantleYield(item: Item): DismantleYield {
   const r = { common: 1, advanced: 2, rare: 4, unique: 7, epic: 12, mythic: 30, infinite: 40 }[item.rarity]
@@ -316,6 +336,11 @@ export function dismantleYield(item: Item): DismantleYield {
     // 制造材料：神器少量碎片、史诗 3 碎片、神话 15 碎片、无限 6 核心+10 碎片，低品级不产出。
     shards: item.rarity === 'infinite' ? 10 : item.rarity === 'mythic' ? 15 : item.rarity === 'epic' ? 3 : item.rarity === 'unique' ? 1 : 0,
     cores: item.rarity === 'infinite' ? 6 : 0,
+    // 特色材料：按特效/套装分解产出对应材料。
+    ice: item.special === 'mythic_executioner' || item.special === 'mythic_tempest' ? 2 : 0,
+    ember: item.special === 'mythic_overlord' || item.special === 'mythic_immortal' ? 2 : 0,
+    void: item.setId === INFINITY_VOID_SET_ID ? 4
+      : item.special === 'mythic_meteor' || item.special === 'mythic_timewarp' || item.special === 'mythic_crimson' ? 2 : 0,
   }
 }
 
@@ -335,7 +360,7 @@ export function displayName(item: Item): string {
 /** Icon for any item, including old saves crafted before icons existed. */
 export function iconFor(item: Item): string {
   // Set pieces have per-piece icons; override old saves that stored the set emblem.
-  if (item.setId && item.setId !== INFINITY_SET_ID) return `set-${item.setId}-${item.slot}`
+  if (item.setId && item.setId !== INFINITY_SET_ID && item.setId !== INFINITY_VOID_SET_ID) return `set-${item.setId}-${item.slot}`
   // Old-save weapons stored the launcher icon regardless of class.
   if (item.slot === 'weapon' && item.classId && item.classId !== 'launcher'
     && (item.icon === 'base-weapon' || item.icon === 'epic-weapon' || !item.icon)) {
@@ -344,10 +369,10 @@ export function iconFor(item: Item): string {
   if (item.icon) return item.icon
   const mythic = MYTHICS.find((m) => m.name === item.name)
   if (mythic) return mythic.icon
-  const inf = INFINITY_PIECES.find((p) => p.name === item.name)
+  const inf = [...INFINITY_PIECES, ...INFINITY_VOID_PIECES].find((p) => p.name === item.name)
   if (inf) return inf.icon
   if (item.rarity === 'mythic') return 'mythic-overlord-grip'
-  if (item.rarity === 'infinite') return `infinity-${item.slot}`
+  if (item.rarity === 'infinite') return item.setId === INFINITY_VOID_SET_ID ? `infinity-void-${item.slot}` : `infinity-${item.slot}`
   if (item.rarity === 'epic') return `epic-${item.slot}`
   return `base-${item.slot}`
 }

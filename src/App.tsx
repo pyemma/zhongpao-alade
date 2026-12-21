@@ -47,6 +47,8 @@ export function App() {
     const boot = q.get('boot')
     if (boot === 'forest') game.enterDungeon('forest', q.get('diff') === 'hard' ? 'hard' : 'normal')
     if (boot === 'factory') game.enterDungeon('factory', 'abyss')
+    if (boot === 'frost') game.enterDungeon('frost', q.get('diff') === 'abyss' ? 'abyss' : 'hard')
+    if (boot === 'ember') game.enterDungeon('ember', q.get('diff') === 'abyss' ? 'abyss' : 'hard')
     return () => {
       game.stop()
       if (api.game === game) api.game = null

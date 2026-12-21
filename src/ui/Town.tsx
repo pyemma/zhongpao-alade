@@ -3,7 +3,7 @@ import { audio } from '../game/audio/Synth'
 import { CLASSES } from '../game/data/classes'
 import { AFFIXES, affixById } from '../game/data/affixes'
 import { SETS } from '../game/data/sets'
-import { INFINITY_CRAFT_COST, INFINITY_DESC, INFINITY_PIECES, MYTHIC_CRAFT_COST, MYTHIC_SPECIAL_DESC, MYTHICS, SKILL_LV_DMG, SKILL_LV_MAX, SYNERGY_PER_LV, synergiesFor } from '../game/data/progression'
+import { INFINITY_DESC, INFINITY_PIECES, INFINITY_VOID_DESC, INFINITY_VOID_PIECES, MYTHIC_SPECIAL_DESC, MYTHICS, SKILL_LV_DMG, SKILL_LV_MAX, SYNERGY_PER_LV, infinityCraftCost, mythicCraftCost, synergiesFor, type CraftCost } from '../game/data/progression'
 import { displayName, dismantleYield, enhanceCost, iconFor, itemStats, rerollCost, randomSpecial } from '../game/data/items'
 import { DUNGEONS } from '../game/data/dungeons'
 import { ELEMENT_LABEL, SKILLS } from '../game/data/skills'
@@ -82,6 +82,9 @@ export function Town({ initialTab }: { initialTab: Tab }) {
           <span>净化结晶 {profile.cubes}</span>
           <span style={{ color: RARITY_COLOR.mythic }}>神话碎片 {profile.mythicShards}</span>
           <span style={{ color: RARITY_COLOR.infinite }}>无限核心 {profile.infinityCores}</span>
+          <span style={{ color: '#9ad7ff' }}>冰晶 {profile.iceCores}</span>
+          <span style={{ color: '#ffb15a' }}>熔火 {profile.emberEssence}</span>
+          <span style={{ color: '#c99aff' }}>虚空残片 {profile.voidShards}</span>
           <span className="power">战斗力 {stats.power}</span>
         </div>
       </header>
@@ -133,6 +136,10 @@ export function Town({ initialTab }: { initialTab: Tab }) {
             <div>
               <b style={{ color: RARITY_COLOR.infinite }}>无限套装 {stats.sets.infinity ?? 0}/7</b>
               <p className={(stats.sets.infinity ?? 0) >= 7 ? 'on' : ''}>{INFINITY_DESC}</p>
+            </div>
+            <div>
+              <b style={{ color: '#c99aff' }}>无限·虚空 {stats.sets.infinity_void ?? 0}/7</b>
+              <p className={(stats.sets.infinity_void ?? 0) >= 7 ? 'on' : ''}>{INFINITY_VOID_DESC}</p>
             </div>
             {SETS.filter((set) => set.classId === profile.classId).map((set) => {
               const n = stats.sets[set.id] ?? 0
@@ -315,6 +322,9 @@ function ItemDetail({
       {item.rarity === 'mythic' && <p className="special">神话装备没有套装效果，单件特效即全部。</p>}
       {item.setId === 'infinity' && (
         <div className="set-inline"><b style={{ color: RARITY_COLOR.infinite }}>无限套装</b><p>{INFINITY_DESC}</p></div>
+      )}
+      {item.setId === 'infinity_void' && (
+        <div className="set-inline"><b style={{ color: '#c99aff' }}>无限·虚空套装</b><p>{INFINITY_VOID_DESC}</p></div>
       )}
       {set && (
         <div className="set-inline">
@@ -531,6 +541,9 @@ function Forge({
       {item.setId === 'infinity' && (
         <div className="set-inline"><b style={{ color: RARITY_COLOR.infinite }}>无限套装</b><p>{INFINITY_DESC}</p></div>
       )}
+      {item.setId === 'infinity_void' && (
+        <div className="set-inline"><b style={{ color: '#c99aff' }}>无限·虚空套装</b><p>{INFINITY_VOID_DESC}</p></div>
+      )}
             {!item.special && <p className="meta">稀有及以上可以洗出特殊词条。</p>}
             {msg && <p className="notice-line">{msg}</p>}
             <ul className="affix-guide">
@@ -545,18 +558,63 @@ function Forge({
   )
 }
 
+function CostLine({ cost }: { cost: CraftCost }) {
+  const rows: [string, number, number][] = [
+    ['神话碎片', cost.shards, profile.mythicShards],
+    ['无限核心', cost.cores, profile.infinityCores],
+    ['冰晶核心', cost.ice, profile.iceCores],
+    ['熔火精华', cost.ember, profile.emberEssence],
+    ['虚空残片', cost.void, profile.voidShards],
+    ['强化石', cost.stones, profile.stones],
+    ['金币', cost.gold, profile.gold],
+  ]
+  return (
+    <p className="meta">
+      消耗{' '}
+      {rows.filter(([, need]) => need > 0).map(([label, need, have], i) => (
+        <span key={label} style={have < need ? { color: '#ff6a6a', fontWeight: 700 } : undefined}>
+          {i > 0 ? ' · ' : ''}{label} {need}（持有 {have}）
+        </span>
+      ))}
+      {profile.bag.length >= 60 ? ' · 背包已满' : ''}
+    </p>
+  )
+}
+
 function CraftBoard({ onCrafted }: { onCrafted: (uid: string) => void }) {
-  const mc = MYTHIC_CRAFT_COST
-  const ic = INFINITY_CRAFT_COST
   const mythics = MYTHICS.filter((m) => m.slot !== 'weapon' || m.classId === profile.classId)
   const owned = (name: string) =>
     Object.values(profile.equip).some((i) => i?.name === name) || profile.bag.some((i) => i.name === name)
+  const infinityRow = (piece: { slot: EquipSlot; name: string; icon: string; setId?: string }, desc: string) => (
+    <article key={piece.name} className="craft-row">
+      <PixIcon id={`item.${piece.icon}`} size={40} />
+      <div>
+        <header>
+          <b style={{ color: RARITY_COLOR.infinite }}>{piece.name}</b>
+          <span>{SLOT_LABEL[piece.slot]}{owned(piece.name) ? ' · 已拥有' : ''}</span>
+          <button
+            type="button"
+            className="primary"
+            disabled={!profile.canCraftInfinity(piece)}
+            onClick={() => { clickSound(); const it = profile.craftInfinity(piece); if (it) { audio.epic(); onCrafted(it.uid) } }}
+          >
+            制造
+          </button>
+        </header>
+        <p className="special">{desc}</p>
+        <CostLine cost={infinityCraftCost(piece)} />
+      </div>
+    </article>
+  )
   return (
     <div className="craft-book">
       <div className="skill-points">
         <b>神话碎片：{profile.mythicShards}</b>
         <b style={{ color: RARITY_COLOR.infinite }}>无限核心：{profile.infinityCores}</b>
-        <span>来源：地下城击杀掉落（精英/Boss 更多，难度越高越多）；分解史诗/神话/无限装备。制造装备等级 = 当前等级 Lv.{profile.level}，词缀随机。</span>
+        <b style={{ color: '#9ad7ff' }}>冰晶核心：{profile.iceCores}</b>
+        <b style={{ color: '#ffb15a' }}>熔火精华：{profile.emberEssence}</b>
+        <b style={{ color: '#c99aff' }}>虚空残片：{profile.voidShards}</b>
+        <span>来源：冰雪宫殿产冰晶核心、熔火洞窟产熔火精华、深渊裂缝产虚空残片；分解对应神话/虚空装备也产出。制造等级 = Lv.{profile.level}，词缀随机。</span>
       </div>
       <h3 className="craft-head" style={{ color: RARITY_COLOR.mythic }}>神话装备制造（无套装，单件强力特效）</h3>
       {mythics.map((def) => (
@@ -569,7 +627,7 @@ function CraftBoard({ onCrafted }: { onCrafted: (uid: string) => void }) {
               <button
                 type="button"
                 className="primary"
-                disabled={!profile.canCraftMythic()}
+                disabled={!profile.canCraftMythic(def)}
                 onClick={() => { clickSound(); const it = profile.craftMythic(def); if (it) { audio.epic(); onCrafted(it.uid) } }}
               >
                 制造
@@ -577,39 +635,16 @@ function CraftBoard({ onCrafted }: { onCrafted: (uid: string) => void }) {
             </header>
             <p className="special">{MYTHIC_SPECIAL_DESC[def.special]}</p>
             <p className="flavor">{def.flavor}</p>
-            <p className="meta">
-              消耗 神话碎片 {mc.shards}（持有 {profile.mythicShards}）· 强化石 {mc.stones}（持有 {profile.stones}）· 金币 {mc.gold}（持有 {profile.gold}）
-              {profile.bag.length >= 60 ? ' · 背包已满' : ''}
-            </p>
+            <CostLine cost={mythicCraftCost(def)} />
           </div>
         </article>
       ))}
       <h3 className="craft-head" style={{ color: RARITY_COLOR.infinite }}>无限装备制造（7 件全齐激活套装）</h3>
       <p className="meta">{INFINITY_DESC}</p>
-      {INFINITY_PIECES.map((piece) => (
-        <article key={piece.name} className="craft-row">
-          <PixIcon id={`item.${piece.icon}`} size={40} />
-          <div>
-            <header>
-              <b style={{ color: RARITY_COLOR.infinite }}>{piece.name}</b>
-              <span>{SLOT_LABEL[piece.slot]}{owned(piece.name) ? ' · 已拥有' : ''}</span>
-              <button
-                type="button"
-                className="primary"
-                disabled={!profile.canCraftInfinity()}
-                onClick={() => { clickSound(); const it = profile.craftInfinity(piece); if (it) { audio.epic(); onCrafted(it.uid) } }}
-              >
-                制造
-              </button>
-            </header>
-            <p className="special">{INFINITY_DESC}</p>
-            <p className="meta">
-              消耗 无限核心 {ic.cores}（持有 {profile.infinityCores}）· 神话碎片 {ic.shards}（持有 {profile.mythicShards}）· 金币 {ic.gold}（持有 {profile.gold}）
-              {profile.bag.length >= 60 ? ' · 背包已满' : ''}
-            </p>
-          </div>
-        </article>
-      ))}
+      {INFINITY_PIECES.map((piece) => infinityRow(piece, INFINITY_DESC))}
+      <h3 className="craft-head" style={{ color: '#c99aff' }}>无限·虚空制造（第二套，7 件全齐激活）</h3>
+      <p className="meta">{INFINITY_VOID_DESC}</p>
+      {INFINITY_VOID_PIECES.map((piece) => infinityRow(piece, INFINITY_VOID_DESC))}
     </div>
   )
 }
@@ -622,8 +657,10 @@ function DungeonBoard() {
           <h3>{dungeon.name}</h3>
           <p className="meta">{dungeon.subtitle}</p>
           <p>{dungeon.desc}</p>
+          {dungeon.lootNote && <p className="meta" style={{ color: '#ffd56a' }}>{dungeon.lootNote}</p>}
           <p className="meta">
             {dungeon.recommend} · 每次进入都会重排路线
+            {dungeon.unlockLevel && profile.level < dungeon.unlockLevel ? ` · Lv.${dungeon.unlockLevel} 解锁` : ''}
           </p>
           <div className="row-actions">
             {dungeon.difficulties.map((diff) => {
@@ -635,6 +672,7 @@ function DungeonBoard() {
                   key={diff.id}
                   type="button"
                   className="primary"
+                  disabled={!!dungeon.unlockLevel && profile.level < dungeon.unlockLevel}
                   onClick={() => {
                     clickSound()
                     api.game?.enterDungeon(dungeon.id, diff.id)
@@ -649,7 +687,7 @@ function DungeonBoard() {
           </div>
         </article>
       ))}
-      <p className="meta dungeon-note">每房怪物更多、组合与出生点随机（含身后伏击），精英与首领会放范围技能、残血狂暴。击杀掉落神话碎片/无限核心，可在「制造」页打造神话与无限装备。途中返回城镇会保留金币、材料和已拾取装备。</p>
+      <p className="meta dungeon-note">每房怪物更多、组合与出生点随机（含身后伏击），精英带随机强化词缀（疾风/吸血/护盾/爆裂），首领狂暴后召唤援军+扇形弹幕。不同地下城掉落不同神话/材料，见各图特色掉落。途中返回城镇会保留金币、材料和已拾取装备。</p>
     </div>
   )
 }

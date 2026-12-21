@@ -196,6 +196,8 @@ button:focus-visible, input:focus-visible { outline: 1px solid #ffe7a8; outline-
 }
 .theme-forest { background: linear-gradient(180deg, #1c2a22, #141820); }
 .theme-factory { background: linear-gradient(180deg, #2a241c, #141820); }
+.theme-frost { background: linear-gradient(180deg, #1c2c3e, #141820); }
+.theme-ember { background: linear-gradient(180deg, #3e211c, #141820); }
 .dungeon-note { grid-column: 1 / -1; }
 .settings { display: flex; flex-direction: column; gap: 6px; }
 .slider, .check { display: flex; align-items: center; gap: 8px; }

@@ -7,6 +7,7 @@ export const DUNGEONS: DungeonDef[] = [
     subtitle: '藤蔓吞没的旧哨站',
     theme: 'forest',
     recommend: '推荐等级 8+',
+    lootNote: '特色掉落：霸主/不朽神话倾向 · 神话碎片',
     desc: '哨站每次进入都会改道：每房 6-11 只怪随机混搭，还有身后伏击；精英会放范围圈、残血狂暴。击杀掉神话碎片/无限核心，可制造神话与无限装备。尽头是酋长格鲁尔。',
     difficulties: [
       { id: 'normal', name: '普通', hp: 1, atk: 1, luck: 0 },
@@ -59,6 +60,7 @@ export const DUNGEONS: DungeonDef[] = [
     subtitle: '仍在运转的天界产线',
     theme: 'factory',
     recommend: '推荐等级 16+',
+    lootNote: '特色掉落：处刑/风暴神话倾向 · 无限核心',
     desc: '产线每次进入都会改道：深渊每房 8-12 只怪，狙击、布雷、维修机与自爆兵混搭伏击，精英范围圈与首领狂暴更密。材料掉落最丰厚，尽头是机甲领主。',
     difficulties: [{ id: 'abyss', name: '深渊', hp: 1.78, atk: 1.4, luck: 2 }],
     rooms: [
@@ -98,6 +100,36 @@ export const DUNGEONS: DungeonDef[] = [
         spawns: [{ id: 'boss_mech', x: 1160, z: 155 }],
       },
     ],
+  },
+  {
+    id: 'frost',
+    name: '冰雪宫殿',
+    subtitle: '女王沉睡的极寒王庭',
+    theme: 'frost',
+    recommend: '推荐等级 20+',
+    lootNote: '特色掉落：时滞神话 · 无限·虚空 · 冰晶核心',
+    unlockLevel: 14,
+    desc: '极寒王庭的守卫更耐打，精英带随机强化词缀，女王残血会召唤援军并释放扇形冰弹。产出冰晶核心，时滞神话与无限·虚空在此掉落。',
+    difficulties: [
+      { id: 'hard', name: '困难', hp: 1.7, atk: 1.38, luck: 1 },
+      { id: 'abyss', name: '深渊', hp: 2.0, atk: 1.5, luck: 2 },
+    ],
+    rooms: [{ name: '冰封回廊', spawns: [{ id: 'frost_spear', x: 700, z: 120 }] }],
+  },
+  {
+    id: 'ember',
+    name: '熔火洞窟',
+    subtitle: '炎魔盘踞的地心熔炉',
+    theme: 'ember',
+    recommend: '推荐等级 24+',
+    lootNote: '特色掉落：星陨/血怒神话 · 无限·虚空 · 熔火精华',
+    unlockLevel: 18,
+    desc: '地心熔炉的怪物血厚攻高，自爆与喷火混搭，炎魔狂暴后弹幕与召唤齐出。产出熔火精华，星陨/血怒神话与无限·虚空在此掉落。',
+    difficulties: [
+      { id: 'hard', name: '困难', hp: 1.85, atk: 1.45, luck: 1 },
+      { id: 'abyss', name: '深渊', hp: 2.2, atk: 1.58, luck: 2 },
+    ],
+    rooms: [{ name: '熔岩甬道', spawns: [{ id: 'ember_imp', x: 700, z: 120 }] }],
   },
 ]
 

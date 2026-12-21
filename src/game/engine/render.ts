@@ -70,8 +70,8 @@ function sceneImg(name: string): HTMLImageElement {
   return img
 }
 
-function drawSceneBackdrop(ctx: CanvasRenderingContext2D, theme: 'forest' | 'factory', cam: number): void {
-  const img = sceneImg(`${theme}-backdrop`)
+function drawSceneBackdrop(ctx: CanvasRenderingContext2D, theme: 'forest' | 'factory' | 'frost' | 'ember', cam: number): void {
+  const img = sceneImg(`${theme === 'frost' ? 'forest' : theme === 'ember' ? 'factory' : theme}-backdrop`)
   if (!img.complete || !img.naturalWidth) return
   const w = 960
   const h = GROUND_FAR + 26
@@ -96,8 +96,8 @@ function drawSceneBackdrop(ctx: CanvasRenderingContext2D, theme: 'forest' | 'fac
   ctx.fillRect(0, GROUND_FAR - 46, VIEW_W, 72)
 }
 
-function drawTexturedGround(ctx: CanvasRenderingContext2D, cam: number, theme: 'forest' | 'factory'): boolean {
-  const img = sceneImg(`${theme}-ground`)
+function drawTexturedGround(ctx: CanvasRenderingContext2D, cam: number, theme: 'forest' | 'factory' | 'frost' | 'ember'): boolean {
+  const img = sceneImg(`${theme === 'frost' ? 'forest' : theme === 'ember' ? 'factory' : theme}-ground`)
   if (!img.complete || !img.naturalWidth) return false
   const far = project(0, ROOM_Z0, 0, cam)
   ctx.fillStyle = theme === 'forest' ? '#1c1a16' : '#14181f'
@@ -128,8 +128,8 @@ function drawTexturedGround(ctx: CanvasRenderingContext2D, cam: number, theme: '
   return true
 }
 
-function drawProps(ctx: CanvasRenderingContext2D, cam: number, theme: 'forest' | 'factory', room: number): void {
-  const img = sceneImg(`${theme}-props`)
+function drawProps(ctx: CanvasRenderingContext2D, cam: number, theme: 'forest' | 'factory' | 'frost' | 'ember', room: number): void {
+  const img = sceneImg(`${theme === 'frost' ? 'forest' : theme === 'ember' ? 'factory' : theme}-props`)
   if (!img.complete || !img.naturalWidth) return
   // Deterministic prop placements per room, along the far and near edges.
   const spots: [number, number, number][] = [
@@ -154,8 +154,8 @@ function drawProps(ctx: CanvasRenderingContext2D, cam: number, theme: 'forest' |
   })
 }
 
-function drawSceneForeground(ctx: CanvasRenderingContext2D, cam: number, theme: 'forest' | 'factory'): void {
-  const img = sceneImg(`${theme}-foreground`)
+function drawSceneForeground(ctx: CanvasRenderingContext2D, cam: number, theme: 'forest' | 'factory' | 'frost' | 'ember'): void {
+  const img = sceneImg(`${theme === 'frost' ? 'forest' : theme === 'ember' ? 'factory' : theme}-foreground`)
   if (!img.complete || !img.naturalWidth) return
   const w = 1200
   const off = -(((cam * 1.18) % (w * 2)) + w * 2) % (w * 2)
@@ -193,6 +193,10 @@ export function renderGame(canvas: HTMLCanvasElement, g: Game): void {
   drawSceneBackdrop(ctx, g.theme, cam)
   if (!drawTexturedGround(ctx, cam, g.theme)) drawFloorGrid(ctx, cam, g.theme)
   drawProps(ctx, cam, g.theme, g.roomIndex)
+  if (g.theme === 'frost' || g.theme === 'ember') {
+    ctx.fillStyle = g.theme === 'frost' ? 'rgba(120,190,255,0.20)' : 'rgba(255,110,40,0.18)'
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H)
+  }
 
   for (const w of g.warnings) drawWarning(ctx, w, cam, g.time)
   drawGroundFx(ctx, g, cam)
@@ -315,7 +319,7 @@ export function renderGame(canvas: HTMLCanvasElement, g: Game): void {
   }
 }
 
-function drawBackdrop(ctx: CanvasRenderingContext2D, theme: 'forest' | 'factory', cam: number, time: number, room: number): void {
+function drawBackdrop(ctx: CanvasRenderingContext2D, theme: 'forest' | 'factory' | 'frost' | 'ember', cam: number, time: number, room: number): void {
   const sky = ctx.createLinearGradient(0, 0, 0, GROUND_FAR + 30)
   if (theme === 'forest') {
     sky.addColorStop(0, '#12182c')
@@ -411,7 +415,7 @@ let dioramaSoft: HTMLCanvasElement | null = null
 
 function drawDiorama(
   ctx: CanvasRenderingContext2D,
-  theme: 'forest' | 'factory',
+  theme: 'forest' | 'factory' | 'frost' | 'ember',
   cam: number,
   time: number,
   room: number,
@@ -502,7 +506,7 @@ function drawHd2d(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, g: G
   ctx.restore()
 }
 
-function drawGrade(ctx: CanvasRenderingContext2D, theme: 'forest' | 'factory', time: number): void {
+function drawGrade(ctx: CanvasRenderingContext2D, theme: 'forest' | 'factory' | 'frost' | 'ember', time: number): void {
   ctx.save()
   const spot = ctx.createRadialGradient(VIEW_W * 0.4, 280, 30, VIEW_W * 0.42, 300, 260)
   spot.addColorStop(0, theme === 'forest' ? 'rgba(255, 214, 160, 0.14)' : 'rgba(255, 150, 80, 0.12)')
@@ -610,7 +614,7 @@ function drawFactorySky(ctx: CanvasRenderingContext2D, cam: number, time: number
   ctx.fillRect(0, GROUND_FAR - 14, VIEW_W, 3)
 }
 
-function drawFloorGrid(ctx: CanvasRenderingContext2D, cam: number, theme: 'forest' | 'factory'): void {
+function drawFloorGrid(ctx: CanvasRenderingContext2D, cam: number, theme: 'forest' | 'factory' | 'frost' | 'ember'): void {
   const far = project(0, ROOM_Z0, 0, cam)
   const near = project(0, ROOM_Z1, 0, cam)
   ctx.fillStyle = theme === 'forest' ? '#241f1a' : '#1c2028'

@@ -30,6 +30,7 @@ export interface Mods {
   nenHeavyMul: number
   bladeCrit: number
   infinity: boolean
+  infinityVoid: boolean
   affixes: Set<SpecialId>
 }
 
@@ -100,6 +101,7 @@ export function modsFrom(equip: Record<EquipSlot, Item | null>, sets: Record<str
     nenHeavyMul: lightorbit >= 3 ? SET_NUM.nenHeavyMul : 1,
     bladeCrit: lightorbit >= 3 ? 0.08 : 0,
     infinity: (sets.infinity ?? 0) >= 7,
+    infinityVoid: (sets.infinity_void ?? 0) >= 7,
     affixes,
   }
 }
@@ -136,6 +138,9 @@ export function computeStats(classId: string, level: number, equip: Record<Equip
     ;(['str', 'intel', 'patk', 'hp', 'mp', 'defense'] as const).forEach((k) => { s[k] *= 1.2 })
     s.skillAtk += 0.35
   }
+  if ((sets0.infinity_void ?? 0) >= 7) { s.cdr += 0.25; s.skillAtk += 0.25 }
+  if (specials.has('mythic_meteor')) s.skillAtk += 0.15
+  if (specials.has('mythic_timewarp')) s.cdr += 0.12
   if (specials.has('mythic_immortal')) s.hp *= 1.15
   if (specials.has('mythic_tempest')) { s.atkSpeed += 0.18; s.moveSpeed += 0.15; s.cdr += 0.1 }
   s.hp = Math.max(80, Math.round(s.hp))

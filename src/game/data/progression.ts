@@ -28,6 +28,14 @@ export const MYTHICS: MythicDef[] = [
   { name: '神话·噬魂巨剑·饕餮', slot: 'weapon', special: 'mythic_immortal', icon: 'mythic-taotie-blade', classId: 'berserker', flavor: '剑身张着嘴，饮血者亦被饮。' },
   { name: '神话·审判十字架·天谴', slot: 'weapon', special: 'mythic_executioner', icon: 'mythic-wrath-cross', classId: 'priest', flavor: '圣光落下时，先问罪，后救赎。' },
   { name: '神话·念帝臂铠·旋天', slot: 'weapon', special: 'mythic_tempest', icon: 'mythic-sky-nen', classId: 'nen', flavor: '臂铠上的念气漩涡永不停转。' },
+  { name: '神话·陨星之链', slot: 'necklace', special: 'mythic_meteor', icon: 'mythic-meteor-chain', flavor: '链坠是一颗没烧完的陨星，夜里能听见它坠落的声音。' },
+  { name: '神话·坠星之靴', slot: 'shoes', special: 'mythic_meteor', icon: 'mythic-meteor-boots', flavor: '每一步都像星辰落地，地面先替你害怕。' },
+  { name: '神话·星陨重炮·天坠', slot: 'weapon', special: 'mythic_meteor', icon: 'mythic-meteor-cannon', classId: 'launcher', flavor: '炮膛里装的不是炮弹，是一小片星空。' },
+  { name: '神话·时滞指环', slot: 'ring', special: 'mythic_timewarp', icon: 'mythic-timewarp-ring', flavor: '戒面上的沙漏永远漏不完，敌人的时间先漏完了。' },
+  { name: '神话·凝时护腕', slot: 'bracelet', special: 'mythic_timewarp', icon: 'mythic-timewarp-bracer', flavor: '腕上的表针走得比世界慢半拍，出手却快一拍。' },
+  { name: '神话·时滞十字架·永恒一瞬', slot: 'weapon', special: 'mythic_timewarp', icon: 'mythic-timewarp-cross', classId: 'priest', flavor: '圣光落下之前，先把这一瞬钉在原地。' },
+  { name: '神话·血怒战衣', slot: 'top', special: 'mythic_crimson', icon: 'mythic-crimson-armor', flavor: '甲胄上的血纹随心跳明灭，伤得越重，烧得越旺。' },
+  { name: '神话·血怒巨剑·狂澜', slot: 'weapon', special: 'mythic_crimson', icon: 'mythic-crimson-blade', classId: 'berserker', flavor: '剑身饮血后会自己震动，像在催你再砍一刀。' },
 ]
 
 export const MYTHIC_SPECIAL_DESC: Partial<Record<SpecialId, string>> = {
@@ -35,9 +43,13 @@ export const MYTHIC_SPECIAL_DESC: Partial<Record<SpecialId, string>> = {
   mythic_executioner: '神话特效·处刑：暴击伤害额外 +50%。技能对 30% 血量以下敌人变为处决形态 +35%；暴击召唤断头台落刃追加 70% 伤害（1.8 秒内冷）。',
   mythic_immortal: '神话特效·不朽：攻击吸血 5%，生命上限 +15%，吸血溢出转护盾。受重击触发不朽护盾（12 秒内冷）；致命伤免死并回复 25% 生命（60 秒内冷）。',
   mythic_tempest: '神话特效·风暴：攻击速度 +18%，移动速度 +15%，冷却缩减 +10%。技能命中处留下一道旋风残影持续切割 1.4 秒（3 秒内冷）。',
+  mythic_meteor: '神话特效·星陨：技能攻击力 +15%。技能命中时召唤陨石雨轰击目标区域，追加 90% 伤害并击飞（3 秒内冷）。',
+  mythic_timewarp: '神话特效·时滞：冷却缩减 +12%。技能命中时冻结目标周围敌人 1.2 秒（Boss 减速），并返还全部技能 1 秒冷却（4 秒内冷）。',
+  mythic_crimson: '神话特效·血怒：生命越低伤害越高（最多 +45%）。技能命中时血爆追加 40% 伤害并吸血（2 秒内冷）。',
 }
 
 export const INFINITY_SET_ID = 'infinity'
+export const INFINITY_VOID_SET_ID = 'infinity_void'
 export const INFINITY_PIECES: { slot: EquipSlot; name: string; icon: string }[] = [
   { slot: 'weapon', name: '无限·终焉之器', icon: 'infinity-weapon' },
   { slot: 'top', name: '无限·永恒战衣', icon: 'infinity-top' },
@@ -47,9 +59,36 @@ export const INFINITY_PIECES: { slot: EquipSlot; name: string; icon: string }[] 
   { slot: 'necklace', name: '无限·宇宙吊坠', icon: 'infinity-necklace' },
   { slot: 'ring', name: '无限·奇点指环', icon: 'infinity-ring' },
 ]
-/** 制造消耗：神话=神话碎片+强化石+金币；无限=无限核心+神话碎片+金币。 */
-export const MYTHIC_CRAFT_COST = { shards: 30, stones: 20, gold: 5000 }
-export const INFINITY_CRAFT_COST = { cores: 12, shards: 30, gold: 10000 }
+/** 第二套无限「无限·虚空」：与原无限套各自计数，可混搭但互不凑数。 */
+export const INFINITY_VOID_PIECES: { slot: EquipSlot; name: string; icon: string; setId: string }[] = [
+  { slot: 'weapon', name: '无限·虚空之器', icon: 'infinity-void-weapon', setId: INFINITY_VOID_SET_ID },
+  { slot: 'top', name: '无限·虚空战衣', icon: 'infinity-void-top', setId: INFINITY_VOID_SET_ID },
+  { slot: 'bottom', name: '无限·虚空长裤', icon: 'infinity-void-bottom', setId: INFINITY_VOID_SET_ID },
+  { slot: 'shoes', name: '无限·虚空战靴', icon: 'infinity-void-shoes', setId: INFINITY_VOID_SET_ID },
+  { slot: 'bracelet', name: '无限·虚空手镯', icon: 'infinity-void-bracelet', setId: INFINITY_VOID_SET_ID },
+  { slot: 'necklace', name: '无限·虚空吊坠', icon: 'infinity-void-necklace', setId: INFINITY_VOID_SET_ID },
+  { slot: 'ring', name: '无限·虚空指环', icon: 'infinity-void-ring', setId: INFINITY_VOID_SET_ID },
+]
+export const INFINITY_VOID_DESC =
+  '无限·虚空套装（7/7 全齐激活）：冷却缩减 +25%，技能攻击力 +25%；技能命中时撕开虚空裂口追加 45% 伤害（1.6 秒内冷）。与原无限套各自计数。'
+
+/** 制造消耗：神话/无限除碎片核心外，还需各地下城产出的特色材料。 */
+export interface CraftCost { shards: number; cores: number; stones: number; gold: number; ice: number; ember: number; void: number }
+const noCost: CraftCost = { shards: 0, cores: 0, stones: 0, gold: 0, ice: 0, ember: 0, void: 0 }
+export const MYTHIC_CRAFT_COST: CraftCost = { ...noCost, shards: 30, stones: 20, gold: 5000 }
+export const INFINITY_CRAFT_COST: CraftCost = { ...noCost, cores: 12, shards: 30, gold: 10000, ice: 3, ember: 3 }
+export const INFINITY_VOID_CRAFT_COST: CraftCost = { ...noCost, cores: 10, shards: 24, gold: 12000, void: 10 }
+/** 神话制造按特效追加特色材料：霸主/不朽需熔火精华，处刑/风暴需冰晶核心，新特效需虚空残片。 */
+export function mythicCraftCost(def: MythicDef): CraftCost {
+  const c = { ...MYTHIC_CRAFT_COST }
+  if (def.special === 'mythic_overlord' || def.special === 'mythic_immortal') c.ember = 4
+  else if (def.special === 'mythic_executioner' || def.special === 'mythic_tempest') c.ice = 4
+  else c.void = 6
+  return c
+}
+export function infinityCraftCost(piece: { setId?: string }): CraftCost {
+  return piece.setId === INFINITY_VOID_SET_ID ? INFINITY_VOID_CRAFT_COST : INFINITY_CRAFT_COST
+}
 
 export const INFINITY_DESC =
   '无限套装（7/7 全齐激活）：全属性 +20%，技能攻击力 +35%，全部伤害 +30%。未集齐时无套装效果。'

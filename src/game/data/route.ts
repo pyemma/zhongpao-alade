@@ -37,10 +37,36 @@ const FACTORY: Kit = {
   bossName: '领主核心',
 }
 
+const FROST: Kit = {
+  fodder: ['frost_spear', 'frost_archer', 'frost_wolf'],
+  ranged: ['frost_archer', 'frost_shaman'],
+  rush: ['frost_wolf', 'frost_spear', 'frost_assassin'],
+  elite: ['frost_golem', 'frost_assassin', 'frost_shaman'],
+  support: ['frost_shaman'],
+  boss: 'boss_frost',
+  names: ['冰封回廊', '霜语大厅', '极寒庭院', '冰晶甬道', '女王前厅', '冻土祭坛', '寒风露台', '冰棺之间'],
+  bossName: '女王王座',
+}
+
+const EMBER: Kit = {
+  fodder: ['ember_imp', 'ember_gunner', 'ember_drone'],
+  ranged: ['ember_gunner', 'ember_drone'],
+  rush: ['ember_imp', 'ember_brute'],
+  elite: ['ember_brute', 'ember_flamer', 'ember_aegis'],
+  support: ['ember_drone'],
+  boss: 'boss_ember',
+  names: ['熔岩甬道', '地心熔炉', '灰烬回廊', '熔火祭坛', '炎魔巢穴', '焦土斜坡', '熔核之间', '火山气孔'],
+  bossName: '炎魔王座',
+}
+
+export function kitFor(dungeonId: string): Kit {
+  return dungeonId === 'factory' ? FACTORY : dungeonId === 'frost' ? FROST : dungeonId === 'ember' ? EMBER : FOREST
+}
+
 /** A fresh room list for one entry. Layout, names, and packs all roll again. */
 export function rollRoute(dungeonId: string, diffId: string): RoomDef[] {
   const rng = Math.random
-  const kit = dungeonId === 'factory' ? FACTORY : FOREST
+  const kit = kitFor(dungeonId)
   const hard = diffId !== 'normal'
   // 普通 4 房 + Boss，困难/深渊 5 房 + Boss。
   const fights = hard ? 5 : 4
