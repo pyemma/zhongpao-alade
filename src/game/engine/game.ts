@@ -172,6 +172,7 @@ export class Game implements AiCtx {
   cutin = 0
   landT = 0
   dashT = 0
+  backstepT = 0
   /** Seconds since the launcher went down, so the death strip plays once. */
   deadT = 0
   buffT = 0
@@ -887,7 +888,10 @@ export class Game implements AiCtx {
         if (this.time - this.tapR < 0.24) this.startDash(1)
         this.tapR = this.time
       }
-      if (this.input.pressed.has(b.jump)) this.jumpBuf = 0.12
+      if (this.input.pressed.has(b.jump)) {
+        if (this.input.down.has(b.down) && p.y <= 1 && p.hitstun <= 0 && (!this.action || this.action.cancelable)) this.startBackstep()
+        else this.jumpBuf = 0.12
+      }
       if (this.action?.kind === 'charge') {
         const code = b.skills[this.action.skillId]
         if (code && this.input.released.has(code) && this.action.t > 0.03) this.releaseCharge()
@@ -913,6 +917,11 @@ export class Game implements AiCtx {
     const locked = !!this.action && !this.action.allowMove && !flame
     if (p.hitstun > 0) {
       p.vx *= Math.pow(0.05, dt)
+    } else if (this.backstepT > 0) {
+      p.vx = -p.facing * 560
+      p.vz = mz * 60
+      this.backstepT -= dt
+      this.ghosts.push({ x: p.x, z: p.z, y: p.y, facing: p.facing, life: 0.16, pose: `${bodyKey()}.dash` })
     } else if (this.dashT > 0) {
       p.vx = this.dashDir * 780
       p.vz = mz * 80
@@ -971,6 +980,18 @@ export class Game implements AiCtx {
     if (this.player.dead) return false
     if (!this.action) return true
     return this.action.allowJump || this.action.skillId === 'flame'
+  }
+
+  /** 后跳：下方向键 + C，向后小跳并保持朝向，带短暂无敌帧。 */
+  private startBackstep(): void {
+    const p = this.player
+    if (p.dead || this.backstepT > 0) return
+    this.backstepT = 0.26
+    p.vy = 460
+    p.invuln = Math.max(p.invuln, 0.3)
+    if (this.action?.cancelable) this.action = null
+    this.dust(p.x, p.z, 7)
+    audio.dash()
   }
 
   private startDash(dir: 1 | -1): void {
