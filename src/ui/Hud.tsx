@@ -47,6 +47,8 @@ export function Hud({ snap }: { snap: GameSnap }) {
             </span>
             <span>剩余 {snap.enemiesLeft}</span>
             {snap.portal && <span className="portal-flag">传送门已开启</span>}
+            {snap.rift?.state === 'available' && <span className="portal-flag" style={{ color: '#c99aff' }}>深渊裂缝：走近按 G 进入</span>}
+            {snap.rift?.state === 'inside' && <span className="portal-flag" style={{ color: snap.rift.t < 15 ? '#ff6a6a' : '#c99aff' }}>裂缝崩塌 {Math.ceil(snap.rift.t)}s</span>}
           </div>
           <div className="dots">
             {Array.from({ length: snap.roomCount }, (_, i) => (

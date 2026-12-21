@@ -63,6 +63,7 @@ const SPECS: Record<string, Spec> = {
   'nen-vortex': { url: '/assets/vfx-v2/nen-vortex.png', fw: 267, fh: 267, cols: 1, count: 1, ax: 133, ay: 133 },
   'nen-pillar': { url: '/assets/vfx-v2/nen-pillar.png', fw: 267, fh: 267, cols: 1, count: 1, ax: 133, ay: 133 },
   'nen-petals': { url: '/assets/vfx-v2/nen-petals.png', fw: 267, fh: 267, cols: 1, count: 1, ax: 133, ay: 133 },
+  'abyss-rift': { url: '/assets/vfx-v2/abyss-rift.png', fw: 282, fh: 352, cols: 1, count: 1, ax: 141, ay: 330 },
   'nen-bigorb': { url: '/assets/vfx-v2/nen-bigorb.png', fw: 256, fh: 256, cols: 1, count: 1, ax: 128, ay: 128 },
   'nen-dragonhead': { url: '/assets/vfx-v2/nen-dragonhead.png', fw: 320, fh: 224, cols: 1, count: 1, ax: 40, ay: 112 },
 }
