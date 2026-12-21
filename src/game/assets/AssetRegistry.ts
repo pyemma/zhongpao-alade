@@ -39,13 +39,22 @@ class AssetRegistry {
     return () => this.listeners.delete(fn)
   }
 
+  private warnedMissing = new Set<string>()
+  private placeholder: SpriteAsset | null = null
+
   get(key: string): SpriteAsset {
     this.ensure()
     const spr = this.sprites.get(key)
     if (spr) return spr
-    const fallback = this.sprites.get('player.idle')
-    if (fallback) return fallback
-    throw new Error(`缺少精灵：${key}`)
+    // Never silently substitute another sprite (a missing set emblem once
+    // rendered as the launcher everywhere). Warn once per key and show an
+    // obvious placeholder so the gap is visible instead of misleading.
+    if (!this.warnedMissing.has(key)) {
+      this.warnedMissing.add(key)
+      console.warn(`[assets] 缺少精灵：${key}`)
+    }
+    if (!this.placeholder) this.placeholder = makePlaceholder()
+    return this.placeholder
   }
 
   tint(key: string, hex: string): SpriteAsset {
@@ -98,6 +107,30 @@ class AssetRegistry {
   getAudio(key: string): AudioBuffer | null {
     return this.audio.get(key) ?? null
   }
+}
+
+/** Magenta-bordered box with a pixel "?" — unmistakably a missing asset. */
+function makePlaceholder(): SpriteAsset {
+  const canvas = document.createElement('canvas')
+  canvas.width = 32
+  canvas.height = 32
+  const ctx = canvas.getContext('2d')!
+  ctx.fillStyle = '#2a0a2e'
+  ctx.fillRect(0, 0, 32, 32)
+  ctx.fillStyle = '#ff00ff'
+  ctx.fillRect(0, 0, 32, 3)
+  ctx.fillRect(0, 29, 32, 3)
+  ctx.fillRect(0, 0, 3, 32)
+  ctx.fillRect(29, 0, 3, 32)
+  // 5x7 "?" glyph, 2px per cell, centered
+  const glyph = ['01110', '10001', '00001', '00110', '00100', '00000', '00100']
+  ctx.fillStyle = '#ffd7ff'
+  glyph.forEach((row, y) => {
+    ;[...row].forEach((cell, x) => {
+      if (cell === '1') ctx.fillRect(11 + x * 2, 9 + y * 2, 2, 2)
+    })
+  })
+  return { image: canvas, ax: 16, ay: 32 }
 }
 
 function loadImage(url: string): Promise<HTMLImageElement> {
