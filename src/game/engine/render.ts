@@ -1026,10 +1026,102 @@ function drawBullet(ctx: CanvasRenderingContext2D, b: Bullet, cam: number, time:
     return
   }
   if (b.team === 'enemy') {
+    // Projectile shape/color matches the monster that fired it (skillId = enemy:<defId>).
+    const src = b.skillId.startsWith('enemy:') ? b.skillId.slice(6) : ''
+    const dir = Math.sign(b.vx || 1)
+    if (src === 'frost_archer') {
+      // Ice arrow: pale shaft, crystal head, fletching.
+      ctx.fillStyle = '#bfe9ff'
+      ctx.fillRect(p.sx - dir * 10, p.sy - 1, dir * 14, 2)
+      ctx.fillStyle = '#e8fbff'
+      ctx.beginPath()
+      ctx.moveTo(p.sx + dir * 11, p.sy)
+      ctx.lineTo(p.sx + dir * 3, p.sy - 4)
+      ctx.lineTo(p.sx + dir * 3, p.sy + 4)
+      ctx.closePath()
+      ctx.fill()
+      ctx.fillStyle = '#5fb8e8'
+      ctx.fillRect(p.sx - dir * 12, p.sy - 4, dir * 4, 3)
+      ctx.fillRect(p.sx - dir * 12, p.sy + 1, dir * 4, 3)
+      return
+    }
+    if (src.startsWith('frost_') || src === 'boss_frost') {
+      // Ice shard.
+      ctx.fillStyle = 'rgba(125,215,255,0.35)'
+      ctx.fillRect(p.sx - dir * 14, p.sy - 2, dir * 10, 4)
+      ctx.fillStyle = '#aee6ff'
+      ctx.beginPath()
+      ctx.moveTo(p.sx + dir * 10, p.sy)
+      ctx.lineTo(p.sx - dir * 5, p.sy - 5)
+      ctx.lineTo(p.sx - dir * 2, p.sy)
+      ctx.lineTo(p.sx - dir * 5, p.sy + 5)
+      ctx.closePath()
+      ctx.fill()
+      ctx.fillStyle = '#ffffff'
+      ctx.fillRect(p.sx - 1, p.sy - 1, 4, 2)
+      return
+    }
+    if (src.startsWith('ember_') || src === 'boss_ember' || src === 'furnace_flamer') {
+      // Lava fireball with flickering tail.
+      const flick = Math.sin(time * 26 + b.id) * 2
+      ctx.fillStyle = 'rgba(255,90,40,0.4)'
+      ctx.beginPath()
+      ctx.arc(p.sx - dir * 8, p.sy, 6 + flick * 0.4, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.fillStyle = '#ff7a2a'
+      ctx.beginPath()
+      ctx.arc(p.sx, p.sy, 6, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.fillStyle = '#ffd23c'
+      ctx.beginPath()
+      ctx.arc(p.sx + dir * 1, p.sy - 1, 3.4, 0, Math.PI * 2)
+      ctx.fill()
+      return
+    }
+    if (src === 'arc_drone') {
+      ctx.strokeStyle = '#7ee7ff'
+      ctx.lineWidth = 2
+      ctx.beginPath()
+      ctx.moveTo(p.sx - dir * 12, p.sy + 3)
+      ctx.lineTo(p.sx - dir * 4, p.sy - 4)
+      ctx.lineTo(p.sx + dir * 2, p.sy + 3)
+      ctx.lineTo(p.sx + dir * 10, p.sy - 2)
+      ctx.stroke()
+      ctx.fillStyle = '#eaffff'
+      ctx.fillRect(p.sx - 2, p.sy - 2, 4, 4)
+      return
+    }
+    if (src === 'poison_bloom') {
+      ctx.fillStyle = '#9dff57'
+      ctx.beginPath()
+      ctx.arc(p.sx, p.sy, 5, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.fillStyle = '#eaffc8'
+      ctx.fillRect(p.sx - 2, p.sy - 3, 3, 3)
+      return
+    }
+    if (src === 'shadow_assassin' || src === 'goblin_shaman') {
+      ctx.fillStyle = '#b07dff'
+      ctx.beginPath()
+      ctx.moveTo(p.sx + dir * 9, p.sy)
+      ctx.lineTo(p.sx - dir * 6, p.sy - 4)
+      ctx.lineTo(p.sx - dir * 3, p.sy)
+      ctx.lineTo(p.sx - dir * 6, p.sy + 4)
+      ctx.closePath()
+      ctx.fill()
+      return
+    }
+    if (src === 'rock_golem') {
+      ctx.fillStyle = '#8a6f4d'
+      ctx.fillRect(p.sx - 5, p.sy - 5, 10, 10)
+      ctx.fillStyle = '#c9b18a'
+      ctx.fillRect(p.sx - 5, p.sy - 5, 10, 3)
+      return
+    }
     ctx.fillStyle = '#ff5a4a'
     ctx.fillRect(p.sx - 4, p.sy - 2, 8, 4)
     ctx.fillStyle = '#ffd0c8'
-    ctx.fillRect(p.sx - Math.sign(b.vx || 1) * 8, p.sy - 1, 6, 2)
+    ctx.fillRect(p.sx - dir * 8, p.sy - 1, 6, 2)
     return
   }
   const dir = Math.sign(b.vx || 1)

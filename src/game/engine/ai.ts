@@ -95,6 +95,13 @@ function cdMul(ctx: AiCtx): number {
   return 1 - 0.12 * Math.min(2, Math.max(0, ctx.aggression))
 }
 
+/** Warning color follows the monster faction: frost ice-blue, ember molten orange. */
+function warnColor(e: Actor, fallback: string): string {
+  if (e.defId.startsWith('frost_') || e.defId === 'boss_frost') return '#7dd7ff'
+  if (e.defId.startsWith('ember_') || e.defId === 'boss_ember') return '#ff7a2a'
+  return fallback
+}
+
 /**
  * 包抄：约 1/3 的近战怪不直冲玩家正面，而是绕到玩家侧后方再贴身，
  * 避免所有怪排成一条线被一发清掉。只在距离较远时绕，贴身后正常攻击。
@@ -144,7 +151,7 @@ function elitePressure(e: Actor, ctx: AiCtx, dt: number): void {
     if (e.patternAge % 2 === 0) {
       for (let i = -2; i <= 2; i++) ctx.shoot(e, 300, i * 46)
     } else {
-      telegraph(ctx, { x: p.x, z: p.z, rx: 110, rz: 68, delay: 0.8, followPlayer: false, followId: 0, color: '#ff5a3c' }, 46, Math.round(e.atk * 1.25), e.x)
+      telegraph(ctx, { x: p.x, z: p.z, rx: 110, rz: 68, delay: 0.8, followPlayer: false, followId: 0, color: warnColor(e, '#ff5a3c') }, 46, Math.round(e.atk * 1.25), e.x)
     }
     return
   }
@@ -157,7 +164,7 @@ function elitePressure(e: Actor, ctx: AiCtx, dt: number): void {
   }
   telegraph(
     ctx,
-    { x: p.x, z: p.z, rx: 92, rz: 58, delay: 0.85, followPlayer: false, followId: 0, color: '#ff9a3c' },
+    { x: p.x, z: p.z, rx: 92, rz: 58, delay: 0.85, followPlayer: false, followId: 0, color: warnColor(e, '#ff9a3c') },
     46,
     Math.round(e.atk * 1.15),
     e.x,
@@ -329,7 +336,7 @@ function mortar(e: Actor, ctx: AiCtx, dt: number, dx: number, dz: number, dist: 
   e.telegraph = 0.4
   telegraph(
     ctx,
-    { x: ctx.player.x, z: ctx.player.z, rx: 76, rz: 48, delay: 0.78, followPlayer: false, followId: 0, color: '#ffb15a' },
+    { x: ctx.player.x, z: ctx.player.z, rx: 76, rz: 48, delay: 0.78, followPlayer: false, followId: 0, color: warnColor(e, '#ffb15a') },
     48,
     e.atk,
     e.x,
@@ -349,7 +356,7 @@ function leaper(e: Actor, ctx: AiCtx, dt: number, dx: number, dz: number, dist: 
       e.vz = (dz / dist) * 70
       telegraph(
         ctx,
-        { x: landX, z: ctx.player.z, rx: 58, rz: 38, delay: 0.46, followPlayer: false, followId: 0, color: '#b6ff8a' },
+        { x: landX, z: ctx.player.z, rx: 58, rz: 38, delay: 0.46, followPlayer: false, followId: 0, color: warnColor(e, '#b6ff8a') },
         56,
         e.atk,
         e.x,
@@ -395,7 +402,7 @@ function support(e: Actor, ctx: AiCtx, dt: number, dx: number, dz: number, dist:
   if (healed) return
   telegraph(
     ctx,
-    { x: ctx.player.x, z: ctx.player.z, rx: 70, rz: 46, delay: 0.7, followPlayer: false, followId: 0, color: '#d7a0ff' },
+    { x: ctx.player.x, z: ctx.player.z, rx: 70, rz: 46, delay: 0.7, followPlayer: false, followId: 0, color: warnColor(e, '#d7a0ff') },
     46,
     Math.round(e.atk * 1.4),
     e.x,
@@ -713,8 +720,8 @@ function golem(e: Actor, ctx: AiCtx, dt: number, dx: number, dz: number, dist: n
     if (e.attackT <= 0) {
       e.mode = 'recover'
       e.attackT = 0.7
-      telegraph(ctx, { x: e.x, z: e.z, rx: 128, rz: 76, delay: 0.08, followPlayer: false, followId: 0, color: '#ffb15a' }, 52, Math.round(e.atk * 1.3), e.x)
-      telegraph(ctx, { x: e.x, z: e.z, rx: 196, rz: 104, delay: 0.42, followPlayer: false, followId: 0, color: '#ff8a3a' }, 34, Math.round(e.atk * 0.8), e.x)
+      telegraph(ctx, { x: e.x, z: e.z, rx: 128, rz: 76, delay: 0.08, followPlayer: false, followId: 0, color: warnColor(e, '#ffb15a') }, 52, Math.round(e.atk * 1.3), e.x)
+      telegraph(ctx, { x: e.x, z: e.z, rx: 196, rz: 104, delay: 0.42, followPlayer: false, followId: 0, color: warnColor(e, '#ff8a3a') }, 34, Math.round(e.atk * 0.8), e.x)
     }
     return
   }
@@ -735,7 +742,7 @@ function golem(e: Actor, ctx: AiCtx, dt: number, dx: number, dz: number, dist: n
   if (dist > 300 && e.cd <= 0) {
     e.cd = (2.9) * cdMul(ctx)
     e.telegraph = 0.45
-    telegraph(ctx, { x: ctx.player.x, z: ctx.player.z, rx: 84, rz: 54, delay: 0.9, followPlayer: false, followId: 0, color: '#c9b18a' }, 44, Math.round(e.atk * 1.15), e.x)
+    telegraph(ctx, { x: ctx.player.x, z: ctx.player.z, rx: 84, rz: 54, delay: 0.9, followPlayer: false, followId: 0, color: warnColor(e, '#c9b18a') }, 44, Math.round(e.atk * 1.15), e.x)
     return
   }
   if (dist > e.radius + 34) chase(e, dx, dz, dist, e.speed)
@@ -759,7 +766,7 @@ function drone(e: Actor, ctx: AiCtx, dt: number, dx: number, dz: number, dist: n
   const midX = (e.x + ctx.player.x) / 2
   telegraph(
     ctx,
-    { x: midX, z: ctx.player.z, rx: Math.abs(ctx.player.x - e.x) / 2 + 30, rz: 18, delay: 0.66, followPlayer: false, followId: 0, color: '#7ee7ff' },
+    { x: midX, z: ctx.player.z, rx: Math.abs(ctx.player.x - e.x) / 2 + 30, rz: 18, delay: 0.66, followPlayer: false, followId: 0, color: warnColor(e, '#7ee7ff') },
     130,
     Math.round(e.atk * 1.25),
     e.x,
