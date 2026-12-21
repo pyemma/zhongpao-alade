@@ -68,7 +68,7 @@ export const SYNERGIES: Record<string, Synergy[]> = {
   nen: [
     { source: 'ntiger', target: 'nbasic' },
     { source: 'norbit', target: 'nroar' },
-    { source: 'ndragon', target: 'nwave' },
+    { source: 'nlotus', target: 'nwave' },
     { source: 'nblade', target: 'nbasic' },
     { source: 'nwind', target: 'ntiger' },
   ],

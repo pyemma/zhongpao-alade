@@ -201,8 +201,8 @@ function nenBinds(wasd: boolean): Binds {
     jump: 'KeyC',
     kick: 'KeyZ',
     skills: wasd
-      ? { ndragon:'Digit1', nroar:'Digit2', norbit:'Digit3', nwave:'KeyF', nblade:'KeyQ', nwind:'KeyR', nsky:'KeyE' }
-      : { ndragon:'KeyA', nroar:'KeyS', norbit:'KeyD', nwave:'KeyF', nblade:'KeyQ', nwind:'KeyW', nsky:'KeyE' },
+      ? { nlotus:'Digit1', nroar:'Digit2', norbit:'Digit3', nwave:'KeyF', nblade:'KeyQ', nwind:'KeyR', nsky:'KeyE' }
+      : { nlotus:'KeyA', nroar:'KeyS', norbit:'KeyD', nwave:'KeyF', nblade:'KeyQ', nwind:'KeyW', nsky:'KeyE' },
     buff: 'Space',
     pickup: 'KeyG',
     pause: 'Escape',
@@ -279,7 +279,7 @@ export const NEN_HELP: { name: string; normal: string; wasd: string }[] = [
   { name: '念气连打', normal: 'X', wasd: 'X' },
   { name: '跳跃', normal: 'C', wasd: 'C' },
   { name: '龙虎拳', normal: 'Z', wasd: 'Z' },
-  { name: '念兽：雷龙出海', normal: 'A', wasd: '1' },
+  { name: '念印幻流破', normal: 'A', wasd: '1' },
   { name: '狮子吼', normal: 'S', wasd: '2' },
   { name: '念力环绕', normal: 'D', wasd: '3' },
   { name: '聚念气功波', normal: 'F（蓄力）', wasd: 'F（蓄力）' },

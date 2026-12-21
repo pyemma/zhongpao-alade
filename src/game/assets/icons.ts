@@ -25,7 +25,7 @@ const SKILL_ICONS = [
   'hhonor',
   'haura',
   'bbasic','bmountain','bcross','bhand','brage','bblade','bfury','bfrenzy','bblood','bdeath','bcrash',
-  'nbasic','ntiger','ndragon','nroar','norbit','nwave','nblade','nwind','nsky',
+  'nbasic','ntiger','nlotus','nroar','norbit','nwave','nblade','nwind','nsky',
 ] as const
 
 let pending: Promise<void> | null = null

@@ -58,6 +58,7 @@ const SPECS: Record<string, Spec> = {
   'nen-beam': { url: '/assets/vfx-v2/nen-beam.png', fw: 256, fh: 192, cols: 2, count: 2, ax: 0, ay: 96 },
   'nen-dragon': { url: '/assets/vfx-v2/nen-dragon.png', fw: 384, fh: 224, cols: 1, count: 1, ax: 192, ay: 112 },
   'nen-lion': { url: '/assets/vfx-v2/nen-lion.png', fw: 320, fh: 320, cols: 1, count: 1, ax: 160, ay: 160 },
+  'nen-lotus': { url: '/assets/vfx-v2/nen-seal.png', fw: 280, fh: 280, cols: 1, count: 1, ax: 140, ay: 140 },
   'nen-bigorb': { url: '/assets/vfx-v2/nen-bigorb.png', fw: 256, fh: 256, cols: 1, count: 1, ax: 128, ay: 128 },
   'nen-dragonhead': { url: '/assets/vfx-v2/nen-dragonhead.png', fw: 320, fh: 224, cols: 1, count: 1, ax: 40, ay: 112 },
 }

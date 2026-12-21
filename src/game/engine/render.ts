@@ -926,7 +926,7 @@ function drawBullet(ctx: CanvasRenderingContext2D, b: Bullet, cam: number, time:
   if (b.delay > 0) return
   const p = project(b.x, b.z, b.y, cam)
   shadow(ctx, project(b.x, b.z, 0, cam).sx, project(b.x, b.z, 0, cam).gy, 5)
-  if (b.skillId === 'ndragon') {
+  if (b.skillId === 'nlotus') {
     const bob = Math.sin(time * 9 + b.x * 0.02) * 14
     drawVfx(ctx, 'nen-dragon', 0, p.sx, p.sy + bob, 1.05, b.vx < 0 ? -1 : 1, 0.98, true)
     return
@@ -1050,7 +1050,7 @@ function drawBullet(ctx: CanvasRenderingContext2D, b: Bullet, cam: number, time:
     drawVfx(ctx, 'slash', Math.floor(time * 12), p.sx, p.sy, 0.55, dir, 0.55, true)
     return
   }
-  if (b.skillId === 'ndragon') {
+  if (b.skillId === 'nlotus') {
     const bob = Math.sin(time * 9 + b.x * 0.02) * 14
     drawVfx(ctx, 'nen-dragon', 0, p.sx, p.sy + bob, 1.05, dir, 0.98, true)
     return

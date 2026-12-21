@@ -418,3 +418,8 @@ button:focus-visible, input:focus-visible { outline: 1px solid #ffe7a8; outline-
 .forge-list { max-height: 100%; overflow-y: auto; scrollbar-width: thin; }
 .slot.r-mythic { border-color: #ff4d4d; box-shadow: inset 0 0 10px #ff4d4d88; }
 .slot.r-infinite { border-color: #7dffd4; box-shadow: inset 0 0 10px #7dffd488; }
+
+/* 技能/强化面板固定高度滚动，不再全部挤在一屏 */
+.skill-book { max-height: 348px; overflow-y: scroll; }
+.forge { max-height: 348px; overflow-y: scroll; }
+.skill-row { padding: 10px 4px; }

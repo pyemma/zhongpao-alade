@@ -382,7 +382,7 @@ export class Game implements AiCtx {
     }
     if (p.hitstun > 0) return `${body}.hurt`
     const a = this.action
-    if (a && ['kick','hstrike','hbasic','hpillar','hcross','horb','bbasic','bmountain','bcross','bhand','brage','bblade','bcrash','nbasic','ndragon','nroar','nwave','nsky'].includes(a.skillId)) {
+    if (a && ['kick','hstrike','hbasic','hpillar','hcross','horb','bbasic','bmountain','bcross','bhand','brage','bblade','bcrash','nbasic','nlotus','nroar','nwave','nsky'].includes(a.skillId)) {
       const heavy = (body === 'priest' && ['hstrike','hpillar','hcross','horb'].includes(a.skillId)) || ((body === 'berserker' || body === 'berserkerDual') && ['bmountain','brage','bcrash'].includes(a.skillId)) || (body === 'nen' && ['ntiger','nroar'].includes(a.skillId))
       if (body === 'nen' && a.skillId === 'nbasic') {
         const u = clamp(a.t / Math.max(0.01, a.dur), 0, 0.999)
@@ -3899,28 +3899,36 @@ export class Game implements AiCtx {
       this.action = { kind: 'recoil', skillId: id, t: 0, dur: 0.42, step: 0, fired: true, queue: false, cancelable: false, allowJump: false, allowMove: false, superArmor: true, shot: 0 }
       return
     }
-    const dur = id === 'nroar' ? 0.66 : id === 'nwave' ? 1.85 : id === 'nsky' ? 2.1 : id === 'ndragon' ? 0.62 : 0.42
+    const dur = id === 'nroar' ? 0.66 : id === 'nwave' ? 1.85 : id === 'nsky' ? 2.1 : id === 'nlotus' ? 1.6 : 0.42
     this.action = { kind: 'recoil', skillId: id, t: 0, dur, step: 0, fired: false, queue: false, cancelable: false, allowJump: false, allowMove: false, superArmor: true, shot: 0 }
     if (id === 'nwave') this.floatText(p.x, p.z, p.y + 84, '聚念气功波', '#ffd36a', 18)
     if (id === 'nsky') { this.floatText(p.x, p.z, p.y + 92, '念帝旋天破', '#ffd36a', 19); p.vy = Math.max(p.vy, 620) }
-    if (id === 'ndragon') this.floatText(p.x, p.z, p.y + 84, '念兽：雷龙出海', '#ffd36a', 17)
+    if (id === 'nlotus') this.floatText(p.x, p.z, p.y + 92, '念印幻流破', '#ffd36a', 19)
   }
 
   private tickNenSkill(a: ActionState, dt: number): void {
     const p = this.player
     const id = a.skillId
-    if (id === 'ndragon') {
-      if (!a.fired && a.t >= 0.22) {
-        a.fired = true
-        this.bullets.push(this.makeBullet({
-          kind: 'orb', x: p.x + p.facing * 90, z: p.z, y: p.y + 58,
-          vx: p.facing * NEN.dragon.speed, life: NEN.dragon.life, radius: 86,
-          coeff: NEN.dragon.coeff * this.computed.mods.nenHeavyMul, element: 'light', skillId: id, pierce: 99,
-          knock: 260, launch: 380, hitstop: 0.09, shake: 0.7, hitstun: 0.7,
-        }))
-        this.stamp('nen-bigorb', p.x + p.facing * 70, p.z, p.y + 58, 0.35, 0.8, true, p.facing)
-        this.flash = Math.max(this.flash, 0.18)
-        audio.explosion(true)
+    if (id === 'nlotus') {
+      // 念印幻流破：金莲在脚下绽放，花瓣冲击波层层扩散，最后一爆收尾。
+      const ticks = 6
+      while (a.shot < ticks && a.t >= 0.25 + a.shot * 0.18) {
+        const last = a.shot === ticks - 1
+        const radius = last ? NEN.lotus.radius : 130 + a.shot * 42
+        this.explode(p.x, p.z, radius, {
+          coeff: NEN.lotus.coeff * (last ? 0.8 : 0.2 / (ticks - 1)) * this.computed.mods.nenHeavyMul,
+          element: 'light', skillId: id,
+          knock: last ? 420 : 180, launch: last ? 680 : 260, hitstun: 0.7,
+          hitstop: last ? 0.18 : 0.05, shake: last ? 1.3 : 0.55,
+        })
+        this.stamp('nen-lotus', p.x, p.z, p.y + 70, 0.65, 0.9 + a.shot * 0.55, true, p.facing)
+        this.stamp('nen-roar', p.x, p.z, p.y + 60, 0.5, (radius * 2) / 320, true, p.facing)
+        for (let i = 0; i < 10; i++) {
+          const ang = (i / 10) * Math.PI * 2 + a.shot * 0.5
+          this.fx({ x: p.x + Math.cos(ang) * radius * 0.7, z: p.z + Math.sin(ang) * 26, y: p.y + 40 + Math.abs(Math.sin(ang)) * 90, vx: Math.cos(ang) * 260, vy: 190, color: i % 2 ? '#ffd36a' : '#fff0b8', life: 0.5, size: 4 })
+        }
+        if (a.shot === 0 || last) { this.flash = Math.max(this.flash, last ? 0.6 : 0.3); audio.explosion(true) }
+        a.shot++
       }
     } else if (id === 'nsky') {
       // Leap, gather a giant nen sphere overhead, then detonate it.
