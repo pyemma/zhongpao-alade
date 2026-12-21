@@ -1,6 +1,7 @@
 import { assets } from '../assets/AssetRegistry'
 import { bodyKey, rowLen } from '../assets/cc0'
 import { applyAssetOverrides } from '../assets/overrides'
+import { skillDamageMul } from '../data/progression'
 import { audio } from '../audio/Synth'
 import {
   GRAVITY,
@@ -2255,7 +2256,7 @@ export class Game implements AiCtx {
         this.say('背包已满，部分奖励折成材料')
       }
       shown.push(item)
-      if (item.rarity === 'epic') audio.epic()
+      if (['epic','mythic','infinite'].includes(item.rarity)) audio.epic()
       else if (item.rarity === 'unique') audio.unique()
       this.loots.push({
         uid: this.nid++,
@@ -2317,6 +2318,9 @@ export class Game implements AiCtx {
       amount = Math.max(1, Math.round(spec.flat))
     } else {
       let dmg = (this.isPriest() ? priestPower(s, this.honorT > 0) : attackPower(s)) * (spec.coeff ?? 1)
+      if (spec.skillId) dmg *= skillDamageMul(profile.classId, getClass(profile.classId).skillIds, profile.skillLevels[profile.classId] ?? {}, spec.skillId)
+      if (mods.infinity) dmg *= 1.3
+      if (mods.affixes.has('mythic_overlord')) dmg *= 1.25
       if (!spec.basic) {
         let skill = s.skillAtk + (spec.heavy ? mods.heavySkill : 0)
         if (this.buffT > 0) skill += TUNE.buff.skillAtk
@@ -2350,7 +2354,7 @@ export class Game implements AiCtx {
         )
         if (Math.random() < chance) {
           crit = true
-          dmg *= 1.5 + s.critDmg
+          dmg *= 1.5 + s.critDmg + (mods.affixes.has('mythic_executioner') ? 0.5 : 0)
         }
       }
       if (e.telegraph > 0 && !(e.superArmor && e.broken <= 0)) {
@@ -2368,6 +2372,7 @@ export class Game implements AiCtx {
       if (this.isBerserker() && this.bloodT > 0) drain += BLOOD.bloodlust.lifesteal
       if (mods.affixes.has('blood_drain')) drain += AFFIX_NUM.bloodDrain
       if (mods.bloodDrain > 0) drain += mods.bloodDrain * (1 + (1 - this.player.hp / Math.max(1, this.player.maxHp)))
+      if (mods.affixes.has('mythic_immortal')) drain += 0.05
       if (drain > 0) this.player.hp = Math.min(this.player.maxHp, this.player.hp + amount * drain)
     }
     if (spec.proc !== false && mods.judgmentPillar && this.isPriest() && !spec.basic && Math.random() < 0.22 && e.hp > 0) {

@@ -13,6 +13,7 @@ export interface SetPiece {
 
 export interface SetDef {
   id: string
+  classId: string
   name: string
   two: string
   three: string
@@ -39,6 +40,7 @@ export const SET_NUM = {
 export const SETS: SetDef[] = [
   {
     id: 'steel',
+    classId: 'launcher',
     name: '钢铁洪流',
     two: `2件套：M-137 格林机枪伤害 +${Math.round((SET_NUM.steelGatling - 1) * 100)}%。`,
     three: `3件套：重火器技能攻击力 +${Math.round(SET_NUM.steelHeavy * 100)}%。`,
@@ -75,6 +77,7 @@ export const SETS: SetDef[] = [
   },
   {
     id: 'quantum',
+    classId: 'launcher',
     name: '量子矩阵',
     two: `2件套：对感电敌人的伤害额外 +${Math.round(SET_NUM.quantumShock * 100)}%。`,
     three: `3件套：量子爆弹与压缩量子炮冷却 -${Math.round((1 - SET_NUM.quantumCd) * 100)}%，爆炸范围 +${Math.round((SET_NUM.quantumRadius - 1) * 100)}%。`,
@@ -110,6 +113,7 @@ export const SETS: SetDef[] = [
   },
   {
     id: 'molten',
+    classId: 'launcher',
     name: '熔核步行者',
     two: `2件套：灼烧伤害 +${Math.round((SET_NUM.moltenBurn - 1) * 100)}%。`,
     three: '3件套：聚焦喷火器期间移速不再降低，灼烧会向附近敌人蔓延。',
@@ -145,6 +149,7 @@ export const SETS: SetDef[] = [
   },
   {
     id: 'bloodrage',
+    classId: 'berserker',
     name: '血气狂怒',
     two: `2件套：狂战士血气技能伤害 +${Math.round((SET_NUM.bloodMul - 1) * 100)}%。`,
     three: `3件套：攻击命中吸血 ${Math.round(SET_NUM.bloodDrain * 100)}%，生命越低吸血越强。`,
@@ -156,6 +161,7 @@ export const SETS: SetDef[] = [
   },
   {
     id: 'frenzyheart',
+    classId: 'berserker',
     name: '暴走之心',
     two: `2件套：暴走与狂暴之力持续时间 +${Math.round((SET_NUM.frenzyDur - 1) * 100)}%。`,
     three: '3件套：双刀形态下普攻连招伤害 +15%。',
@@ -167,6 +173,7 @@ export const SETS: SetDef[] = [
   },
   {
     id: 'holyguard',
+    classId: 'priest',
     name: '圣光庇护',
     two: `2件套：治疗量 +${Math.round((SET_NUM.healMul - 1) * 100)}%。`,
     three: '3件套：守护徽章护盾量 +50%。',
@@ -178,6 +185,7 @@ export const SETS: SetDef[] = [
   },
   {
     id: 'judgment',
+    classId: 'priest',
     name: '审判之锤',
     two: `2件套：忏悔之锤、正义审判、圣光十字伤害 +${Math.round((SET_NUM.holyMul - 1) * 100)}%。`,
     three: '3件套：圣光技能命中时有概率降下小型审判光柱。',
@@ -189,6 +197,7 @@ export const SETS: SetDef[] = [
   },
   {
     id: 'tigerstance',
+    classId: 'nen',
     name: '龙虎之势',
     two: `2件套：龙虎拳形态普攻伤害 +${Math.round((SET_NUM.tigerMul - 1) * 100)}%，攻击范围再 +20。`,
     three: '3件套：龙虎拳四连收尾的龙首追加一次念气爆发。',
@@ -200,6 +209,7 @@ export const SETS: SetDef[] = [
   },
   {
     id: 'lightorbit',
+    classId: 'nen',
     name: '光之环绕',
     two: `2件套：念力环绕伤害 +${Math.round((SET_NUM.orbitMul - 1) * 100)}%，环绕半径 +24。`,
     three: `3件套：狮子吼与聚念气功波伤害 +${Math.round((SET_NUM.nenHeavyMul - 1) * 100)}%，光之兵刃暴击率再 +8%。`,
