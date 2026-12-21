@@ -219,7 +219,9 @@ export function createRandomItem(opts: {
     bracelet: '史诗·血玉手镯', necklace: '史诗·深海之心', ring: '史诗·翡翠君王',
   }
   const name = rarity === 'epic' ? EPIC_NAME[slot] : `${pick(rng, PREFIX[rarity])}·${noun}`
-  const icon = rarity === 'epic' ? `epic-${slot}` : `base-${slot}`
+  const icon = slot === 'weapon' && dropClass !== 'launcher'
+    ? `${rarity === 'epic' ? 'epic' : 'base'}-weapon-${dropClass}`
+    : rarity === 'epic' ? `epic-${slot}` : `base-${slot}`
   return craftItem({
     name,
     slot,
@@ -277,7 +279,7 @@ function fromPiece(piece: SetPiece, level: number, rng: () => number, rarity: Ra
     affixes: rollAffixes(rng, useRarity, level).slice(0, 2),
     special: piece.special,
     flavor: piece.flavor,
-    icon: `set-${piece.setId}`,
+    icon: `set-${piece.setId}-${piece.slot}`,
   })
 }
 
@@ -332,16 +334,20 @@ export function displayName(item: Item): string {
 
 /** Icon for any item, including old saves crafted before icons existed. */
 export function iconFor(item: Item): string {
-  if (item.icon && item.icon !== 'set-lightorbit') return item.icon
-  if (item.setId === 'lightorbit' || item.icon === 'set-lightorbit') return 'set-lightorbit'
+  // Set pieces have per-piece icons; override old saves that stored the set emblem.
+  if (item.setId && item.setId !== INFINITY_SET_ID) return `set-${item.setId}-${item.slot}`
+  // Old-save weapons stored the launcher icon regardless of class.
+  if (item.slot === 'weapon' && item.classId && item.classId !== 'launcher'
+    && (item.icon === 'base-weapon' || item.icon === 'epic-weapon' || !item.icon)) {
+    return `${item.icon === 'epic-weapon' || item.rarity === 'epic' ? 'epic' : 'base'}-weapon-${item.classId}`
+  }
+  if (item.icon) return item.icon
   const mythic = MYTHICS.find((m) => m.name === item.name)
   if (mythic) return mythic.icon
   const inf = INFINITY_PIECES.find((p) => p.name === item.name)
   if (inf) return inf.icon
-  if (item.setId === 'lightorbit') return 'set-tigerstance'
-  if (item.setId && item.setId !== INFINITY_SET_ID) return `set-${item.setId}`
   if (item.rarity === 'mythic') return 'mythic-overlord-grip'
   if (item.rarity === 'infinite') return `infinity-${item.slot}`
   if (item.rarity === 'epic') return `epic-${item.slot}`
-  return ['bracelet', 'necklace', 'ring'].includes(item.slot) ? `epic-${item.slot}` : `base-${item.slot}`
+  return `base-${item.slot}`
 }
