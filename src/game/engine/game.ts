@@ -316,6 +316,14 @@ export class Game implements AiCtx {
     this.comboWindowT = 0
     this.bloodT = 0
     this.deathT = 0
+    // Nen persistent toggles must not leak into other classes / next run.
+    this.bladeT = 0
+    this.windT = 0
+    this.tigerT = 0
+    this.orbitT = 0
+    this.orbitTick = 0
+    this.shieldCd = 0
+    this.orbital = null
     this.action = null
     this.paused = false
     this.victoryStarted = false
@@ -3088,7 +3096,7 @@ export class Game implements AiCtx {
       if (Math.random() < 0.6) this.fx({ x:p.x+rand(-36,36), z:p.z+rand(-14,14), y:rand(2,60), vx:-p.facing*rand(60,160), vy:rand(-10,40), color:'#b6ffd8', life:0.28, size:2 })
     }
     if (this.domeT > 0) this.domeT -= dt
-    if (this.orbitT > 0) {
+    if (this.orbitT > 0 && this.isNen()) {
       this.orbitTick -= dt
       // Three nen orbs circle the body; stamp them so they read in game.
       for (let i = 0; i < 3; i++) {
