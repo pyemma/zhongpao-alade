@@ -212,6 +212,7 @@ export function Town({ initialTab }: { initialTab: Tab }) {
                     </button>
                   ))}
                   <button type="button" onClick={() => { clickSound(); profile.dismantleLow() }}>一键分解白/蓝/紫装</button>
+                  <button type="button" onClick={() => { clickSound(); profile.dismantlePink() }}>一键分解粉装</button>
                   <span className="bag-count">
                     {profile.bag.length}/60
                   </span>

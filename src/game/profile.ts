@@ -350,6 +350,15 @@ export class Profile {
     return targets.length
   }
 
+  /** One-click cleanup: dismantle every unique (pink) item in the bag. */
+  dismantlePink(): number {
+    const targets = this.bag.filter((i) => i.rarity === 'unique').map((i) => i.uid)
+    for (const id of targets) this.dismantle(id)
+    if (targets.length) this.notice = `已分解 ${targets.length} 件粉装`
+    this.touch()
+    return targets.length
+  }
+
   dismantle(id: string): DismantleYield | null {
     const idx = this.bag.findIndex((i) => i.uid === id)
     if (idx < 0) return null
