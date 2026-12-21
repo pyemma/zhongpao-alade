@@ -11,6 +11,7 @@ export interface MythicDef {
   special: SpecialId
   icon: string
   flavor: string
+  classId?: string
 }
 
 /** 神话装备：每件独立名字/图标/特效，三者互相关联。 */
@@ -23,10 +24,10 @@ export const MYTHICS: MythicDef[] = [
   { name: '神话·深渊行者', slot: 'bottom', special: 'mythic_immortal', icon: 'mythic-abyss-walker', flavor: '从深渊里走出来的人，不再怕黑。' },
   { name: '神话·风暴行者', slot: 'shoes', special: 'mythic_tempest', icon: 'mythic-tempest-boots', flavor: '靴底缠着闪电，风追不上穿它的人。' },
   { name: '神话·疾风护腕', slot: 'bracelet', special: 'mythic_tempest', icon: 'mythic-gale-bracer', flavor: '青色旋风绕腕，出手快过回声。' },
-  { name: '神话·灭世重炮·神罚', slot: 'weapon', special: 'mythic_overlord', icon: 'mythic-godfall-cannon', flavor: '炮口铭刻着神的名字——被划掉的那个。' },
-  { name: '神话·噬魂巨剑·饕餮', slot: 'weapon', special: 'mythic_immortal', icon: 'mythic-taotie-blade', flavor: '剑身张着嘴，饮血者亦被饮。' },
-  { name: '神话·审判十字架·天谴', slot: 'weapon', special: 'mythic_executioner', icon: 'mythic-wrath-cross', flavor: '圣光落下时，先问罪，后救赎。' },
-  { name: '神话·念帝臂铠·旋天', slot: 'weapon', special: 'mythic_tempest', icon: 'mythic-sky-nen', flavor: '臂铠上的念气漩涡永不停转。' },
+  { name: '神话·灭世重炮·神罚', slot: 'weapon', special: 'mythic_overlord', icon: 'mythic-godfall-cannon', classId: 'launcher', flavor: '炮口铭刻着神的名字——被划掉的那个。' },
+  { name: '神话·噬魂巨剑·饕餮', slot: 'weapon', special: 'mythic_immortal', icon: 'mythic-taotie-blade', classId: 'berserker', flavor: '剑身张着嘴，饮血者亦被饮。' },
+  { name: '神话·审判十字架·天谴', slot: 'weapon', special: 'mythic_executioner', icon: 'mythic-wrath-cross', classId: 'priest', flavor: '圣光落下时，先问罪，后救赎。' },
+  { name: '神话·念帝臂铠·旋天', slot: 'weapon', special: 'mythic_tempest', icon: 'mythic-sky-nen', classId: 'nen', flavor: '臂铠上的念气漩涡永不停转。' },
 ]
 
 export const MYTHIC_SPECIAL_DESC: Partial<Record<SpecialId, string>> = {

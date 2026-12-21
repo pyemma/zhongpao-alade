@@ -87,6 +87,26 @@ export class Profile {
       this.bag.push(w)
       this.notice = `${w.name} 已卸下（职业不符）`
     }
+    if (!this.equip.weapon) {
+      const inBag = this.bag.find((i) => i.slot === 'weapon' && (!i.classId || i.classId === def.id))
+      if (inBag) {
+        this.bag.splice(this.bag.indexOf(inBag), 1)
+        this.equip.weapon = inBag
+      } else {
+        const starter: Record<string, { name: string; icon: string }> = {
+          launcher: { name: '制式·手炮', icon: 'base-weapon' },
+          berserker: { name: '制式·巨剑', icon: 'set-bloodrage' },
+          priest: { name: '制式·战锤', icon: 'set-holyguard' },
+          nen: { name: '制式·念气手套', icon: 'set-tigerstance' },
+        }
+        const st = starter[def.id] ?? starter.launcher
+        this.equip.weapon = craftItem({
+          uid: `starter-${def.id}`, name: st.name, slot: 'weapon', rarity: 'rare',
+          level: this.level, classId: def.id, icon: st.icon,
+          base: { patk: 70, str: 10, intel: 10 }, affixes: [{ stat: 'skillAtk', value: 0.04 }],
+        })
+      }
+    }
     this.notice = `已切换为${def.name}`
     this.touch()
   }
