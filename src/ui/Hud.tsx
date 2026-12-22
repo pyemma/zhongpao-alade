@@ -89,6 +89,11 @@ export function Hud({ snap }: { snap: GameSnap }) {
               <i>{aura.t > 900 ? '∞' : aura.t.toFixed(0)}</i>
             </div>
           ))}
+          {snap.passives.map((ps) => (
+            <div key={ps.id} className="buff passive-chip" title={ps.label} style={{ borderColor: ps.color, color: ps.color }}>
+              <span>{ps.id === 'sanhua' ? '✿'.repeat(ps.stacks) + '○'.repeat(Math.max(0, ps.max - ps.stacks)) : `${ps.label} ×${ps.stacks}`}</span>
+            </div>
+          ))}
           {snap.sa && <span className="tag-sa">霸体</span>}
           <button
             type="button"
