@@ -9,7 +9,7 @@ import { DUNGEONS } from '../game/data/dungeons'
 import { BLOOD, ELEMENT_LABEL, HOLY, SKILLS } from '../game/data/skills'
 import { NEN_MASTERY, PASSIVES, SANHUA, passiveScale } from '../game/data/passives'
 import { api } from '../game/engine/api'
-import { computeStats, estimateSkillDamage, magicPower, nenCastSpeed, nenChargeSpeed, nenDamageType } from '../game/engine/stats'
+import { computeStats, estimateSkillDamage, magicPower, nenCastSpeed, nenChargeSpeed, NEN_HYBRID_SHARE } from '../game/engine/stats'
 import { controlHelp, labelFor } from '../game/engine/input'
 import { formatFinal, formatSigned, statRows } from '../game/format'
 import { profile } from '../game/profile'
@@ -447,7 +447,7 @@ function SkillBook({ stats }: { stats: ReturnType<typeof profile.stats> }) {
       )}
       <p className="meta dmg-note">
         {profile.classId === 'nen'
-          ? '女气功魔法路线：百分比技能 = 魔法攻击（物理攻击×0.75 + 智力×0.95）× 系数；固伤技能 = 等级固伤基准 × 系数，不吃魔法攻击。智力另加释放/蓄力速度。伤害为当前面板估算，未计暴击、敌人防御、临时增益与被动叠层。'
+          ? '女气功混合伤害：技能伤害 = 系数 ×（百分比权重 × 魔法攻击 + 固伤权重 × 固伤单位）；魔法攻击 = 物理攻击×0.75 + 智力×0.95，固伤单位随等级成长且受智力影响（智力高于同级常规水平时提升）。智力另加释放/蓄力速度。伤害为当前面板估算，未计暴击、敌人防御、临时增益与被动叠层。'
           : '伤害数值为当前面板估算（面板攻击 × 总系数 × 技能等级/关联 × 技能攻击力与套装静态倍率），多段技能为全部打满的总伤；未计暴击、敌人防御、临时增益与被动叠层。'}
       </p>
       {job.skillIds.map((id) => {
@@ -485,7 +485,7 @@ function SkillBook({ stats }: { stats: ReturnType<typeof profile.stats> }) {
               <p className="meta">
                 {ELEMENT_LABEL[sk.element]} · 魔力 {sk.mp} · 冷却 {sk.cd}s
                 {sk.heavy ? ` · ${profile.classId === 'launcher' ? '重火器' : profile.classId === 'nen' ? '念气' : profile.classId === 'priest' ? '圣光重击' : '重击'}` : ''}
-                {profile.classId === 'nen' && nenDamageType(id) ? ` · ${nenDamageType(id) === 'fixed' ? '固伤' : '百分比'}` : ''}
+                {profile.classId === 'nen' && NEN_HYBRID_SHARE[id] !== undefined ? ` · 百分比${Math.round(NEN_HYBRID_SHARE[id] * 100)}%+固伤${Math.round((1 - NEN_HYBRID_SHARE[id]) * 100)}%` : ''}
                 {sk.cast === 'buff' && sk.coeff <= 0 ? ' · 增益' : ''}
               </p>
               {cur.max > 0 && (
@@ -493,6 +493,7 @@ function SkillBook({ stats }: { stats: ReturnType<typeof profile.stats> }) {
                   伤害约 <b>{fmtRange(cur)}</b>
                   {cur.hits > 1 ? `（${cur.hits} 段总伤）` : ''}
                   {next ? <> · 下一级约 <b>{fmtRange(next)}</b>（+{next.max - cur.max}）</> : ' · 已满级'}
+                  {cur.pctPart !== undefined ? ` · 构成：百分比约 ${cur.pctPart} + 固伤约 ${cur.fixPart}` : ''}
                   {extra.length ? ` · ${extra.join(' · ')}` : ''}
                 </p>
               )}

@@ -46,7 +46,7 @@ import type {
 import { updateEnemyAI, type AiCtx } from './ai'
 import { Input, binds, labelFor } from './input'
 import { renderGame } from './render'
-import { attackPower, magicPower, nenCastSpeed, nenChargeSpeed, nenFixedRef, NEN_FIXED_SKILLS, priestPower, type Computed } from './stats'
+import { attackPower, nenCastSpeed, nenChargeSpeed, nenHybridBase, priestPower, type Computed } from './stats'
 
 export interface RewardInfo {
   rank: string
@@ -2708,13 +2708,11 @@ export class Game implements AiCtx {
     if (spec.flat) {
       amount = Math.max(1, Math.round(spec.flat))
     } else {
-      // 女气功魔法路线：百分比技能吃魔法攻击，固伤技能吃等级固伤基准（均再乘下方增伤倍率）。
+      // 女气功混合伤害：百分比权重×魔法攻击 + 固伤权重×固伤单位(受智力影响)，增伤倍率作用于总和。
       const basePower = this.isPriest()
         ? priestPower(s, this.honorT > 0)
         : this.isNen()
-          ? NEN_FIXED_SKILLS.has(spec.skillId)
-            ? nenFixedRef(profile.level)
-            : magicPower(s)
+          ? nenHybridBase(s, profile.level, spec.skillId).total
           : attackPower(s)
       let dmg = basePower * (spec.coeff ?? 1)
       if (spec.skillId) dmg *= skillDamageMul(profile.classId, getClass(profile.classId).skillIds, profile.skillLevels[profile.classId] ?? {}, spec.skillId)

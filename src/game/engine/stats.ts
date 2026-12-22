@@ -226,11 +226,22 @@ export function nenChargeSpeed(stats: StatBlock): number {
 }
 
 /**
- * 女气功固伤技能（DNF 式）：伤害 = 固伤基准(角色等级) × 系数，
- * 不吃魔法攻击面板，但吃技能攻击力%/增伤/暴击等倍率。
- * 其余女气功伤害技能为百分比：魔法攻击 × 系数。
+ * 女气功混合伤害（百分比 + 固定）：
+ * 技能基础伤害 = 系数 × [ 百分比权重 × 魔法攻击 + 固伤权重 × 固伤单位 ]，
+ * 固伤单位受智力影响：固伤基准(等级) × [0.5 + 0.5 × (1+智力/400) / (1+同级常规智力/400)]，
+ * 即智力达到同级常规水平时固伤单位 ≈ 固伤基准，堆智力继续提升、智力不足则打折，
+ * 避免智力同时涨魔法攻击与固伤造成双重爆炸。增伤倍率作用于总和（hurtEnemy）。
+ * 配比：原百分比技能以百分比为主，原固伤技能以固定为主，觉醒技固定占比最高。
  */
-export const NEN_FIXED_SKILLS = new Set(['nlotus', 'nsky', 'nwave', 'norbit'])
+export const NEN_HYBRID_SHARE: Record<string, number> = {
+  nbasic: 0.85,
+  ntiger: 0.85,
+  nroar: 0.75,
+  norbit: 0.3,
+  nwave: 0.25,
+  nsky: 0.2,
+  nlotus: 0.15,
+}
 
 /** 固伤基准随角色等级成长（二次曲线，后期不掉队）：Lv.10≈193、Lv.20≈392、Lv.30≈647。 */
 export function nenFixedRef(level: number): number {
@@ -238,11 +249,25 @@ export function nenFixedRef(level: number): number {
   return 50 + 11.5 * L + 0.28 * L * L
 }
 
-/** 女气功技能伤害类型标签；非伤害技能返回 null。 */
-export function nenDamageType(skillId: string): 'fixed' | 'percent' | null {
-  if (NEN_FIXED_SKILLS.has(skillId)) return 'fixed'
-  if (['nbasic', 'ntiger', 'nroar'].includes(skillId)) return 'percent'
-  return null
+/** 固伤单位：固伤基准按智力相对同级常规水平（30+5×等级）缩放。 */
+export function nenFixedUnit(stats: StatBlock, level: number): number {
+  const expectedIntel = 30 + 5 * Math.max(1, level)
+  return nenFixedRef(level) * (0.5 + 0.5 * ((1 + stats.intel / 400) / (1 + expectedIntel / 400)))
+}
+
+/**
+ * 女气功技能混合基础值（未乘系数与增伤倍率）及两部分构成。
+ * 未登记的 skillId（如追加伤害）按纯百分比处理，保持旧行为。
+ */
+export function nenHybridBase(
+  stats: StatBlock,
+  level: number,
+  skillId: string,
+): { percent: number; fixed: number; total: number; share: number } {
+  const share = NEN_HYBRID_SHARE[skillId] ?? 1
+  const percent = share * magicPower(stats)
+  const fixed = (1 - share) * nenFixedUnit(stats, level)
+  return { percent, fixed, total: percent + fixed, share }
 }
 
 /** Priest damage. Intelligence only feeds the priest; launcher still uses attackPower. */
@@ -286,7 +311,7 @@ const BASIC_SKILLS = new Set(['basic', 'hbasic', 'bbasic', 'nbasic', 'ntiger'])
 
 /**
  * 技能书伤害估算：复刻 hurtEnemy 的静态公式部分——
- * 面板攻击（圣职 priestPower / 女气功百分比技能 magicPower、固伤技能 nenFixedRef(等级) / 其他 attackPower）× 总系数 × 技能等级与协同倍率
+ * 面板攻击（圣职 priestPower / 女气功混合基础值 nenHybridBase / 其他 attackPower）× 总系数 × 技能等级与协同倍率
  * × 无限套/霸主神话静态倍率 ×（非普攻）技能攻击力与套装静态倍率。
  * 不含暴击、敌人防御、破招、临时 buff 与被动叠层，UI 需注明。
  * levels 可传升级后的假想等级表，用于显示「下一级」数值。
@@ -297,21 +322,15 @@ export function estimateSkillDamage(
   levels: Record<string, number>,
   skillId: string,
   charLevel = 1,
-): { min: number; max: number; hits: number } {
+): { min: number; max: number; hits: number; pctPart?: number; fixPart?: number } {
   const def = SKILLS[skillId]
   const range = skillCoeffRange(skillId)
   if (!def || range.max <= 0) return { min: 0, max: 0, hits: range.hits }
   const s = computed.stats
   const mods = computed.mods
   const basic = BASIC_SKILLS.has(skillId)
-  let mul =
-    classId === 'priest'
-      ? priestPower(s)
-      : classId === 'nen'
-        ? NEN_FIXED_SKILLS.has(skillId)
-          ? nenFixedRef(charLevel)
-          : magicPower(s)
-        : attackPower(s)
+  const hybrid = classId === 'nen' ? nenHybridBase(s, charLevel, skillId) : null
+  let mul = classId === 'priest' ? priestPower(s) : hybrid ? hybrid.total : attackPower(s)
   mul *= skillDamageMul(classId, getClass(classId).skillIds, levels, skillId === 'ntiger' ? 'nbasic' : skillId)
   // 风之气息→龙虎拳关联：龙虎拳命中以 nbasic 结算，估算与实战都需单独补上。
   if (skillId === 'ntiger') mul *= 1 + (levels.nwind ?? 0) * SYNERGY_PER_LV
@@ -326,5 +345,14 @@ export function estimateSkillDamage(
   }
   if (skillId === 'ntiger') mul *= mods.tigerMul
   if (skillId === 'norbit') mul *= mods.orbitMul
-  return { min: Math.round(mul * range.min), max: Math.round(mul * range.max), hits: range.hits }
+  const out: { min: number; max: number; hits: number; pctPart?: number; fixPart?: number } = {
+    min: Math.round(mul * range.min),
+    max: Math.round(mul * range.max),
+    hits: range.hits,
+  }
+  if (hybrid && hybrid.total > 0) {
+    out.pctPart = Math.round((out.max * hybrid.percent) / hybrid.total)
+    out.fixPart = out.max - out.pctPart
+  }
+  return out
 }
