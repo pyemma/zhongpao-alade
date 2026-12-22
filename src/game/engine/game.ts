@@ -2833,10 +2833,9 @@ export class Game implements AiCtx {
 
   private spawnEnemy(id: string, x: number, z: number): void {
     const def = getEnemy(id)
-    // 怪物血量（再乘难度）：普通 ×2.2、精英 ×2.5、Boss ×2.6——配合等级成长曲线，
-    // 普通怪多吃 1-2 个技能、Boss 战明显变长。安图恩机制怪 ×2.35 略低，
-    // 保证破防窗口（吞噬魔 12s/玛特伽 6s/心脏 10s）内单窗口能打出可观进度。
-    const tierHp = def.id.startsWith('anton_') ? 2.35 : def.boss ? 2.6 : def.elite ? 2.5 : 2.2
+    // 怪物血量（再乘难度）：用户 2026-12-21 要求全体 ×10——普通 ×22、精英 ×25、
+    // Boss ×26、安图恩机制怪 ×23.5（原 ×2.2/2.5/2.6/2.35 的十倍）。
+    const tierHp = def.id.startsWith('anton_') ? 7.05 : def.boss ? 26 : def.elite ? 25 : 22
     const hpMul = (this.diff?.hp ?? 1) * tierHp * (def.boss ? 1 : 1 + this.roomIndex * 0.08)
     const atkMul = (this.diff?.atk ?? 1) * 1.08
     const actor: Actor = {
