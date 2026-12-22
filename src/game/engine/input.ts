@@ -90,6 +90,7 @@ export function binds(wasd: boolean, classId = 'launcher'): Binds {
         nuke: 'KeyQ',
         orb: 'KeyW',
         satellite: 'KeyE',
+        final: 'KeyT',
       },
       buff: 'Space',
       pickup: 'KeyG',
@@ -112,6 +113,7 @@ export function binds(wasd: boolean, classId = 'launcher'): Binds {
       nuke: 'KeyQ',
       orb: 'KeyR',
       satellite: 'KeyE',
+        final: 'KeyT',
     },
     buff: 'Space',
     pickup: 'KeyG',
@@ -156,6 +158,7 @@ function priestBinds(wasd: boolean): Binds {
           horb: 'KeyR',
           haura: 'KeyE',
           hhonor: 'KeyV',
+          hjudge: 'KeyT',
         }
       : {
           hheal: 'KeyA',
@@ -166,6 +169,7 @@ function priestBinds(wasd: boolean): Binds {
           horb: 'KeyW',
           haura: 'KeyE',
           hhonor: 'KeyV',
+          hjudge: 'KeyT',
         },
     buff: 'Space',
     pickup: 'KeyG',
@@ -183,8 +187,8 @@ function berserkerBinds(wasd: boolean): Binds {
     jump: 'KeyC',
     kick: 'KeyZ',
     skills: wasd
-      ? { bcross:'Digit1', bhand:'Digit2', brage:'Digit3', bblade:'KeyF', bfury:'KeyQ', bblood:'KeyR', bdeath:'KeyE', bcrash:'KeyV' }
-      : { bcross:'KeyA', bhand:'KeyS', brage:'KeyD', bblade:'KeyF', bfury:'KeyQ', bblood:'KeyW', bdeath:'KeyE', bcrash:'KeyV' },
+      ? { bcross:'Digit1', bhand:'Digit2', brage:'Digit3', bblade:'KeyF', bfury:'KeyQ', bblood:'KeyR', bdeath:'KeyE', bcrash:'KeyV', bdoom:'KeyT' }
+      : { bcross:'KeyA', bhand:'KeyS', brage:'KeyD', bblade:'KeyF', bfury:'KeyQ', bblood:'KeyW', bdeath:'KeyE', bcrash:'KeyV', bdoom:'KeyT' },
     buff: 'Space',
     pickup: 'KeyG',
     pause: 'Escape',
@@ -230,6 +234,7 @@ export const CONTROL_HELP: { name: string; normal: string; wasd: string }[] = [
   { name: '量子爆弹', normal: 'Q', wasd: 'Q' },
   { name: '压缩量子炮', normal: '按住 W', wasd: '按住 R' },
   { name: '卫星射线', normal: 'E', wasd: 'E' },
+  { name: '制胜·最终兵器（三觉）', normal: 'T', wasd: 'T' },
   { name: '潜能爆发', normal: '空格', wasd: '空格' },
   { name: '拾取', normal: 'G', wasd: 'G' },
   { name: '暂停', normal: 'Esc', wasd: 'Esc' },
@@ -249,6 +254,7 @@ export const PRIEST_HELP: { name: string; normal: string; wasd: string }[] = [
   { name: '圣光球', normal: 'W', wasd: 'R' },
   { name: '圣愈之风', normal: 'E', wasd: 'E' },
   { name: '荣誉祝福', normal: 'V', wasd: 'V' },
+  { name: '最后的审判（三觉）', normal: 'T', wasd: 'T' },
   { name: '天籁之音', normal: '空格', wasd: '空格' },
   { name: '拾取', normal: 'G', wasd: 'G' },
   { name: '暂停', normal: 'Esc', wasd: 'Esc' },
@@ -268,6 +274,7 @@ export const BERSERKER_HELP: { name: string; normal: string; wasd: string }[] = 
   { name: '嗜血', normal: 'W', wasd: 'R' },
   { name: '死亡抗拒', normal: 'E', wasd: 'E' },
   { name: '崩山裂地斩', normal: 'V', wasd: 'V' },
+  { name: '血魔极道：灭世（三觉）', normal: 'T', wasd: 'T' },
   { name: '暴走', normal: '空格', wasd: '空格' },
   { name: '拾取', normal: 'G', wasd: 'G' },
   { name: '暂停', normal: 'Esc', wasd: 'Esc' },

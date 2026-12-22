@@ -332,7 +332,10 @@ export function skillCoeffRange(skillId: string): { min: number; max: number; hi
     case 'bcrash': return { min: BLOOD.crash.coeff * 1.32, max: BLOOD.crash.coeff * 1.32, hits: 2 }
     case 'nbasic': return { min: sum(NEN.basic), max: sum(NEN.basic), hits: NEN.basic.length }
     case 'ntiger': return { min: sum(NEN.basic) * NEN.tiger.coeff, max: sum(NEN.basic) * NEN.tiger.coeff, hits: NEN.basic.length }
-    case 'nlotus': return { min: NEN.lotus.coeff, max: NEN.lotus.coeff, hits: 6 }
+    case 'nlotus': return { min: NEN.lotus.coeff, max: NEN.lotus.coeff, hits: 9 }
+    case 'final': return { min: TUNE.final.coeff, max: TUNE.final.coeff, hits: 12 }
+    case 'hjudge': return { min: HOLY.judge.coeff, max: HOLY.judge.coeff, hits: 8 }
+    case 'bdoom': return { min: BLOOD.doom.coeff, max: BLOOD.doom.coeff, hits: 9 }
     case 'nsky': return { min: NEN.sky.coeff, max: NEN.sky.coeff, hits: 5 }
     case 'nwave': return { min: NEN.wave.coeff, max: NEN.wave.coeff, hits: 6 }
     default: {
@@ -375,7 +378,7 @@ export function estimateSkillDamage(
     mul *= 1 + s.skillAtk + (def.heavy ? mods.heavySkill : 0)
     if (skillId === 'gatling') mul *= mods.gatlingMul
     if (classId === 'berserker') mul *= mods.bloodMul
-    if (classId === 'priest' && ['hstrike', 'hpillar', 'hcross'].includes(skillId)) mul *= mods.holyMul
+    if (classId === 'priest' && ['hstrike', 'hpillar', 'hcross', 'hjudge'].includes(skillId)) mul *= mods.holyMul
     if (classId === 'nen' && ['nroar', 'nwave', 'nsky', 'nlotus'].includes(skillId)) mul *= mods.nenHeavyMul
   }
   if (skillId === 'ntiger') mul *= mods.tigerMul

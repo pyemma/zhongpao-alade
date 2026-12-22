@@ -4,6 +4,7 @@ import { createAntonGreed, createAntonWeapon, createEpicSetItem, createInfinityI
 import type { SetPiece } from './data/sets'
 import { computeStats, type Computed } from './engine/stats'
 import { ANTON_GREED_COST, ANTON_WEAPON_COST, LEVEL_MILESTONES, infinityCraftCost, milestonePoints, mythicCraftCost, POINTS_PER_LEVEL, SKILL_LV_MAX, type AntonWeaponDef, type CraftCost, type MythicDef } from './data/progression'
+import { PASSIVE_LV_MAX } from './data/passives'
 import type { EquipSlot, Item, Rarity } from './types'
 import { SLOT_ORDER } from './types'
 
@@ -29,6 +30,8 @@ export interface SaveData {
   clears: Record<string, number>
   bestRank: Record<string, string>
   skillLevels?: Record<string, Record<string, number>>
+  /** 被动加点（classId -> passiveId -> 已投入点数，0=免费1级；旧存档无此字段默认空） */
+  passiveLevels?: Record<string, Record<string, number>>
   /** 制造材料（旧存档无此字段，默认 0） */
   mythicShards?: number
   infinityCores?: number
@@ -70,6 +73,8 @@ export class Profile {
   bestRank: Record<string, string> = {}
   /** classId -> skillId -> invested points */
   skillLevels: Record<string, Record<string, number>> = {}
+  /** classId -> passiveId -> invested points (0 = free Lv.1) */
+  passiveLevels: Record<string, Record<string, number>> = {}
   notice = ''
   private listeners = new Set<() => void>()
 
@@ -573,7 +578,9 @@ export class Profile {
     return Math.max(0, (this.level - 1) * POINTS_PER_LEVEL + milestonePoints(this.level))
   }
   skillPointsSpent(classId = this.classId): number {
-    return Object.values(this.skillLevels[classId] ?? {}).reduce((a, b) => a + b, 0)
+    const active = Object.values(this.skillLevels[classId] ?? {}).reduce((a, b) => a + b, 0)
+    const passive = Object.values(this.passiveLevels[classId] ?? {}).reduce((a, b) => a + b, 0)
+    return active + passive
   }
   skillPointsLeft(classId = this.classId): number {
     return Math.max(0, this.skillPointsTotal() - this.skillPointsSpent(classId))
@@ -589,8 +596,21 @@ export class Profile {
     this.touch()
     return true
   }
+  /** 被动当前等级：1 级免费自带，加点最高 PASSIVE_LV_MAX 级。 */
+  passiveLevel(passiveId: string, classId = this.classId): number {
+    return Math.max(1, Math.min(PASSIVE_LV_MAX, 1 + (this.passiveLevels[classId]?.[passiveId] ?? 0)))
+  }
+  upgradePassive(passiveId: string): boolean {
+    if (this.skillPointsLeft() <= 0) return false
+    if (this.passiveLevel(passiveId) >= PASSIVE_LV_MAX) return false
+    const rec = (this.passiveLevels[this.classId] ??= {})
+    rec[passiveId] = (rec[passiveId] ?? 0) + 1
+    this.touch()
+    return true
+  }
   resetSkills(): void {
     this.skillLevels[this.classId] = {}
+    this.passiveLevels[this.classId] = {}
     this.notice = '技能点已重置'
     this.touch()
   }
@@ -621,6 +641,7 @@ export class Profile {
       clears: this.clears,
       bestRank: this.bestRank,
       skillLevels: this.skillLevels,
+      passiveLevels: this.passiveLevels,
       mythicShards: this.mythicShards,
       infinityCores: this.infinityCores,
       iceCores: this.iceCores,
@@ -657,7 +678,21 @@ export class Profile {
     this.settings = { ...defaultSettings(), ...data.settings }
     this.clears = data.clears ?? {}
     this.bestRank = data.bestRank ?? {}
-    this.skillLevels = data.skillLevels ?? {}
+    // 清洗加点记录：负数/NaN/超上限（改档或旧档异常）会刷出技能点或让
+    // 剩余点数变 NaN 卡死加点，统一钳到 [0, 上限] 的整数。
+    const cleanLevels = (rec: Record<string, Record<string, number>> | undefined, max: number) => {
+      const out: Record<string, Record<string, number>> = {}
+      for (const [cls, skills] of Object.entries(rec ?? {})) {
+        if (!skills || typeof skills !== 'object') continue
+        out[cls] = {}
+        for (const [id, v] of Object.entries(skills)) {
+          if (typeof v === 'number' && Number.isFinite(v)) out[cls][id] = Math.max(0, Math.min(max, Math.floor(v)))
+        }
+      }
+      return out
+    }
+    this.skillLevels = cleanLevels(data.skillLevels, SKILL_LV_MAX)
+    this.passiveLevels = cleanLevels(data.passiveLevels, PASSIVE_LV_MAX - 1)
     this.mythicShards = data.mythicShards ?? 0
     this.infinityCores = data.infinityCores ?? 0
     this.iceCores = data.iceCores ?? 0

@@ -483,6 +483,9 @@ button:focus-visible, input:focus-visible { outline: 1px solid #ffe7a8; outline-
 .passive-row { padding: 5px 0; border-top: 1px solid #2a3144; }
 .passive-row:first-of-type { border-top: none; }
 .passive-row b { color: #ffb7d5; }
+.passive-row header { display: flex; align-items: center; gap: 10px; }
+.passive-row header span { color: #9fb0c8; font-size: 13px; }
+.passive-row header button { margin-left: auto; }
 .passive-row p { margin: 2px 0; color: #c8cede; font-size: 13px; }
 .dmg-note { color: #8f96a8; font-size: 12px; margin: 4px 0 8px; }
 .dmg-line b { color: #ffd36a; }
