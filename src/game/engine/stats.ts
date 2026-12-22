@@ -325,6 +325,7 @@ export function skillCoeffRange(skillId: string): { min: number; max: number; hi
     case 'laser': return { min: TUNE.laser.min, max: TUNE.laser.max, hits: 1 }
     case 'flame': return { min: TUNE.flame.coeff * TUNE.flame.ticks, max: TUNE.flame.coeff * TUNE.flame.ticks, hits: TUNE.flame.ticks }
     case 'orb': return { min: TUNE.orb.min, max: TUNE.orb.max, hits: 1 }
+    case 'grenade': return { min: TUNE.grenade.coeff * TUNE.grenade.shots, max: TUNE.grenade.coeff * TUNE.grenade.shots, hits: TUNE.grenade.shots }
     case 'satellite': return { min: TUNE.satellite.coeff * TUNE.satellite.ticks, max: TUNE.satellite.coeff * TUNE.satellite.ticks, hits: TUNE.satellite.ticks }
     case 'hbasic': return { min: sum(HOLY.basic), max: sum(HOLY.basic), hits: HOLY.basic.length }
     case 'bbasic': return { min: sum(BLOOD.basic), max: sum(BLOOD.basic), hits: BLOOD.basic.length }

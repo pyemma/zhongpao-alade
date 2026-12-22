@@ -14,6 +14,7 @@ export const TUNE = {
   nuke: { coeff: 4.7, radius: 118, delay: 0.52 },
   orb: { min: 1.7, max: 4.35, charge: 0.8, pull: 86 },
   satellite: { ticks: 20, coeff: 0.4, dur: 4.6, cast: 0.4 },
+  grenade: { shots: 6, coeff: 0.85, radius: 88, dur: 0.95 },
   final: { coeff: 19, radius: 430, cd: 75, mp: 150 },
   buff: { skillAtk: 0.22, crit: 0.12, dur: 16, cd: 30 },
 }
@@ -172,6 +173,17 @@ export const SKILLS: Record<string, SkillDef> = {
     element: 'light',
     heavy: true,
     coeff: TUNE.satellite.coeff,
+  },
+  grenade: {
+    id: 'grenade',
+    name: 'FM-31 榴弹发射器',
+    detail: '架起转轮榴弹发射器，向前方抛射 6 枚榴弹，落地逐枚爆炸并击飞敌人。抛物线越过前排直达后排，施放期间霸体，后坐力会把自己向后推。',
+    mp: 48,
+    cd: 8.5,
+    cast: 'channel',
+    element: 'fire',
+    heavy: true,
+    coeff: TUNE.grenade.coeff,
   },
   buff: {
     id: 'buff',
@@ -362,6 +374,7 @@ export const SKILL_ORDER = [
   'nuke',
   'orb',
   'satellite',
+  'grenade',
   'buff',
   'final',
 ] as const
