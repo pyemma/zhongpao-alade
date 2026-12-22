@@ -446,6 +446,12 @@ async function installMonsters(): Promise<void> {
     { file: 'ember-aegis', key: 'enemy.ember_aegis', id: 'ember_aegis', target: 152, radius: 30 },
     { file: 'ember-drone', key: 'enemy.ember_drone', id: 'ember_drone', target: 84, radius: 18 },
     { file: 'boss-ember', key: 'enemy.boss_ember', id: 'boss_ember', target: 192, radius: 42 },
+    { file: 'anton-devour', key: 'enemy.anton_devour', id: 'anton_devour', target: 178, radius: 38 },
+    { file: 'anton-creef', key: 'enemy.anton_creef', id: 'anton_creef', target: 160, radius: 28 },
+    { file: 'anton-krat', key: 'enemy.anton_krat', id: 'anton_krat', target: 186, radius: 40 },
+    { file: 'anton-pillar', key: 'enemy.anton_pillar', id: 'anton_pillar', target: 170, radius: 30 },
+    { file: 'anton-matega', key: 'enemy.anton_matega', id: 'anton_matega', target: 204, radius: 44 },
+    { file: 'anton-heart', key: 'enemy.anton_heart', id: 'anton_heart', target: 216, radius: 48 },
   ] as const
   let sheets: HTMLImageElement[]
   try {

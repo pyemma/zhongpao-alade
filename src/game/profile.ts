@@ -1,9 +1,9 @@
 import { BAG_MAX, SAVE_KEY } from './consts'
 import { getClass } from './data/classes'
-import { createEpicSetItem, createInfinityItem, createMythicItem, craftItem, dismantleYield, type DismantleYield } from './data/items'
+import { createAntonGreed, createAntonWeapon, createEpicSetItem, createInfinityItem, createMythicItem, craftItem, dismantleYield, type DismantleYield } from './data/items'
 import type { SetPiece } from './data/sets'
 import { computeStats, type Computed } from './engine/stats'
-import { infinityCraftCost, mythicCraftCost, POINTS_PER_LEVEL, SKILL_LV_MAX, type CraftCost, type MythicDef } from './data/progression'
+import { ANTON_GREED_COST, ANTON_WEAPON_COST, infinityCraftCost, mythicCraftCost, POINTS_PER_LEVEL, SKILL_LV_MAX, type AntonWeaponDef, type CraftCost, type MythicDef } from './data/progression'
 import type { EquipSlot, Item, Rarity } from './types'
 import { SLOT_ORDER } from './types'
 
@@ -35,6 +35,8 @@ export interface SaveData {
   iceCores?: number
   emberEssence?: number
   voidShards?: number
+  /** 安图恩魔能石（旧存档无此字段，默认 0） */
+  magicStones?: number
 }
 
 const RANK_ORDER = ['C', 'B', 'A', 'S', 'SS', 'SSS']
@@ -60,6 +62,7 @@ export class Profile {
   iceCores = 0
   emberEssence = 0
   voidShards = 0
+  magicStones = 0
   equip: Record<EquipSlot, Item | null> = emptyEquip()
   bag: Item[] = []
   settings: Settings = defaultSettings()
@@ -120,7 +123,7 @@ export class Profile {
         this.equip.weapon = craftItem({
           uid: `starter-${def.id}`, name: st.name, slot: 'weapon', rarity: 'rare',
           level: this.level, classId: def.id, icon: st.icon,
-          base: { patk: 70, str: 10, intel: 10 }, affixes: [{ stat: 'skillAtk', value: 0.04 }],
+          base: { patk: 70, str: 10, intel: 10, critRate: 0.02 }, affixes: [{ stat: 'critRate', value: 0.03 }],
         })
       }
     }
@@ -144,6 +147,7 @@ export class Profile {
     this.iceCores = 0
     this.emberEssence = 0
     this.voidShards = 0
+    this.magicStones = 0
     this.settings = defaultSettings()
     this.clears = {}
     this.bestRank = {}
@@ -159,10 +163,10 @@ export class Profile {
       setId: 'steel',
       classId: 'launcher',
       flavor: '弹链如瀑，枪口从不冷却。',
-      base: { patk: 128, str: 18, skillAtk: 0.06 },
+      base: { patk: 128, str: 18, critRate: 0.03, critDmg: 0.08 },
       affixes: [
         { stat: 'critRate', value: 0.035 },
-        { stat: 'skillAtk', value: 0.05 },
+        { stat: 'str', value: 14 },
       ],
       special: 'micro_missiles',
     })
@@ -206,7 +210,7 @@ export class Profile {
       level: 10,
       setId: 'quantum',
       flavor: '吊坠里关着一小块不肯安静的星核。',
-      base: { skillAtk: 0.08, mp: 90, str: 8 },
+      base: { patk: 12, mp: 90, str: 18 },
       affixes: [{ stat: 'mp', value: 30 }],
       special: 'dot_amp',
     })
@@ -242,10 +246,10 @@ export class Profile {
         rarity: 'epic',
         level: 10,
         flavor: '每一次命中都像被星光点名。',
-        base: { critRate: 0.045, critDmg: 0.14, cdr: 0.03, skillAtk: 0.04 },
+        base: { critRate: 0.045, critDmg: 0.14, str: 14 },
         affixes: [
           { stat: 'critDmg', value: 0.08 },
-          { stat: 'skillAtk', value: 0.04 },
+          { stat: 'critRate', value: 0.025 },
         ],
         special: 'chain_lightning',
       }),
@@ -278,8 +282,8 @@ export class Profile {
         level: 10,
         base: { patk: 70, str: 8 },
         affixes: [
-          { stat: 'skillAtk', value: 0.04 },
-          { stat: 'cdr', value: 0.02 },
+          { stat: 'patk', value: 16 },
+          { stat: 'critRate', value: 0.025 },
         ],
         special: 'charge_boost',
       }),
@@ -335,8 +339,16 @@ export class Profile {
       const sorted = [...this.bag].sort((a, b) => rank[a.rarity] - rank[b.rarity])
       const victim = sorted[0]
       if (victim && rank[victim.rarity] < rank[item.rarity]) {
-        this.dismantle(victim.uid)
-        this.notice = `背包已满，自动分解 ${victim.name}`
+        const y = this.dismantle(victim.uid)
+        const mats = y ? [
+          y.shards ? `神话碎片 +${y.shards}` : '',
+          y.cores ? `无限核心 +${y.cores}` : '',
+          y.ice ? `冰晶核心 +${y.ice}` : '',
+          y.ember ? `熔火精华 +${y.ember}` : '',
+          y.void ? `虚空残片 +${y.void}` : '',
+          y.magic ? `魔能石 +${y.magic}` : '',
+        ].filter(Boolean).join('，') : ''
+        this.notice = `背包已满，自动分解 ${victim.name}${y ? `（${y.gold} 金币${mats ? `，${mats}` : ''}）` : ''}`
       } else {
         // 满包自动分解必须按正常分解全额产出入账（此前只给少量金币，
         // 史诗/神话/无限的材料被静默吞掉）。
@@ -349,12 +361,14 @@ export class Profile {
         this.iceCores += y.ice
         this.emberEssence += y.ember
         this.voidShards += y.void
+        this.magicStones += y.magic
         const mats = [
           y.shards ? `神话碎片 +${y.shards}` : '',
           y.cores ? `无限核心 +${y.cores}` : '',
           y.ice ? `冰晶核心 +${y.ice}` : '',
           y.ember ? `熔火精华 +${y.ember}` : '',
           y.void ? `虚空残片 +${y.void}` : '',
+          y.magic ? `魔能石 +${y.magic}` : '',
         ].filter(Boolean).join('，')
         this.notice = `背包已满，${item.name} 自动分解为 ${y.gold} 金币${mats ? `，${mats}` : ''}`
         this.touch()
@@ -408,12 +422,14 @@ export class Profile {
     this.iceCores += yield_.ice
     this.emberEssence += yield_.ember
     this.voidShards += yield_.void
+    this.magicStones += yield_.magic
     const mats = [
       yield_.shards ? `神话碎片 +${yield_.shards}` : '',
       yield_.cores ? `无限核心 +${yield_.cores}` : '',
       yield_.ice ? `冰晶核心 +${yield_.ice}` : '',
       yield_.ember ? `熔火精华 +${yield_.ember}` : '',
       yield_.void ? `虚空残片 +${yield_.void}` : '',
+      yield_.magic ? `魔能石 +${yield_.magic}` : '',
     ].filter(Boolean).join('，')
     this.notice = `分解获得 ${yield_.gold} 金币${mats ? `，${mats}` : ''}`
     this.touch()
@@ -421,22 +437,24 @@ export class Profile {
   }
 
   /** 地下城击杀掉落的制造材料直接入账。 */
-  addMaterials(shards: number, cores: number, extra?: { ice?: number; ember?: number; void?: number }): void {
+  addMaterials(shards: number, cores: number, extra?: { ice?: number; ember?: number; void?: number; magic?: number }): void {
     const ice = extra?.ice ?? 0
     const ember = extra?.ember ?? 0
     const void_ = extra?.void ?? 0
-    if (shards <= 0 && cores <= 0 && ice <= 0 && ember <= 0 && void_ <= 0) return
+    const magic = extra?.magic ?? 0
+    if (shards <= 0 && cores <= 0 && ice <= 0 && ember <= 0 && void_ <= 0 && magic <= 0) return
     this.mythicShards += shards
     this.infinityCores += cores
     this.iceCores += ice
     this.emberEssence += ember
     this.voidShards += void_
+    this.magicStones += magic
     this.touch()
   }
 
   canAfford(c: CraftCost): boolean {
     return this.mythicShards >= c.shards && this.infinityCores >= c.cores && this.stones >= c.stones
-      && this.gold >= c.gold && this.iceCores >= c.ice && this.emberEssence >= c.ember && this.voidShards >= c.void
+      && this.gold >= c.gold && this.iceCores >= c.ice && this.emberEssence >= c.ember && this.voidShards >= c.void && this.magicStones >= c.magic
       && this.bag.length < BAG_MAX
   }
 
@@ -448,6 +466,7 @@ export class Profile {
     this.iceCores -= c.ice
     this.emberEssence -= c.ember
     this.voidShards -= c.void
+    this.magicStones -= c.magic
   }
 
   canCraftMythic(def?: MythicDef): boolean {
@@ -482,7 +501,7 @@ export class Profile {
 
   /** 史诗套件制造：神话碎片 12 + 强化石 10 + 金币 3000（掉落为主要来源，制造补齐缺件）。 */
   epicCraftCost(): CraftCost {
-    return { shards: 12, cores: 0, stones: 10, gold: 3000, ice: 0, ember: 0, void: 0 }
+    return { shards: 12, cores: 0, stones: 10, gold: 3000, ice: 0, ember: 0, void: 0, magic: 0 }
   }
   canCraftEpic(): boolean { return this.canAfford(this.epicCraftCost()) }
   craftEpic(piece: SetPiece): Item | null {
@@ -492,6 +511,30 @@ export class Profile {
     const item = createEpicSetItem(piece, this.level)
     this.bag.push(item)
     this.notice = `制造成功：${item.name} 已放入背包`
+    this.touch()
+    return item
+  }
+
+  /** 安图恩魔能石兑换：荒古武器 / 贪食件（攒材料进度，DNF 式）。 */
+  canCraftAntonWeapon(): boolean { return this.canAfford(ANTON_WEAPON_COST) }
+  canCraftAntonGreed(): boolean { return this.canAfford(ANTON_GREED_COST) }
+  craftAntonWeapon(def: AntonWeaponDef): Item | null {
+    if (this.bag.length >= BAG_MAX) { this.notice = '背包已满，无法制造'; this.touch(); return null }
+    if (!this.canCraftAntonWeapon()) { this.notice = this.magicStones < ANTON_WEAPON_COST.magic ? '魔能石不足（安图恩攻坚战产出）' : '金币不足'; this.touch(); return null }
+    this.payCost(ANTON_WEAPON_COST)
+    const item = createAntonWeapon(def, this.level)
+    this.bag.push(item)
+    this.notice = `兑换成功：${item.name} 已放入背包`
+    this.touch()
+    return item
+  }
+  craftAntonGreed(piece: { slot: EquipSlot; name: string; icon: string }): Item | null {
+    if (this.bag.length >= BAG_MAX) { this.notice = '背包已满，无法制造'; this.touch(); return null }
+    if (!this.canCraftAntonGreed()) { this.notice = this.magicStones < ANTON_GREED_COST.magic ? '魔能石不足（安图恩攻坚战产出）' : '金币不足'; this.touch(); return null }
+    this.payCost(ANTON_GREED_COST)
+    const item = createAntonGreed(piece, this.level, this.classId)
+    this.bag.push(item)
+    this.notice = `兑换成功：${item.name} 已放入背包`
     this.touch()
     return item
   }
@@ -572,6 +615,7 @@ export class Profile {
       iceCores: this.iceCores,
       emberEssence: this.emberEssence,
       voidShards: this.voidShards,
+      magicStones: this.magicStones,
     }
   }
 
@@ -608,6 +652,7 @@ export class Profile {
     this.iceCores = data.iceCores ?? 0
     this.emberEssence = data.emberEssence ?? 0
     this.voidShards = data.voidShards ?? 0
+    this.magicStones = data.magicStones ?? 0
     // Skill renames: carry invested points to the replacement skill instead of trapping them.
     const nenLevels = this.skillLevels.nen
     if (nenLevels?.ndragon) {

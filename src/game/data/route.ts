@@ -64,7 +64,32 @@ export function kitFor(dungeonId: string): Kit {
 }
 
 /** A fresh room list for one entry. Layout, names, and packs all roll again. */
+/**
+ * 安图恩攻坚战固定路线（单人团本）：七个机制房顺序推进，不随机。
+ * 机制由 game.ts updateAntonMech 按 mech 标识驱动，单人可解但要走位/时机。
+ */
+export function antonRoute(): RoomDef[] {
+  const adds = (ids: string[], n: number): SpawnPoint[] =>
+    Array.from({ length: n }, (_, i) => ({ id: ids[i % ids.length], x: 700 + i * 170, z: 84 + (i % 4) * 52 }))
+  return [
+    { name: '黑雾之源', mech: 'devour', spawns: [{ id: 'anton_devour', x: 1150, z: 150 }, ...adds(['ember_imp', 'ember_gunner'], 4)] },
+    { name: '震颤的大地', mech: 'tremor', spawns: [{ id: 'ember_brute', x: 1150, z: 150 }, ...adds(['ember_imp', 'ember_drone', 'ember_gunner'], 6)] },
+    { name: '擎天之柱', mech: 'gate', spawns: [{ id: 'anton_creef', x: 850, z: 120 }, { id: 'anton_krat', x: 1350, z: 160 }, ...adds(['ember_imp'], 3)] },
+    { name: '能量阻截战', mech: 'energy', spawns: [
+      { id: 'anton_pillar', x: 760, z: 90 }, { id: 'anton_pillar', x: 1150, z: 200 }, { id: 'anton_pillar', x: 1500, z: 90 },
+      ...adds(['ember_drone', 'ember_gunner'], 4),
+    ] },
+    { name: '孵化场', mech: 'hatch', spawns: [
+      { id: 'anton_pillar', x: 900, z: 110 }, { id: 'anton_pillar', x: 1400, z: 190 },
+      ...adds(['ember_imp'], 4),
+    ] },
+    { name: '黑色火山', mech: 'matega', spawns: [{ id: 'anton_matega', x: 1200, z: 150 }, ...adds(['ember_imp', 'ember_drone'], 3)] },
+    { name: '安图恩的心脏', mech: 'heart', boss: true, spawns: [{ id: 'anton_heart', x: 1250, z: 150 }, ...adds(['ember_imp'], 2)] },
+  ]
+}
+
 export function rollRoute(dungeonId: string, diffId: string): RoomDef[] {
+  if (dungeonId === 'anton') return antonRoute()
   const rng = Math.random
   const kit = kitFor(dungeonId)
   const hard = diffId !== 'normal'

@@ -198,6 +198,7 @@ button:focus-visible, input:focus-visible { outline: 1px solid #ffe7a8; outline-
 .theme-factory { background: linear-gradient(180deg, #2a241c, #141820); }
 .theme-frost { background: linear-gradient(180deg, #1c2c3e, #141820); }
 .theme-ember { background: linear-gradient(180deg, #3e211c, #141820); }
+.theme-anton { background: linear-gradient(180deg, #4a1408, #1a0d0d); border-color: #ff7a3a; }
 .dungeon-note { grid-column: 1 / -1; }
 .settings { display: flex; flex-direction: column; gap: 6px; }
 .slider, .check { display: flex; align-items: center; gap: 8px; }

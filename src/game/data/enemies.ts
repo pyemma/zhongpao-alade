@@ -234,6 +234,13 @@ export const ENEMIES: Record<string, EnemyDef> = {
   ember_aegis: { id: 'ember_aegis', name: '熔岩盾卫', ai: 'aegis', hp: 3200, atk: 96, defense: 46, speed: 56, radius: 28, height: 52, elite: true, sprite: 'enemy.ember_aegis', scale: 1.85 },
   ember_drone: { id: 'ember_drone', name: '熔火无人机', ai: 'drone', hp: 820, atk: 76, defense: 16, speed: 116, radius: 16, height: 30, elite: true, sprite: 'enemy.ember_drone', scale: 1.7 },
   boss_ember: { id: 'boss_ember', name: '熔火领主·炎魔', ai: 'boss_mech', hp: 19500, atk: 126, defense: 56, speed: 74, radius: 42, height: 74, boss: true, elite: true, breakMax: 150, sprite: 'enemy.boss_ember', scale: 2.0 },
+  // ---- 安图恩攻坚战（单人团本，机制见 game.ts updateAntonMech） ----
+  anton_devour: { id: 'anton_devour', name: '吞噬魔', ai: 'boss_goblin', hp: 12000, atk: 118, defense: 52, speed: 72, radius: 38, height: 66, boss: true, elite: true, breakMax: 160, sprite: 'enemy.anton_devour', scale: 2.1 },
+  anton_creef: { id: 'anton_creef', name: '火焰之克瑞夫', ai: 'charger', hp: 6000, atk: 112, defense: 44, speed: 88, radius: 28, height: 56, elite: true, sprite: 'enemy.anton_creef', scale: 1.95 },
+  anton_krat: { id: 'anton_krat', name: '守门将克拉特', ai: 'boss_mech', hp: 14000, atk: 122, defense: 62, speed: 62, radius: 40, height: 72, boss: true, elite: true, breakMax: 170, sprite: 'enemy.anton_krat', scale: 2.05 },
+  anton_pillar: { id: 'anton_pillar', name: '能量传送柱', ai: 'golem', hp: 5200, atk: 70, defense: 40, speed: 0, radius: 30, height: 64, elite: true, sprite: 'enemy.anton_pillar', scale: 1.9 },
+  anton_matega: { id: 'anton_matega', name: '全能之玛特伽', ai: 'boss_mech', hp: 24000, atk: 138, defense: 66, speed: 78, radius: 44, height: 78, boss: true, elite: true, breakMax: 200, sprite: 'enemy.anton_matega', scale: 2.2 },
+  anton_heart: { id: 'anton_heart', name: '安图恩的心脏', ai: 'boss_goblin', hp: 30000, atk: 132, defense: 58, speed: 40, radius: 48, height: 84, boss: true, elite: true, breakMax: 220, sprite: 'enemy.anton_heart', scale: 2.3 },
 }
 
 export function getEnemy(id: string): EnemyDef {
