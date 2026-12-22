@@ -200,6 +200,10 @@ export const ANTON_GREED_PIECES: { slot: EquipSlot; name: string; icon: string }
 ]
 export const ANTON_GREED_DESC =
   '贪食套装（安图恩团本毕业，3/5 件阶梯）：3 件力量/智力 +12%、技能攻击力 +15%、全部伤害 +12%；5 件力量/智力 +20%、技能攻击力 +25%、全部伤害 +22%，并激活「贪食」：技能命中附加 20% 吞噬伤害并回复少量生命（2 秒内冷）。占头肩/首饰/辅助位，可与无限防具混搭。'
-/** 魔能石兑换：荒古武器攒进度（约 2 次通关），贪食件约 1 次通关一件。 */
+/**
+ * 魔能石兑换（稀缺化后）：攻坚期望约 1.87 颗/局、灭杀约 2.87 颗/局，
+ * 荒古武器 30 颗约 16/10 局（另有玛特伽 4%+心脏 8% 直掉），
+ * 贪食件 12 颗约 6.4/4.2 局一件（另有通关宝箱 8%/12% 随机件）。
+ */
 export const ANTON_WEAPON_COST: CraftCost = { ...noCost, magic: 30, gold: 15000 }
 export const ANTON_GREED_COST: CraftCost = { ...noCost, magic: 12, gold: 8000 }

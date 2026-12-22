@@ -231,6 +231,10 @@ export interface Actor {
   armorSlow?: number
   /** 霸体减速衰减宽限计时（秒）：>0 时减速不衰减，受击刷新 */
   armorSlowT?: number
+  /** 压制叠层内冷（秒）：同一技能的高频多段（格林/喷火 tick）在此窗口内不重复叠层 */
+  armorSlowIcd?: number
+  /** 上一次叠加压制的技能 id（内冷只对同技能多段生效，触发型追加照常叠） */
+  armorSlowSkill?: string
 }
 
 export interface Bullet {
