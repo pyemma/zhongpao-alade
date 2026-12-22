@@ -1620,7 +1620,7 @@ export class Game implements AiCtx {
       // 女气功蓄力：站定霸体，念气汇聚；三档 0.4/0.9/1.5s，满蓄自动释放。
       const nc = this.nenCharge
       // 气功精通：蓄力速度提升（档位阈值不变，更快到达）。
-      nc.t += dt * (1 + NEN_MASTERY.chargeSpeed * this.pScale())
+      nc.t += dt * (1 + NEN_MASTERY.chargeSpeed * this.pScale()) * (this.computed.mods.affixes.has('charge_boost') ? AFFIX_NUM.chargeSpeed : 1)
       a.t = nc.t
       const p = this.player
       const tier = nc.t >= 1.5 ? 3 : nc.t >= 0.9 ? 2 : nc.t >= 0.4 ? 1 : 0
@@ -2662,7 +2662,7 @@ export class Game implements AiCtx {
         if (this.blessT > 0) skill += HOLY.bless.skillAtk
         dmg *= 1 + skill
         if (spec.skillId === 'gatling') dmg *= mods.gatlingMul
-        if (spec.heavy && this.buffT > 0 && mods.affixes.has('overcharge')) dmg *= 1 + AFFIX_NUM.overcharge
+        if (spec.heavy && (this.buffT > 0 || this.bladeT > 0 || this.honorT > 0 || this.blessT > 0 || this.frenzyT > 0 || this.furyT > 0) && mods.affixes.has('overcharge')) dmg *= 1 + AFFIX_NUM.overcharge
       }
       if (this.mightT > 0) dmg *= 1 + HOLY.might.power
       // 职业被动伤害倍率（静态部分；叠层在命中后结算，见下方 proc 区）。
@@ -3742,6 +3742,7 @@ export class Game implements AiCtx {
     }
     if (!this.spend(SKILLS.hstrike.mp)) return
     this.startCd('hstrike', SKILLS.hstrike.cd)
+    this.maybeMissiles()
     this.action = {
       kind: 'kick',
       skillId: 'hstrike',
@@ -3767,7 +3768,7 @@ export class Game implements AiCtx {
       this.explode(x, p.z, HOLY.strike.radius, {
         coeff: HOLY.strike.coeff,
         element: 'light',
-        skillId: 'hstrike',
+        skillId: 'hstrike', heavy: true,
         launch: HOLY.strike.launch,
         knock: 36,
         hitstun: 0.5,
@@ -3897,6 +3898,7 @@ export class Game implements AiCtx {
     if ((this.cooldowns.hpillar ?? 0) > 0) return
     if (!this.spend(def.mp)) return
     this.startCd('hpillar', def.cd)
+    this.maybeMissiles()
     const p = this.player
     const radius = HOLY.pillar.radius
     let target: Actor | null = null
@@ -3926,7 +3928,7 @@ export class Game implements AiCtx {
         this.explode(x, z, radius, {
           coeff: HOLY.pillar.coeff,
           element: 'light',
-          skillId: 'hpillar',
+          skillId: 'hpillar', heavy: true,
           launch: 520,
           knock: 40,
           hitstop: 0.1,
@@ -3979,6 +3981,7 @@ export class Game implements AiCtx {
     if ((this.cooldowns[id] ?? 0) > 0) return
     if (!this.spend(def.mp)) return
     this.startCd(id, def.cd)
+    this.maybeMissiles()
     const p = this.player
     const orb = id === 'horb'
     this.bullets.push(
@@ -3992,7 +3995,7 @@ export class Game implements AiCtx {
         radius: orb ? 22 : 26,
         coeff: orb ? HOLY.orb.coeff : HOLY.cross.coeff,
         element: 'light',
-        skillId: id,
+        skillId: id, heavy: true,
         pierce: orb ? 1 : HOLY.cross.pierce,
         knock: orb ? 20 : 48,
         launch: orb ? 180 : 80,
@@ -4023,7 +4026,7 @@ export class Game implements AiCtx {
     this.explode(b.x, b.z, b.explodeR || HOLY.orb.radius, {
       coeff: b.coeff,
       element: 'light',
-      skillId: 'horb',
+      skillId: 'horb', heavy: true,
       launch: 360,
       knock: 28,
       hitstop: 0.08,
@@ -4186,6 +4189,7 @@ export class Game implements AiCtx {
     if (this.action && !this.action.cancelable) { this.buf = id; this.bufT = 0.35; return }
     if (!this.spend(def.mp)) return
     this.startCd(id, def.cd)
+    if (def.heavy) this.maybeMissiles()
     const p = this.player
     if (id === 'bfrenzy' || id === 'bfury' || id === 'bblood' || id === 'bdeath') {
       if (id === 'bfrenzy') this.frenzyT = BLOOD.frenzy.dur * this.computed.mods.frenzyDur
@@ -4397,7 +4401,7 @@ export class Game implements AiCtx {
     this.action = null
     const tier = nc.t >= 1.5 ? 3 : nc.t >= 0.9 ? 2 : nc.t >= 0.4 ? 1 : 0
     let dmg = [1, 1.25, 1.5, 1.8][tier]
-    const range = [1, 1.15, 1.32, 1.5][tier]
+    const range = [1, 1.15, 1.32, 1.5][tier] * this.rangeMul()
     if (tier >= 3) {
       // 气功精通：满蓄伤害额外提升；三花聚顶：满蓄释放凝聚一朵花。
       dmg *= 1 + NEN_MASTERY.fullChargeDmg * this.pScale()
@@ -4431,6 +4435,7 @@ export class Game implements AiCtx {
     }
     if (!this.spend(def.mp)) return
     this.startCd(id, def.cd)
+    if (def.heavy) this.maybeMissiles()
     const p = this.player
     if (id === 'nblade' || id === 'nwind' || id === 'norbit' || id === 'ntiger') {
       const ON = 9999
