@@ -2,7 +2,7 @@ import type { EquipSlot, SpecialId } from '../types'
 
 /**
  * 神话 / 无限品级与技能关联（协同）定义。
- * 神话：无套装，单件强力特效。无限：7 件全齐才激活套装效果。
+ * 神话：无套装，单件触发型形态特效。无限：毕业套装，单件属性最高，3/5/7 件阶梯属性 + 7 件套装级规则特效（与神话单件触发区分）。
  */
 
 export interface MythicDef {
@@ -70,7 +70,7 @@ export const INFINITY_VOID_PIECES: { slot: EquipSlot; name: string; icon: string
   { slot: 'ring', name: '无限·虚空指环', icon: 'infinity-void-ring', setId: INFINITY_VOID_SET_ID },
 ]
 export const INFINITY_VOID_DESC =
-  '无限·虚空套装（7/7 全齐激活）：冷却缩减 +25%，技能攻击力 +25%；技能命中时撕开虚空裂口追加 45% 伤害（1.6 秒内冷）。与原无限套各自计数。'
+  '无限·虚空套装（毕业套装，3/5/7 件阶梯激活）：3 件冷却缩减 +10%、技能攻击力 +10%；5 件冷却缩减 +18%、技能攻击力 +18%、移动速度 +8%、全部伤害 +8%；7 件冷却缩减 +25%、技能攻击力 +28%、全部伤害 +15%，并激活套装特效「虚空领域」：技能命中撕开持续 3 秒的虚空领域（4 秒内冷），把周围敌人吸向中心并持续切割，领域内敌人受到的伤害 +15%。与永恒套各自计数。'
 
 /** 制造消耗：神话/无限除碎片核心外，还需各地下城产出的特色材料。 */
 export interface CraftCost { shards: number; cores: number; stones: number; gold: number; ice: number; ember: number; void: number }
@@ -91,7 +91,7 @@ export function infinityCraftCost(piece: { setId?: string }): CraftCost {
 }
 
 export const INFINITY_DESC =
-  '无限套装（7/7 全齐激活）：全属性 +20%，技能攻击力 +35%，全部伤害 +30%。未集齐时无套装效果。'
+  '无限·永恒套装（毕业套装，3/5/7 件阶梯激活）：3 件全属性 +8%、技能攻击力 +12%；5 件全属性 +14%、技能攻击力 +22%、全部伤害 +15%；7 件全属性 +22%、技能攻击力 +38%、全部伤害 +30%，并激活套装特效「永恒回响」：技能命中积攒连锁（每层全部伤害 +3%，上限 10 层，跨房间不清零），满层时重置全部技能冷却并回复 50% 魔力，连锁回落至 5 层。'
 
 /** 技能关联：升级 source，每级给 target 伤害 +SYNERGY_PER_LV。 */
 export const SYNERGY_PER_LV = 0.03

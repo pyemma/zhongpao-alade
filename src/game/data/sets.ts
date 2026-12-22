@@ -17,6 +17,10 @@ export interface SetDef {
   name: string
   two: string
   three: string
+  /** 史诗防具套 5 件效果（DNF 式 5 件防具套）；普通 3 件套无此字段。 */
+  five?: string
+  /** 史诗套标记：掉落只在史诗品级出，制造页单独陈列。 */
+  epic?: boolean
   pieces: SetPiece[]
 }
 
@@ -191,7 +195,7 @@ export const SETS: SetDef[] = [
     three: '3件套：圣光技能命中时有概率降下小型审判光柱。',
     pieces: [
       { setId: 'judgment', classId: 'priest', slot: 'weapon', name: '审判之锤·裁决战锤', rarity: 'unique', flavor: '锤头里的圣光核心从未熄灭。', base: { patk: 98, intel: 22, skillAtk: 0.06 }, special: 'skill_explosion' },
-      { setId: 'judgment', classId: 'priest', slot: 'bracelet', name: '审判之锤·圣痕护腕', rarity: 'unique', flavor: '护腕内侧刻着审判祷言。', base: { patk: 20, critRate: 0.03, intel: 10 }, special: 'chain_lightning' },
+      { setId: 'judgment', classId: 'priest', slot: 'bracelet', name: '审判之锤·圣痕护腕', rarity: 'unique', flavor: '护腕内侧刻着审判祷言。', base: { patk: 12, critRate: 0.03, intel: 24 }, special: 'chain_lightning' },
       { setId: 'judgment', classId: 'priest', slot: 'ring', name: '审判之锤·天平指环', rarity: 'epic', flavor: '天平倾斜的那一刻，审判落下。', base: { critRate: 0.04, critDmg: 0.12, skillAtk: 0.05 }, special: 'execute' },
     ],
   },
@@ -202,9 +206,9 @@ export const SETS: SetDef[] = [
     two: `2件套：龙虎拳形态普攻伤害 +${Math.round((SET_NUM.tigerMul - 1) * 100)}%，攻击范围再 +20。`,
     three: '3件套：龙虎拳四连收尾的龙首追加一次念气爆发。',
     pieces: [
-      { setId: 'tigerstance', classId: 'nen', slot: 'weapon', name: '龙虎之势·虎啸臂铠', rarity: 'unique', flavor: '臂铠里封着一声虎啸，出拳即是咆哮。', base: { patk: 96, str: 20, critRate: 0.03 }, special: 'execute' },
-      { setId: 'tigerstance', classId: 'nen', slot: 'top', name: '龙虎之势·白金旗袍', rarity: 'unique', flavor: '白金纹路随念气流动而明灭。', base: { patk: 26, hp: 180, critRate: 0.02 }, special: 'crit_cdr' },
-      { setId: 'tigerstance', classId: 'nen', slot: 'bottom', name: '龙虎之势·青纹长裤', rarity: 'unique', flavor: '青纹如风，步法如虎。', base: { patk: 22, hp: 150, moveSpeed: 0.03 }, special: 'low_hp_sa' },
+      { setId: 'tigerstance', classId: 'nen', slot: 'weapon', name: '龙虎之势·虎啸臂铠', rarity: 'unique', flavor: '臂铠里封着一声虎啸，出拳即是咆哮。', base: { patk: 82, intel: 30, critRate: 0.03 }, special: 'execute' },
+      { setId: 'tigerstance', classId: 'nen', slot: 'top', name: '龙虎之势·白金旗袍', rarity: 'unique', flavor: '白金纹路随念气流动而明灭。', base: { patk: 14, intel: 18, hp: 180, critRate: 0.02 }, special: 'crit_cdr' },
+      { setId: 'tigerstance', classId: 'nen', slot: 'bottom', name: '龙虎之势·青纹长裤', rarity: 'unique', flavor: '青纹如风，步法如虎。', base: { patk: 12, intel: 16, hp: 150, moveSpeed: 0.03 }, special: 'low_hp_sa' },
     ],
   },
   {
@@ -214,9 +218,64 @@ export const SETS: SetDef[] = [
     two: `2件套：念力环绕伤害 +${Math.round((SET_NUM.orbitMul - 1) * 100)}%，环绕半径 +24。`,
     three: `3件套：狮子吼与聚念气功波伤害 +${Math.round((SET_NUM.nenHeavyMul - 1) * 100)}%，光之兵刃暴击率再 +8%。`,
     pieces: [
-      { setId: 'lightorbit', classId: 'nen', slot: 'bracelet', name: '光之环绕·念珠手环', rarity: 'unique', flavor: '念珠自行环绕手腕，像三颗小太阳。', base: { patk: 20, critRate: 0.03, intel: 10 }, special: 'chain_lightning' },
-      { setId: 'lightorbit', classId: 'nen', slot: 'necklace', name: '光之环绕·光之吊坠', rarity: 'unique', flavor: '吊坠里的光从不熄灭。', base: { patk: 18, skillAtk: 0.05, hp: 120 }, special: 'holy_shield' },
-      { setId: 'lightorbit', classId: 'nen', slot: 'ring', name: '光之环绕·聚念指环', rarity: 'epic', flavor: '聚念于一指，气功波因此更盛。', base: { critRate: 0.04, critDmg: 0.12, skillAtk: 0.05 }, special: 'execute' },
+      { setId: 'lightorbit', classId: 'nen', slot: 'bracelet', name: '光之环绕·念珠手环', rarity: 'unique', flavor: '念珠自行环绕手腕，像三颗小太阳。', base: { patk: 12, critRate: 0.03, intel: 24 }, special: 'chain_lightning' },
+      { setId: 'lightorbit', classId: 'nen', slot: 'necklace', name: '光之环绕·光之吊坠', rarity: 'unique', flavor: '吊坠里的光从不熄灭。', base: { patk: 10, intel: 18, skillAtk: 0.05, hp: 120 }, special: 'holy_shield' },
+      { setId: 'lightorbit', classId: 'nen', slot: 'ring', name: '光之环绕·聚念指环', rarity: 'epic', flavor: '聚念于一指，气功波因此更盛。', base: { critRate: 0.04, critDmg: 0.12, skillAtk: 0.05, intel: 16 }, special: 'execute' },
+    ],
+  },
+  // ── DNF 式史诗防具套（5 件：头肩/上衣/下装/腰带/鞋）──────────────────
+  // 强度定位：高于普通套装、低于神话单件与无限毕业套；效果模仿 DNF 史诗的
+  // 「核心技能强化 + 条件触发形态」模式（光之兵刃强化、重火器改良、祝福强化、低血爆发），文案原创。
+  {
+    id: 'epic_nen', classId: 'nen', name: '百花凌光', epic: true,
+    two: '2件套：智力 +30，技能攻击力 +5%。',
+    three: '3件套：光之兵刃/风之气息开启时伤害额外 +8%，蓄力速度 +25%（更快蓄满攒三花）。',
+    five: '5件套：全部伤害 +10%。满蓄释放时展开「念气罩」护盾（12% 生命），二觉消耗三花时每朵额外 +10% 伤害。',
+    pieces: [
+      { setId: 'epic_nen', classId: 'nen', slot: 'shoulder', name: '百花凌光·念气护肩', rarity: 'epic', flavor: '护肩上的念纹会在蓄力时一朵朵亮起。', base: { hp: 150, defense: 16, intel: 26 }, special: 'charge_boost' },
+      { setId: 'epic_nen', classId: 'nen', slot: 'top', name: '百花凌光·白金念袍', rarity: 'epic', flavor: '袍面绣着百花，念气过处花开。', base: { hp: 260, defense: 26, intel: 30, skillAtk: 0.05 }, special: 'holy_shield' },
+      { setId: 'epic_nen', classId: 'nen', slot: 'bottom', name: '百花凌光·青岚长裤', rarity: 'epic', flavor: '步法带风，裤脚的青纹从不静止。', base: { hp: 210, defense: 20, intel: 24, moveSpeed: 0.03 }, special: 'crit_cdr' },
+      { setId: 'epic_nen', classId: 'nen', slot: 'belt', name: '百花凌光·聚念腰带', rarity: 'epic', flavor: '腰带扣是一颗小小的念气核心。', base: { hp: 130, defense: 14, intel: 28, mp: 60 }, special: 'charge_boost' },
+      { setId: 'epic_nen', classId: 'nen', slot: 'shoes', name: '百花凌光·踏光布靴', rarity: 'epic', flavor: '踏过的地面会留下一瞬光痕。', base: { moveSpeed: 0.07, defense: 12, intel: 20 }, special: 'kill_heal' },
+    ],
+  },
+  {
+    id: 'epic_launcher', classId: 'launcher', name: '惊雷重火', epic: true,
+    two: '2件套：力量 +30，技能攻击力 +5%。',
+    three: '3件套：重火器技能攻击力 +12%，重火器冷却 -10%。',
+    five: '5件套：全部伤害 +10%。重火器命中时召唤追踪导弹追加爆炸（45% 伤害，4 秒内冷）。',
+    pieces: [
+      { setId: 'epic_launcher', classId: 'launcher', slot: 'shoulder', name: '惊雷重火·弹链肩甲', rarity: 'epic', flavor: '肩甲上缠着一整条备用弹链。', base: { hp: 170, defense: 20, str: 26 }, special: 'micro_missiles' },
+      { setId: 'epic_launcher', classId: 'launcher', slot: 'top', name: '惊雷重火·天界军装', rarity: 'epic', flavor: '天界军工的最高规格，防弹只是附带。', base: { hp: 280, defense: 30, str: 30, skillAtk: 0.05 }, special: 'low_hp_sa' },
+      { setId: 'epic_launcher', classId: 'launcher', slot: 'bottom', name: '惊雷重火·重装长裤', rarity: 'epic', flavor: '裤袋里永远有下一发炮弹。', base: { hp: 220, defense: 22, str: 24, atkSpeed: 0.03 }, special: 'crit_cdr' },
+      { setId: 'epic_launcher', classId: 'launcher', slot: 'belt', name: '惊雷重火·火控腰带', rarity: 'epic', flavor: '腰带上的火控芯片替你算好了提前量。', base: { hp: 140, defense: 16, str: 28, critRate: 0.02 }, special: 'overcharge' },
+      { setId: 'epic_launcher', classId: 'launcher', slot: 'shoes', name: '惊雷重火·推进军靴', rarity: 'epic', flavor: '后跳时靴跟的推进器会先替你动。', base: { moveSpeed: 0.07, defense: 14, str: 20 }, special: 'kill_heal' },
+    ],
+  },
+  {
+    id: 'epic_priest', classId: 'priest', name: '圣光裁决', epic: true,
+    two: '2件套：智力 +30，技能攻击力 +5%。',
+    three: '3件套：治疗量 +20%，守护徽章护盾量 +30%，荣誉祝福期间伤害 +8%。',
+    five: '5件套：全部伤害 +10%。圣光技能命中时降下裁决光柱追加伤害并获得护盾（3 秒内冷）。',
+    pieces: [
+      { setId: 'epic_priest', classId: 'priest', slot: 'shoulder', name: '圣光裁决·白银肩甲', rarity: 'epic', flavor: '肩甲上的十字会在祈祷时发热。', base: { hp: 180, defense: 22, intel: 26 }, special: 'holy_shield' },
+      { setId: 'epic_priest', classId: 'priest', slot: 'top', name: '圣光裁决·圣光胸甲', rarity: 'epic', flavor: '胸口的光核是整套铠甲的心脏。', base: { hp: 300, defense: 32, intel: 30, skillAtk: 0.05 }, special: 'thorns' },
+      { setId: 'epic_priest', classId: 'priest', slot: 'bottom', name: '圣光裁决·蓝纹战袍', rarity: 'epic', flavor: '战袍下摆的祈祷文一针一线都是祝福。', base: { hp: 230, defense: 24, intel: 24, mp: 70 }, special: 'kill_heal' },
+      { setId: 'epic_priest', classId: 'priest', slot: 'belt', name: '圣光裁决·圣纹腰带', rarity: 'epic', flavor: '腰带扣上刻着第一句祷言。', base: { hp: 150, defense: 18, intel: 28, mp: 50 }, special: 'holy_shield' },
+      { setId: 'epic_priest', classId: 'priest', slot: 'shoes', name: '圣光裁决·朝圣银靴', rarity: 'epic', flavor: '走过的路，黑暗会绕开。', base: { moveSpeed: 0.07, defense: 16, intel: 20 }, special: 'chain_lightning' },
+    ],
+  },
+  {
+    id: 'epic_berserker', classId: 'berserker', name: '血怒誓约', epic: true,
+    two: '2件套：力量 +30，技能攻击力 +5%。',
+    three: '3件套：血气技能伤害 +12%，攻击命中吸血 +2%。',
+    five: '5件套：全部伤害 +10%。生命低于 50% 时技能命中引发血爆追加伤害并吸血（3 秒内冷），暴走/狂暴之力持续 +20%。',
+    pieces: [
+      { setId: 'epic_berserker', classId: 'berserker', slot: 'shoulder', name: '血怒誓约·鬼神肩甲', rarity: 'epic', flavor: '肩甲上的鬼面会随怒气睁眼。', base: { hp: 180, defense: 18, str: 28 }, special: 'blood_drain' },
+      { setId: 'epic_berserker', classId: 'berserker', slot: 'top', name: '血怒誓约·敞怀血甲', rarity: 'epic', flavor: '甲胄敞着怀，伤口就是誓约的签名。', base: { hp: 290, defense: 26, str: 32, skillAtk: 0.05 }, special: 'low_hp_sa' },
+      { setId: 'epic_berserker', classId: 'berserker', slot: 'bottom', name: '血怒誓约·血纹重裤', rarity: 'epic', flavor: '血纹爬满裤腿，像活着的血管。', base: { hp: 230, defense: 20, str: 26, atkSpeed: 0.03 }, special: 'execute' },
+      { setId: 'epic_berserker', classId: 'berserker', slot: 'belt', name: '血怒誓约·锁链腰带', rarity: 'epic', flavor: '锁链锁住的是鬼手，不是腰。', base: { hp: 150, defense: 16, str: 30, critDmg: 0.06 }, special: 'blood_drain' },
+      { setId: 'epic_berserker', classId: 'berserker', slot: 'shoes', name: '血怒誓约·踏血重靴', rarity: 'epic', flavor: '靴底的花纹是干涸的血迹。', base: { moveSpeed: 0.07, defense: 14, str: 22 }, special: 'kill_heal' },
     ],
   },
 ]

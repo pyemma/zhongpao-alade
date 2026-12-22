@@ -1354,7 +1354,7 @@ function drawBeamFx(
   ctx.globalAlpha = 1
 }
 
-function drawBoom(ctx: CanvasRenderingContext2D, b: { x: number; z: number; r: number; life: number; max: number; color: string; style?: 'fire' | 'dome' | 'sun' | 'blast' }, cam: number): void {
+function drawBoom(ctx: CanvasRenderingContext2D, b: { x: number; z: number; r: number; life: number; max: number; color: string; style?: 'fire' | 'dome' | 'sun' | 'blast' | 'tornado' | 'seal' }, cam: number): void {
   const p = project(b.x, b.z, 0, cam)
   const k = 1 - b.life / b.max
   if (b.style === 'blast') {
@@ -1381,6 +1381,87 @@ function drawBoom(ctx: CanvasRenderingContext2D, b: { x: number; z: number; r: n
     ctx.beginPath()
     ctx.ellipse(0, 0, b.r * (0.3 + k * 1.05), b.r * (0.3 + k * 1.05), 0, 0, Math.PI * 2)
     ctx.stroke()
+    ctx.restore()
+    ctx.globalAlpha = 1
+    return
+  }
+  if (b.style === 'tornado') {
+    // 念帝旋天破：拔地而起的金色念气龙卷，螺旋带层层上卷，高度约大半屏。
+    const grow = Math.min(1, k * 3)
+    const fade = k > 0.75 ? 1 - (k - 0.75) / 0.25 : 1
+    const H = b.r * 1.55 * grow
+    ctx.save()
+    ctx.globalCompositeOperation = 'lighter'
+    for (let i = 0; i < 26; i++) {
+      const t = i / 25
+      const yy = p.gy - t * H
+      const w = b.r * (0.34 + t * 0.85) * (0.9 + 0.1 * Math.sin(k * 22 + i))
+      ctx.globalAlpha = fade * (0.2 - t * 0.09)
+      ctx.fillStyle = i % 3 ? '#ffd36a' : '#fff3bf'
+      ctx.beginPath()
+      ctx.ellipse(p.sx + Math.sin(k * 18 + t * 9) * b.r * 0.08, yy, w, Math.max(4, b.r * 0.075), 0, 0, Math.PI * 2)
+      ctx.fill()
+    }
+    // 螺旋光带
+    ctx.lineWidth = 5
+    for (let band = 0; band < 3; band++) {
+      ctx.strokeStyle = band === 1 ? '#9be7ff' : '#ffe9a8'
+      ctx.globalAlpha = fade * 0.75
+      ctx.beginPath()
+      for (let i = 0; i <= 40; i++) {
+        const t = i / 40
+        const ang = k * 26 + band * 2.1 + t * 11
+        const w = b.r * (0.36 + t * 0.9)
+        const xx = p.sx + Math.cos(ang) * w
+        const yy = p.gy - t * H + Math.sin(ang) * b.r * 0.07
+        if (i === 0) ctx.moveTo(xx, yy)
+        else ctx.lineTo(xx, yy)
+      }
+      ctx.stroke()
+    }
+    ctx.restore()
+    ctx.globalAlpha = 1
+    return
+  }
+  if (b.style === 'seal') {
+    // 念印幻流破：地面念印法阵，金（炎龙）青（青龙）双环 + 旋转符文刻度 + 莲瓣。
+    const grow = Math.min(1, k * 4)
+    const fade = k > 0.8 ? 1 - (k - 0.8) / 0.2 : 1
+    const R = b.r * grow
+    ctx.save()
+    ctx.translate(p.sx, p.gy)
+    ctx.scale(1, 0.42)
+    ctx.globalCompositeOperation = 'lighter'
+    ctx.globalAlpha = fade * 0.08
+    ctx.fillStyle = '#ffd36a'
+    ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.fill()
+    for (const [rr, col, lw] of [[1, '#ffd36a', 5], [0.86, '#9be7ff', 3], [0.62, '#ffe9a8', 4], [0.4, '#ffb7d5', 3]] as const) {
+      ctx.globalAlpha = fade * 0.9
+      ctx.strokeStyle = col
+      ctx.lineWidth = lw
+      ctx.beginPath(); ctx.arc(0, 0, R * rr, 0, Math.PI * 2); ctx.stroke()
+    }
+    // 旋转符文刻度
+    ctx.lineWidth = 4
+    for (let i = 0; i < 24; i++) {
+      const ang = (i / 24) * Math.PI * 2 + k * 2.4
+      ctx.strokeStyle = i % 2 ? '#9be7ff' : '#ffd36a'
+      ctx.globalAlpha = fade
+      ctx.beginPath()
+      ctx.moveTo(Math.cos(ang) * R * 0.88, Math.sin(ang) * R * 0.88)
+      ctx.lineTo(Math.cos(ang) * R * 0.99, Math.sin(ang) * R * 0.99)
+      ctx.stroke()
+    }
+    // 莲瓣
+    ctx.lineWidth = 3
+    ctx.strokeStyle = '#ffb7d5'
+    for (let i = 0; i < 8; i++) {
+      const ang = (i / 8) * Math.PI * 2 - k * 1.6
+      ctx.globalAlpha = fade * 0.85
+      ctx.beginPath()
+      ctx.ellipse(Math.cos(ang) * R * 0.5, Math.sin(ang) * R * 0.5, R * 0.2, R * 0.09, ang, 0, Math.PI * 2)
+      ctx.stroke()
+    }
     ctx.restore()
     ctx.globalAlpha = 1
     return

@@ -1,6 +1,7 @@
 export type Rarity = 'common' | 'advanced' | 'rare' | 'unique' | 'epic' | 'mythic' | 'infinite'
 
-export type EquipSlot = 'weapon' | 'top' | 'bottom' | 'shoes' | 'bracelet' | 'necklace' | 'ring'
+/** DNF 式 10 栏：武器 + 防具 5 件（头肩/上衣/下装/腰带/鞋）+ 首饰 3 件 + 辅助装备。魔法石/耳环为后续版本栏位，本作不设。 */
+export type EquipSlot = 'weapon' | 'shoulder' | 'top' | 'bottom' | 'belt' | 'shoes' | 'bracelet' | 'necklace' | 'ring' | 'sub'
 
 export type StatKey =
   | 'str'
@@ -343,7 +344,7 @@ export interface BoomFx {
   max: number
   color: string
   /** Optional paint style. Missing means the original shock ring. */
-  style?: 'fire' | 'dome' | 'sun' | 'blast'
+  style?: 'fire' | 'dome' | 'sun' | 'blast' | 'tornado' | 'seal'
 }
 
 export interface DecalFx {
@@ -395,18 +396,23 @@ export interface ActionState {
   /** 女气功蓄力倍率（释放时写入，点按为 1）。 */
   chargeDmg?: number
   chargeRange?: number
+  /** 二觉消耗的三花数（特效规模用）。 */
+  flowers?: number
 }
 
 export type Phase = 'town' | 'dungeon' | 'reward' | 'dead'
 
 export const SLOT_LABEL: Record<EquipSlot, string> = {
   weapon: '武器',
+  shoulder: '头肩',
   top: '上衣',
   bottom: '下装',
-  shoes: '战靴',
+  belt: '腰带',
+  shoes: '鞋',
   bracelet: '手镯',
   necklace: '项链',
   ring: '戒指',
+  sub: '辅助装备',
 }
 
 export const RARITY_LABEL: Record<Rarity, string> = {
@@ -446,7 +452,7 @@ export const STAT_LABEL: Record<StatKey, string> = {
 
 export const PCT_STATS: StatKey[] = ['critRate', 'critDmg', 'atkSpeed', 'moveSpeed', 'cdr', 'skillAtk']
 
-export const SLOT_ORDER: EquipSlot[] = ['weapon', 'top', 'bottom', 'shoes', 'bracelet', 'necklace', 'ring']
+export const SLOT_ORDER: EquipSlot[] = ['weapon', 'shoulder', 'top', 'bottom', 'belt', 'shoes', 'bracelet', 'necklace', 'ring', 'sub']
 
 export function emptyStats(): StatBlock {
   return {
