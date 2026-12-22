@@ -35,8 +35,8 @@ async function load(): Promise<void> {
   installGunner(await loadImage('/assets/gunner.png'))
 }
 
-const HERO = 160
-const HERO_AX = 80
+const HERO = 192
+const HERO_AX = 88
 const HERO_AY = 156
 
 /**
@@ -49,12 +49,12 @@ async function installHero(): Promise<boolean> {
   const names = ['idle', 'run', 'dash', 'jump', 'fall', 'fire', 'channel', 'hit', 'death', 'kick', 'bare'] as const
   let sheets: HTMLImageElement[]
   try {
-    sheets = await Promise.all(names.map((name) => loadImage(`/assets/player-v2/${name}.png`)))
+    sheets = await Promise.all(names.map((name) => loadImage(`/assets/player-v2/${name}.png?v=6`)))
   } catch {
     return false
   }
   const [idle, run, dash, jump, fall, fire, channel, hit, death, kick, bare] = sheets.map((img) =>
-    strip(img, HERO, img.width / HERO, { ax: HERO_AX, ay: HERO_AY }),
+    strip(img, HERO, img.width / HERO, { ax: HERO_AX, ay: HERO_AY }, 160),
   )
   registerRow('player.idle', idle)
   registerRow('player.run', run)
@@ -75,13 +75,18 @@ async function installHero(): Promise<boolean> {
   assets.register('player.run1', run[0])
   assets.register('player.run2', run[Math.min(2, run.length - 1)])
   bareAim.forEach((frame, i) => HANDS.set(`player.bare.${i}`, handPoint(frame)))
-  bareCharge.forEach((frame, i) => HANDS.set(`player.bareCharge.${i}`, handPoint(frame)))
+  // bareCharge 2-4 are channel copies with the railgun baked in, so
+  // handPoint measures the railgun muzzle (dx68) and the laser overlay would
+  // hang off its tip as a second gun. Pin those to the waist grip instead.
+  bareCharge.forEach((frame, i) =>
+    HANDS.set(`player.bareCharge.${i}`, i >= 2 ? { dx: -4, dy: 54 } : handPoint(frame)),
+  )
 
   const crown = Math.max(1, idle[0].ay - idle[0].top)
   LAUNCHER.scale = 148 / crown
   // Fire-pose cannon mouth, measured from the shared feet anchor.
-  LAUNCHER.muzzleX = 66
-  LAUNCHER.muzzleY = 111
+  LAUNCHER.muzzleX = 72
+  LAUNCHER.muzzleY = 70  // skill pose: waist-held, muzzle raised to horizontal
   LAUNCHER.crown = crown
 
   LOOPS['player.idle'] = { key: 'player.idle', n: idle.length, fps: 8 }

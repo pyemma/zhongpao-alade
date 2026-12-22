@@ -10,6 +10,7 @@ const SKILL_ICONS = [
   'nuke',
   'orb',
   'satellite',
+  'grenade',
   'buff',
   'hbasic',
   'hstrike',

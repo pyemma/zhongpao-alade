@@ -558,7 +558,7 @@ export class Game implements AiCtx {
   private heavyArm(): boolean {
     if (this.cannonFlash > 0) return true
     const id = this.action?.skillId
-    return id === 'gatling' || id === 'flame' || id === 'cannon' || id === 'laser' || id === 'orb'
+    return id === 'gatling' || id === 'flame' || id === 'cannon' || id === 'laser' || id === 'orb' || id === 'grenade'
   }
 
   playerSuper(): boolean {
@@ -1440,6 +1440,7 @@ export class Game implements AiCtx {
     else if (id === 'flame') this.beginFlame()
     else if (id === 'nuke') this.beginNuke()
     else if (id === 'satellite') this.beginSatellite()
+    else if (id === 'grenade') this.beginGrenade()
     else if (id === 'final') this.beginThird(id, true)
   }
 
@@ -1531,6 +1532,14 @@ export class Game implements AiCtx {
       allowMove: false,
       superArmor: true,
       shot: 0,
+    }
+    this.maybeMissiles()
+  }
+
+  private beginGrenade(): void {
+    this.action = {
+      kind: 'channel', skillId: 'grenade', t: 0, dur: TUNE.grenade.dur, step: 0, fired: false,
+      queue: false, cancelable: false, allowJump: false, allowMove: false, superArmor: true, shot: 0,
     }
     this.maybeMissiles()
   }
@@ -1973,6 +1982,30 @@ export class Game implements AiCtx {
       if (a.t >= a.dur) this.action = null
       return
     }
+    if (a.skillId === 'grenade' && a.kind === 'channel') {
+      const interval = TUNE.grenade.dur / TUNE.grenade.shots / this.atkMul()
+      while (a.shot < TUNE.grenade.shots && a.t >= a.shot * interval) {
+        const p = this.player
+        const dist = 190 + a.shot * 62
+        const flight = 0.62 + a.shot * 0.045
+        this.bullets.push(this.makeBullet({
+          kind: 'shell', x: p.x + p.facing * 46, z: p.z + rand(-14, 14), y: 88,
+          vx: p.facing * (dist / flight), vy: 0.5 * 1500 * flight - 88 / flight,
+          life: flight + 0.05, radius: 13, coeff: TUNE.grenade.coeff, element: 'fire',
+          skillId: 'grenade', heavy: true, explodeR: TUNE.grenade.radius,
+          knock: 120, launch: 380, hitstop: 0.05, shake: 0.34, hitstun: 0.3, burn: 2.5,
+        }))
+        p.x = clamp(p.x - p.facing * 5, 56, ROOM_W - 56)
+        this.recoilVis = 0.1
+        this.muzzle = 0.07
+        this.muzzleColor = '#ffb35a'
+        this.muzzleLen = 20
+        audio.grenade()
+        a.shot++
+      }
+      if (a.t >= a.dur) this.action = null
+      return
+    }
     if (a.skillId === 'flame' && a.kind === 'channel') {
       audio.setFlame(true)
       const step = TUNE.flame.dur / TUNE.flame.ticks
@@ -2251,6 +2284,21 @@ export class Game implements AiCtx {
         continue
       }
       if (b.kind === 'missile') this.steer(b, dt)
+      if (b.skillId === 'grenade') {
+        b.vy -= 1500 * dt
+        if (b.y <= 6 && b.vy < 0) {
+          this.explode(b.x, b.z, b.explodeR, {
+            coeff: b.coeff, element: 'fire', skillId: 'grenade', heavy: true,
+            launch: b.launch, knock: b.knock, hitstop: b.hitstop, shake: b.shake,
+            hitstun: b.hitstun, burn: b.burn,
+          })
+          this.booms.push({ x: b.x, z: b.z, r: b.explodeR, life: 0.34, max: 0.34, color: '#ff8a3a' })
+          this.dust(b.x, b.z, 6)
+          audio.explosion(false)
+          b.life = -1
+          continue
+        }
+      }
       b.x += b.vx * dt
       b.z += b.vz * dt
       b.y += b.vy * dt

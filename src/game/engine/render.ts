@@ -1667,6 +1667,11 @@ function drawCastFx(ctx: CanvasRenderingContext2D, g: Game, cam: number): void {
   if (g.bbq > 0) drawBbq(ctx, tip.x, tip.y, a.facing, g.bbq, g.buffT > 0)
   const gatling = act?.skillId === 'gatling' && act.kind === 'channel' ? heldMuzzle(ctx, 'gear.gatling', body * 0.94, tip.x, tip.y, a.facing) : null
   const flameGun = act?.skillId === 'flame' && act.kind === 'channel' ? heldMuzzle(ctx, 'gear.flame', body * 0.94, tip.x, tip.y, a.facing) : null
+  const grenadeGun = act?.skillId === 'grenade' && act.kind === 'channel' ? heldMuzzle(ctx, 'gear.grenade', body * 0.94, tip.x, tip.y - 10 * body, a.facing) : null
+  if (act?.skillId === 'grenade' && act.kind === 'channel' && g.muzzle > 0) {
+    const flash = grenadeGun ?? tip
+    drawStar(ctx, flash.x, flash.y, a.facing, 1.1)
+  }
   const laserGun =
     act?.skillId === 'laser' && (act.kind === 'charge' || act.kind === 'recoil')
       ? heldMuzzle(ctx, 'gear.laser', body * 0.94, tip.x, tip.y, a.facing)

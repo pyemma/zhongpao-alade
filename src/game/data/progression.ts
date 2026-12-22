@@ -133,6 +133,7 @@ export const SYNERGIES: Record<string, Synergy[]> = {
     { source: 'flame', target: 'nuke' },
     { source: 'orb', target: 'laser' },
     { source: 'kick', target: 'basic' },
+    { source: 'cannon', target: 'grenade' },
   ],
   nen: [
     { source: 'ntiger', target: 'nbasic' },
