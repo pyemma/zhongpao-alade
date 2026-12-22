@@ -7,7 +7,7 @@ import { ANTON_GREED_COST, ANTON_GREED_DESC, ANTON_GREED_PIECES, ANTON_MAGIC_DES
 import { displayName, dismantleYield, enhanceCost, iconFor, itemStats, rerollCost, randomSpecial } from '../game/data/items'
 import { DUNGEONS } from '../game/data/dungeons'
 import { BLOOD, ELEMENT_LABEL, HOLY, SKILLS } from '../game/data/skills'
-import { NEN_MASTERY, PASSIVES, SANHUA, passiveScale } from '../game/data/passives'
+import { NEN_MASTERY, PASSIVES, PASSIVE_LV_MAX, PASSIVE_LV_STEP, SANHUA, passiveLevelMul, passiveScale, sanhuaStats } from '../game/data/passives'
 import { api } from '../game/engine/api'
 import { computeStats, estimateSkillDamage, magicPower, nenCastSpeed, nenChargeSpeed, NEN_HYBRID_SHARE } from '../game/engine/stats'
 import { controlHelp, labelFor } from '../game/engine/input'
@@ -136,8 +136,8 @@ export function Town({ initialTab }: { initialTab: Tab }) {
             {profile.classId === 'nen' && (
               <>
                 <li>魔法攻击 {Math.round(magicPower(stats.stats))}</li>
-                <li>释放速度 +{Math.round(nenCastSpeed(stats.stats) * 100)}%（智力，三花每朵再 +8%）</li>
-                <li>蓄力速度 +{Math.round(((1 + NEN_MASTERY.chargeSpeed * passiveScale(profile.level) + nenChargeSpeed(stats.stats) + (stats.mods.epicNen >= 3 ? 0.25 : 0)) * (stats.mods.affixes.has('charge_boost') ? AFFIX_NUM.chargeSpeed : 1) - 1) * 100)}%（含气功精通{stats.mods.epicNen >= 3 ? '、百花凌光3件' : ''}{stats.mods.affixes.has('charge_boost') ? '、蓄能核心' : ''}）</li>
+                <li>释放速度 +{Math.round(nenCastSpeed(stats.stats) * 100)}%（智力，三花每朵再 +{Math.round(sanhuaStats(profile.passiveLevel('p_sanhua')).castSpeedPerFlower * 100)}%）</li>
+                <li>蓄力速度 +{Math.round(((1 + NEN_MASTERY.chargeSpeed * passiveScale(profile.level) * passiveLevelMul(profile.passiveLevel('p_nen_mastery')) + nenChargeSpeed(stats.stats) + (stats.mods.epicNen >= 3 ? 0.25 : 0)) * (stats.mods.affixes.has('charge_boost') ? AFFIX_NUM.chargeSpeed : 1) - 1) * 100)}%（含气功精通{stats.mods.epicNen >= 3 ? '、百花凌光3件' : ''}{stats.mods.affixes.has('charge_boost') ? '、蓄能核心' : ''}）</li>
               </>
             )}
           </ul>
@@ -474,18 +474,32 @@ function SkillBook({ stats }: { stats: ReturnType<typeof profile.stats> }) {
     <div className="skill-book">
       <div className="skill-points">
         <b>技能点：{left}</b>
-        <span>（每升 1 级 +2 点，等级里程碑另赠 +{milestonePoints(profile.level)} 点{nextMilestone(profile.level) ? `，下一档 Lv.${nextMilestone(profile.level)!.level} 再 +${nextMilestone(profile.level)!.points} 点` : ''}；技能每级伤害 +{Math.round(SKILL_LV_DMG * 100)}%，上限 {SKILL_LV_MAX} 级；关联技能每级给目标 +{Math.round(SYNERGY_PER_LV * 100)}%）</span>
+        <span>（每升 1 级 +2 点，等级里程碑另赠 +{milestonePoints(profile.level)} 点{nextMilestone(profile.level) ? `，下一档 Lv.${nextMilestone(profile.level)!.level} 再 +${nextMilestone(profile.level)!.points} 点` : ''}；技能每级伤害 +{Math.round(SKILL_LV_DMG * 100)}%，上限 {SKILL_LV_MAX} 级；被动 1 级免费、可升至 {PASSIVE_LV_MAX} 级（每级效果 +{Math.round(PASSIVE_LV_STEP * 100)}%，与主动共用技能点）；关联技能每级给目标 +{Math.round(SYNERGY_PER_LV * 100)}%）</span>
         <button type="button" onClick={() => { clickSound(); profile.resetSkills() }}>重置加点</button>
       </div>
       {passives.length > 0 && (
         <section className="passive-book">
-          <h4>职业被动（自动生效，数值随角色等级成长）</h4>
-          {passives.map((ps) => (
-            <article key={ps.id} className="passive-row">
-              <b>{ps.name}</b>
-              <p>{ps.desc(profile.level)}</p>
-            </article>
-          ))}
+          <h4>职业被动（1 级免费自带，可消耗技能点升级；数值另随角色等级成长）</h4>
+          {passives.map((ps) => {
+            const plv = profile.passiveLevel(ps.id)
+            return (
+              <article key={ps.id} className="passive-row">
+                <header>
+                  <b>{ps.name}</b>
+                  <span>Lv.{plv}/{PASSIVE_LV_MAX}</span>
+                  <button
+                    type="button"
+                    disabled={left <= 0 || plv >= PASSIVE_LV_MAX}
+                    onClick={() => { clickSound(); profile.upgradePassive(ps.id) }}
+                  >
+                    {plv >= PASSIVE_LV_MAX ? '已满级' : '升级 +'}
+                  </button>
+                </header>
+                <p>{ps.desc(profile.level, plv)}</p>
+                {plv < PASSIVE_LV_MAX && <p className="meta">下一级：{ps.desc(profile.level, plv + 1)}</p>}
+              </article>
+            )
+          })}
         </section>
       )}
       <p className="meta dmg-note">
@@ -501,10 +515,10 @@ function SkillBook({ stats }: { stats: ReturnType<typeof profile.stats> }) {
         const next = lv < SKILL_LV_MAX ? estimateSkillDamage(profile.classId, stats, { ...levels, [id]: lv + 1 }, id, profile.level) : null
         const extra: string[] = []
         if (id === 'nroar' || id === 'nwave') {
-          const full = 1.8 * (1 + NEN_MASTERY.fullChargeDmg * passiveScale(profile.level))
+          const full = 1.8 * (1 + NEN_MASTERY.fullChargeDmg * passiveScale(profile.level) * passiveLevelMul(profile.passiveLevel('p_nen_mastery')))
           extra.push(`满蓄约 ${Math.round(cur.max * full)}（含气功精通，另凝聚一朵三花）`)
         }
-        if (id === 'nsky') extra.push(`三花全满（${SANHUA.maxFlowers} 朵）约 ${Math.round(cur.max * (1 + SANHUA.maxFlowers * (SANHUA.skyDmgPerFlower + (stats.mods.epicNen >= 5 ? 0.1 : 0))))}${stats.mods.epicNen >= 5 ? '（含百花5件每朵额外+10%）' : ''}`)
+        if (id === 'nsky') extra.push(`三花全满（${SANHUA.maxFlowers} 朵）约 ${Math.round(cur.max * (1 + SANHUA.maxFlowers * (sanhuaStats(profile.passiveLevel('p_sanhua')).skyDmgPerFlower + (stats.mods.epicNen >= 5 ? 0.1 : 0))))}${stats.mods.epicNen >= 5 ? '（含百花5件每朵额外+10%）' : ''}`)
         if (id === 'ntiger') extra.push('开启后普攻四连总伤')
         if (id === 'norbit') extra.push('每跳伤害')
         const bv = buffValue(id)

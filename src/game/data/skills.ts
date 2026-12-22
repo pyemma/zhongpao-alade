@@ -14,6 +14,7 @@ export const TUNE = {
   nuke: { coeff: 4.7, radius: 118, delay: 0.52 },
   orb: { min: 1.7, max: 4.35, charge: 0.8, pull: 86 },
   satellite: { ticks: 20, coeff: 0.4, dur: 4.6, cast: 0.4 },
+  final: { coeff: 19, radius: 430, cd: 75, mp: 150 },
   buff: { skillAtk: 0.22, crit: 0.12, dur: 16, cd: 30 },
 }
 
@@ -34,6 +35,7 @@ export const HOLY = {
   might: { crit: 0.16, power: 0.14, dur: 12, cd: 16, mp: 18 },
   aura: { basic: 0.28, regen: 0.035, dur: 16, cd: 16, mp: 18 },
   honor: { patk: 48, str: 46, intel: 46, dur: 20, cd: 24 },
+  judge: { coeff: 17, radius: 440, cd: 75, mp: 140 },
 }
 
 /** Berserker numbers. Blood skills trade safety for speed, super armor and lifesteal. */
@@ -51,6 +53,7 @@ export const BLOOD = {
   bloodlust: { power: 0.16, lifesteal: 0.045, dur: 14, cd: 18, mp: 16 },
   death: { heal: 0.3, shield: 0.24, dur: 8, cd: 22, mp: 20 },
   crash: { coeff: 7.6, radius: 224, cd: 16, mp: 64 },
+  doom: { coeff: 19, radius: 400, cd: 70, mp: 90 },
 }
 
 /** Female nen master numbers. Light-element fists, orbiting orbs, one huge wave. */
@@ -65,7 +68,7 @@ export const NEN = {
   wave: { coeff: 11.5, charge: 0.95, cd: 22, mp: 72 },
   blade: { power: 0.22, crit: 0.12, dur: 0, cd: 1, mp: 22 },
   wind: { move: 0.26, atk: 0.2, dur: 0, cd: 1, mp: 16 },
-  lotus: { coeff: 13.5, radius: 340, cd: 24, mp: 80 },
+  lotus: { coeff: 32, radius: 460, cd: 75, mp: 140 },
   sky: { coeff: 14.5, radius: 330, charge: 0.85, cd: 30, mp: 84 },
 }
 
@@ -337,13 +340,16 @@ export const SKILLS: Record<string, SkillDef> = {
   bcrash: { id:'bcrash', name:'崩山裂地斩', detail:'高高跃起后以巨剑崩裂大地，血气岩浆从裂缝中喷涌，范围内的敌人被击飞。霸体。', mp:BLOOD.crash.mp, cd:BLOOD.crash.cd, cast:'instant', element:'phys', heavy:true, coeff:BLOOD.crash.coeff },
   nbasic: { id:'nbasic', name:'念气连打', detail:'【百分比85%+固伤15%】掌、掌、双掌推、旋风踢四连击，每一击都向前压步。开启【光之兵刃】后拳脚附带光属性念气，伤害与暴击提高。', mp:0, cd:0, cast:'basic', element:'light', heavy:false, coeff:NEN.basic[3] },
   ntiger: { id:'ntiger', name:'龙虎拳', detail:'【百分比85%+固伤15%】持续型增益（开关）：开启后普攻化作龙虎拳，拳头附带巨大虎头/龙首念气，普攻伤害 +45%、攻击范围大幅增加。再按一次关闭，死亡时消失。', mp:NEN.tiger.mp, cd:NEN.tiger.cd, cast:'buff', element:'light', heavy:false, coeff:NEN.tiger.coeff },
-  nlotus: { id:'nlotus', name:'念印幻流破', detail:'【百分比15%+固伤85%】三觉主动（100级）：真·念帝结念印召唤双龙幻流，双龙盘旋焚毁周围后与念帝合力打出天地开辟的最后一击。双段伤害，霸体。点按即放（不可蓄力）。', mp:NEN.lotus.mp, cd:NEN.lotus.cd, cast:'instant', element:'light', heavy:true, coeff:NEN.lotus.coeff },
+  nlotus: { id:'nlotus', name:'念印幻流破', detail:'【百分比15%+固伤85%】三觉主动（100级）：将意志注入天地之灵幻化双龙——天空之意幻生青龙、大地之意幻生炎龙，双龙盘旋焚毁大半屏后与念帝合力打出天地开辟的最后一击，总伤约为二觉的 2.2 倍。全程无敌，点按即放（不可蓄力）。冷却 75 秒。', mp:NEN.lotus.mp, cd:NEN.lotus.cd, cast:'instant', element:'light', heavy:true, coeff:NEN.lotus.coeff },
   nroar: { id:'nroar', name:'狮子吼', detail:'【百分比75%+固伤25%】以念气发出狮吼冲击波，震飞并眩晕周围所有敌人。被围时的解围神技，霸体。可蓄力：按住蓄力松开释放，满蓄伤害 ×1.8、范围 ×1.5，并凝聚一朵三花。', mp:NEN.roar.mp, cd:NEN.roar.cd, cast:'instant', element:'light', heavy:true, coeff:NEN.roar.coeff },
   norbit: { id:'norbit', name:'念力环绕', detail:'【百分比30%+固伤70%】持续型增益（开关）：三枚念气珠环绕自身，持续灼伤靠近的敌人，直到再次按下关闭或死亡。贴身打连招时收益最高。', mp:NEN.orbit.mp, cd:NEN.orbit.cd, cast:'buff', element:'light', heavy:false, coeff:NEN.orbit.coeff },
   nwave: { id:'nwave', name:'聚念气功波', detail:'【百分比25%+固伤75%】最终大招：聚气后双掌推出龙形念气洪流，贯穿全屏、毁灭沿途一切。可蓄力：按住 F 蓄力、松开释放（原聚气动画保留），满蓄伤害 ×1.8、光束更宽并凝聚一朵三花；蓄力期间霸体，蓄满自动释放。', mp:NEN.wave.mp, cd:NEN.wave.cd, cast:'charge', element:'light', heavy:true, coeff:NEN.wave.coeff },
   nblade: { id:'nblade', name:'光之兵刃', detail:'持续型增益（开关）：光属性念气缠绕双拳，攻击力与暴击率提高，普攻附带光爆，直到再次按下关闭或死亡。', mp:NEN.blade.mp, cd:NEN.blade.cd, cast:'buff', element:'light', heavy:false, coeff:0 },
   nwind: { id:'nwind', name:'风之气息', detail:'持续型增益（开关）：风之气息加身，移动速度与攻击速度大幅提高，直到再次按下关闭或死亡。', mp:NEN.wind.mp, cd:NEN.wind.cd, cast:'buff', element:'light', heavy:false, coeff:0 },
   nsky: { id:'nsky', name:'念帝旋天破', detail:'【百分比20%+固伤80%】二觉爆发：跃起将念气凝聚成巨型念气球后引爆，旋天冲击波席卷全屏，范围内的敌人被多次重创并击飞。点按即放（不可蓄力）；释放时自动消耗全部三花，每朵使伤害 +25%、范围 +12%。', mp:NEN.sky.mp, cd:NEN.sky.cd, cast:'instant', element:'light', heavy:true, coeff:NEN.sky.coeff },
+  final: { id:'final', name:'制胜·最终兵器', detail:'三觉主动（100级）：展开机动装甲 Pandora 的最终决战模式——多管火箭弹覆盖前方，火神炮扫射推进，最后切换激光炮模式给予毁灭一击。全程无敌，范围大半屏。冷却 75 秒。', mp:TUNE.final.mp, cd:TUNE.final.cd, cast:'instant', element:'fire', heavy:true, coeff:TUNE.final.coeff },
+  hjudge: { id:'hjudge', name:'最后的审判', detail:'三觉主动（100级）：神之光与雷米迪亚的力量突破天际，圣光十字与审判光柱接连落下，最后以圣座之光终结一切，并为自身回复生命、获得护盾。全程无敌，范围大半屏。冷却 75 秒。', mp:HOLY.judge.mp, cd:HOLY.judge.cd, cast:'instant', element:'light', heavy:true, coeff:HOLY.judge.coeff },
+  bdoom: { id:'bdoom', name:'血魔极道：灭世', detail:'三觉主动（100级）：抑制卡赞综合征变身血魔，自动追踪最强敌人连续斩击压制，最后拔出血剑对周围所有敌人造成毁灭攻击并附加出血。全程无敌。冷却 70 秒。', mp:BLOOD.doom.mp, cd:BLOOD.doom.cd, cast:'instant', element:'phys', heavy:true, coeff:BLOOD.doom.coeff },
 }
 
 export const SKILL_ORDER = [
@@ -357,6 +363,7 @@ export const SKILL_ORDER = [
   'orb',
   'satellite',
   'buff',
+  'final',
 ] as const
 
 export const ELEMENT_LABEL: Record<string, string> = {

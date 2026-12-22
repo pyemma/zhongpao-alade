@@ -14,10 +14,11 @@ export const PRIEST_SKILLS = [
   'haura',
   'hhonor',
   'hbless',
+  'hjudge',
 ] as const
 
 export const BERSERKER_SKILLS = [
-  'bbasic','bmountain','bcross','bhand','brage','bblade','bfury','bblood','bdeath','bcrash','bfrenzy',
+  'bbasic','bmountain','bcross','bhand','brage','bblade','bfury','bblood','bdeath','bcrash','bfrenzy','bdoom',
 ] as const
 
 export const NEN_SKILLS = ['nbasic','ntiger','nlotus','nroar','norbit','nwave','nblade','nwind','nsky'] as const

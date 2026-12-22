@@ -4,7 +4,7 @@ import { applyAssetOverrides } from '../assets/overrides'
 import { skillDamageMul } from '../data/progression'
 import {
   AMMO_REFINE, BLOOD_AWAKEN, BLOOD_TIDE, FURY_HEART, HEAVY_MASTERY, HOLY_AEGIS,
-  JUDGMENT_LIGHT, NEN_AFFINITY, NEN_MASTERY, PIETY, SANHUA, SUPPRESSION, passiveScale,
+  JUDGMENT_LIGHT, NEN_AFFINITY, NEN_MASTERY, PIETY, SANHUA, SUPPRESSION, passiveLevelMul, passiveScale, sanhuaStats,
 } from '../data/passives'
 import { audio } from '../audio/Synth'
 import {
@@ -483,8 +483,8 @@ export class Game implements AiCtx {
       if (n > 1) return `nen.channel.${Math.min(n - 1, Math.floor(clamp(a.t / 1.5, 0, 0.999) * n))}`
       return 'nen.channel'
     }
-    if (a && ['kick','hstrike','hbasic','hpillar','hcross','horb','bbasic','bmountain','bcross','bhand','brage','bblade','bcrash','nbasic','nlotus','nroar','nwave','nsky'].includes(a.skillId)) {
-      const heavy = (body === 'priest' && ['hstrike','hpillar','hcross','horb'].includes(a.skillId)) || ((body === 'berserker' || body === 'berserkerDual') && ['bmountain','brage','bcrash'].includes(a.skillId)) || (body === 'nen' && ['ntiger','nroar'].includes(a.skillId))
+    if (a && ['kick','hstrike','hbasic','hpillar','hcross','horb','bbasic','bmountain','bcross','bhand','brage','bblade','bcrash','nbasic','nlotus','nroar','nwave','nsky','final','hjudge','bdoom'].includes(a.skillId)) {
+      const heavy = (body === 'priest' && ['hstrike','hpillar','hcross','horb','hjudge'].includes(a.skillId)) || ((body === 'berserker' || body === 'berserkerDual') && ['bmountain','brage','bcrash','bdoom'].includes(a.skillId)) || (body === 'nen' && ['ntiger','nroar'].includes(a.skillId))
       if (body === 'nen' && a.skillId === 'nbasic') {
         const u = clamp(a.t / Math.max(0.01, a.dur), 0, 0.999)
         const row = this.tigerT > 0 && assets.has('nenTiger.kick.0') ? 'nenTiger.kick' : 'nen.kick'
@@ -580,9 +580,9 @@ export class Game implements AiCtx {
     return profile.classId === 'nen'
   }
 
-  /** 被动数值成长倍率（随角色等级）。 */
-  private pScale(): number {
-    return passiveScale(profile.level)
+  /** 被动数值倍率：角色等级缩放 × 该被动加点等级倍率（Lv.1 = 历史效果）。 */
+  private pScale(passiveId: string): number {
+    return passiveScale(profile.level) * passiveLevelMul(profile.passiveLevel(passiveId))
   }
 
   /** HUD 被动状态条：只显示当前职业且有层数/花朵的被动。 */
@@ -679,10 +679,10 @@ export class Game implements AiCtx {
   private onPlayerHitPassives(): void {
     const p = this.player
     // 被动·圣光庇护：受击概率护盾+治疗。
-    if (this.isPriest() && p.hp > 0 && this.passive.aegisIcd <= 0 && Math.random() < HOLY_AEGIS.chance * this.pScale()) {
+    if (this.isPriest() && p.hp > 0 && this.passive.aegisIcd <= 0 && Math.random() < HOLY_AEGIS.chance * this.pScale('p_holy_aegis')) {
       this.passive.aegisIcd = HOLY_AEGIS.icd
-      this.shield = Math.max(this.shield, Math.round(p.maxHp * HOLY_AEGIS.shieldRatio * this.pScale()))
-      p.hp = Math.min(p.maxHp, p.hp + p.maxHp * HOLY_AEGIS.healRatio * this.pScale())
+      this.shield = Math.max(this.shield, Math.round(p.maxHp * HOLY_AEGIS.shieldRatio * this.pScale('p_holy_aegis')))
+      p.hp = Math.min(p.maxHp, p.hp + p.maxHp * HOLY_AEGIS.healRatio * this.pScale('p_holy_aegis'))
       this.floatText(p.x, p.z, p.y + 88, '圣光庇护', '#fff3bf', 16)
       this.stamp('ring', p.x, p.z, p.y + 48, 0.55, 1.1, true, 1)
     }
@@ -1437,6 +1437,81 @@ export class Game implements AiCtx {
     else if (id === 'flame') this.beginFlame()
     else if (id === 'nuke') this.beginNuke()
     else if (id === 'satellite') this.beginSatellite()
+    else if (id === 'final') this.beginThird(id, true)
+  }
+
+
+  /** 三觉（100级）：长冷却真大招，全程无敌，多段+终结一击，总伤约二觉/原大招的 2 倍以上。 */
+  private beginThird(id: string, prepaid = false): void {
+    const p = this.player
+    if (!prepaid) {
+      const def = SKILLS[id]
+      if ((this.cooldowns[id] ?? 0) > 0) return
+      if (!this.spend(def.mp)) return
+      this.startCd(id, def.cd)
+      if (def.heavy) this.maybeMissiles()
+    }
+    const dur = 2.4
+    p.invuln = Math.max(p.invuln, dur)
+    p.saTimer = Math.max(p.saTimer, dur)
+    this.floatText(p.x, p.z, p.y + 104, SKILLS[id].name, id === 'bdoom' ? '#ff5a4a' : '#ffd36a', 20)
+    this.flash = Math.max(this.flash, 0.45)
+    audio.awaken()
+    this.action = { kind: 'recoil', skillId: id, t: 0, dur, step: 0, fired: false, queue: false, cancelable: false, allowJump: false, allowMove: false, superArmor: true, shot: 0 }
+  }
+
+  private tickThird(a: ActionState, dt: number): void {
+    const p = this.player
+    const id = a.skillId
+    const cfg = id === 'final' ? TUNE.final : id === 'hjudge' ? HOLY.judge : BLOOD.doom
+    const ticks = id === 'final' ? 12 : id === 'hjudge' ? 8 : 9
+    // 狂战三觉：追踪最强敌人连续斩击（原版自动跟踪+压制）
+    if (id === 'bdoom' && a.shot < ticks - 1) {
+      let target: Actor | null = null
+      for (const e of this.actors) if (!e.dead && e.team === 'enemy' && (!target || e.maxHp > target.maxHp)) target = e
+      if (target) {
+        p.x = clamp(p.x + clamp(target.x - p.facing * 70 - p.x, -520 * dt, 520 * dt), 56, ROOM_W - 56)
+        p.z += clamp(target.z - p.z, -260 * dt, 260 * dt)
+        p.facing = target.x >= p.x ? 1 : -1
+      }
+    }
+    const tickAt = (shot: number) => (shot < ticks - 1 ? 0.25 + shot * (1.55 / (ticks - 1)) : 2.05)
+    while (a.shot < ticks && a.t >= tickAt(a.shot)) {
+      const last = a.shot === ticks - 1
+      const frac = last ? 0.4 : 0.6 / (ticks - 1)
+      const cx = id === 'bdoom' ? p.x + p.facing * 60 : clamp(p.x + p.facing * (id === 'final' ? 190 : 0), 80, ROOM_W - 80)
+      const radius = last ? cfg.radius : cfg.radius * (0.45 + 0.5 * (a.shot / ticks))
+      this.explode(cx, p.z, radius, {
+        coeff: cfg.coeff * frac, element: id === 'final' ? 'fire' : id === 'hjudge' ? 'light' : 'phys',
+        skillId: id, heavy: true, knock: last ? 460 : 160, launch: last ? 720 : 300,
+        hitstun: last ? 0.9 : 0.55, hitstop: last ? 0.2 : 0.05, shake: last ? 1.4 : 0.55,
+        burn: id === 'bdoom' ? 5 : id === 'final' ? 3.5 : 0, pierceSa: last,
+      })
+      if (id === 'final') {
+        // 火箭覆盖→火神炮扫射→激光终结
+        this.booms.push({ x: cx, z: p.z, r: radius, life: 0.5, max: 0.5, color: last ? '#ffe9a8' : '#ff8a3a' })
+        if (a.shot >= ticks - 4) this.beams.push({ x: p.x + p.facing * 40, z: p.z, y: p.y + 52, len: ROOM_W, dir: p.facing, thick: last ? 120 : 64, life: 0.24, max: 0.24, color: '#9be7ff', tx: p.x, tz: p.z, vertical: false, style: 'nenbeam' })
+        for (let i = 0; i < 10; i++) this.fx({ x: cx + rand(-radius, radius) * 0.8, z: p.z + rand(-40, 40), y: rand(10, 260), vx: rand(-160, 160), vy: rand(40, 320), color: i % 3 ? '#ff8a3a' : '#ffd36a', life: rand(0.35, 0.8), size: 4 })
+      } else if (id === 'hjudge') {
+        this.beams.push({ x: cx + rand(-radius, radius) * 0.55, z: p.z + rand(-30, 30), y: 0, len: last ? 460 : 340, dir: 1, thick: last ? 90 : 44, life: 0.55, max: 0.55, color: '#fff6d0', tx: cx, tz: p.z, vertical: true, style: 'judgment' })
+        this.stamp('ring', p.x, p.z, p.y + 46, 0.6, 1.4 + a.shot * 0.16, true, p.facing)
+        if (last) {
+          const heal = Math.round(p.maxHp * 0.2)
+          p.hp = Math.min(p.maxHp, p.hp + heal)
+          this.shield = Math.max(this.shield, Math.round(p.maxHp * 0.25))
+          this.guardT = Math.max(this.guardT, 10)
+          this.floatText(p.x, p.z, p.y + 96, `圣座庇护 +${heal}`, '#8dffb0', 17)
+        }
+      } else {
+        this.stamp(a.shot % 2 ? 'blood-cross-v' : 'blood-cross-h', cx, p.z, p.y + 66, 0.4, last ? 1.7 : 1.05, true, p.facing)
+        this.stamp('blood-eruption', cx, p.z, 0, 0.55, last ? 1.5 : 0.9, false, p.facing)
+        if (last) this.decals.push({ kind: 'scorch', x: cx, z: p.z, rx: cfg.radius * 0.85, life: 5.5, max: 5.5, color: '#8f0f22' })
+      }
+      if (last) { this.flash = Math.max(this.flash, 0.8); audio.explosion(true) }
+      else if (a.shot === 0) audio.explosion(true)
+      a.shot++
+    }
+    if (a.t >= a.dur) this.action = null
   }
 
   private beginGatling(): void {
@@ -1736,7 +1811,7 @@ export class Game implements AiCtx {
       // 女气功蓄力：站定霸体，念气汇聚；三档 0.4/0.9/1.5s，满蓄自动释放。
       const nc = this.nenCharge
       // 气功精通 + 智力：蓄力速度提升（档位阈值不变，更快到达）。
-      nc.t += dt * (1 + NEN_MASTERY.chargeSpeed * this.pScale() + nenChargeSpeed(this.computed.stats) + (this.computed.mods.epicNen >= 3 ? 0.25 : 0)) * (this.computed.mods.affixes.has('charge_boost') ? AFFIX_NUM.chargeSpeed : 1)
+      nc.t += dt * (1 + NEN_MASTERY.chargeSpeed * this.pScale('p_nen_mastery') + nenChargeSpeed(this.computed.stats) + (this.computed.mods.epicNen >= 3 ? 0.25 : 0)) * (this.computed.mods.affixes.has('charge_boost') ? AFFIX_NUM.chargeSpeed : 1)
       a.t = nc.t
       const p = this.player
       const tier = nc.t >= 1.5 ? 3 : nc.t >= 0.9 ? 2 : nc.t >= 0.4 ? 1 : 0
@@ -1781,10 +1856,11 @@ export class Game implements AiCtx {
       return
     }
     // 释放速度：三花每朵 +8%，智力每 10 点 +1%（上限 +35%），叠加加速技能动作计时。
-    a.t += dt * (this.isNen() && a.skillId.startsWith('n') && a.skillId !== 'nbasic' ? 1 + this.nenFlowers * SANHUA.castSpeedPerFlower + nenCastSpeed(this.computed.stats) : 1)
+    a.t += dt * (this.isNen() && a.skillId.startsWith('n') && a.skillId !== 'nbasic' ? 1 + this.nenFlowers * sanhuaStats(profile.passiveLevel('p_sanhua')).castSpeedPerFlower + nenCastSpeed(this.computed.stats) : 1)
     if (a.kind === 'basic' && a.skillId === 'hbasic') { this.tickHolyBasic(a); return }
     if (a.kind === 'basic' && a.skillId === 'bbasic') { this.tickBloodBasic(a); return }
     if (a.kind === 'basic' && a.skillId === 'nbasic') { this.tickNenBasic(a); return }
+    if (a.kind === 'recoil' && ['final', 'hjudge', 'bdoom'].includes(a.skillId)) { this.tickThird(a, dt); return }
     if (a.kind === 'recoil' && a.skillId.startsWith('b')) { this.tickBloodSkill(a, dt); return }
     if (a.kind === 'recoil' && a.skillId.startsWith('n')) { this.tickNenSkill(a, dt); return }
     if (a.kind === 'basic') {
@@ -3051,20 +3127,20 @@ export class Game implements AiCtx {
       if (this.mightT > 0) dmg *= 1 + HOLY.might.power
       // 职业被动伤害倍率（静态部分；叠层在命中后结算，见下方 proc 区）。
       if (this.isNen()) {
-        dmg *= 1 + this.nenFlowers * SANHUA.dmgPerFlower
+        dmg *= 1 + this.nenFlowers * sanhuaStats(profile.passiveLevel('p_sanhua')).dmgPerFlower
         const toggles = this.nenToggleCount()
-        dmg *= 1 + toggles * NEN_AFFINITY.dmgPerToggle * this.pScale() + (toggles >= 4 ? NEN_AFFINITY.allOnDmg * this.pScale() : 0)
+        dmg *= 1 + toggles * NEN_AFFINITY.dmgPerToggle * this.pScale('p_nen_affinity') + (toggles >= 4 ? NEN_AFFINITY.allOnDmg * this.pScale('p_nen_affinity') : 0)
       }
       if (profile.classId === 'launcher') {
-        if (!spec.basic) dmg *= 1 + this.passive.heat * HEAVY_MASTERY.dmgPerStack * this.pScale()
-        if (this.passive.suppressId === e.id) dmg *= 1 + this.passive.suppress * SUPPRESSION.dmgPerStack * this.pScale()
+        if (!spec.basic) dmg *= 1 + this.passive.heat * HEAVY_MASTERY.dmgPerStack * this.pScale('p_heavy_mastery')
+        if (this.passive.suppressId === e.id) dmg *= 1 + this.passive.suppress * SUPPRESSION.dmgPerStack * this.pScale('p_suppression')
       }
-      if (this.isPriest() && (e.elite || e.boss)) dmg *= 1 + JUDGMENT_LIGHT.eliteBossDmg * this.pScale()
+      if (this.isPriest() && (e.elite || e.boss)) dmg *= 1 + JUDGMENT_LIGHT.eliteBossDmg * this.pScale('p_judgment_light')
       if (this.isBerserker()) {
         const missing = 1 - this.player.hp / Math.max(1, this.player.maxHp)
-        dmg *= 1 + missing * BLOOD_AWAKEN.maxDmg * this.pScale()
-        dmg *= 1 + this.passive.tide * BLOOD_TIDE.dmgPerStack * this.pScale()
-        if (!spec.basic && this.passive.furyT > 0) dmg *= 1 + FURY_HEART.skillDmg * this.pScale()
+        dmg *= 1 + missing * BLOOD_AWAKEN.maxDmg * this.pScale('p_blood_awaken')
+        dmg *= 1 + this.passive.tide * BLOOD_TIDE.dmgPerStack * this.pScale('p_blood_tide')
+        if (!spec.basic && this.passive.furyT > 0) dmg *= 1 + FURY_HEART.skillDmg * this.pScale('p_fury_heart')
         if (this.frenzyT > 0) dmg *= 1 + BLOOD.frenzy.power
       if (this.furyT > 0) dmg *= 1 + BLOOD.fury.power
         if (this.bloodT > 0) dmg *= 1 + BLOOD.bloodlust.power
@@ -3076,7 +3152,7 @@ export class Game implements AiCtx {
       if (this.isPriest() && mods.epicPriest >= 3 && this.honorT > 0) dmg *= 1.08
       if (this.isBerserker() && !spec.basic) dmg *= mods.bloodMul
       if (this.isBerserker() && spec.basic && this.furyT > 0) dmg *= mods.dualBasicMul
-      if (this.isPriest() && ['hstrike', 'hpillar', 'hcross'].includes(spec.skillId)) dmg *= mods.holyMul
+      if (this.isPriest() && ['hstrike', 'hpillar', 'hcross', 'hjudge'].includes(spec.skillId)) dmg *= mods.holyMul
       if (mods.affixes.has('execute') && e.hp < e.maxHp * AFFIX_NUM.executeHp) dmg *= AFFIX_NUM.executeMul
       // 神话·处刑：对 30% 血量以下敌人，技能变为处决形态 +35%。
       if (mods.affixes.has('mythic_executioner') && !spec.basic && e.hp < e.maxHp * 0.3) dmg *= 1.35
@@ -3085,7 +3161,7 @@ export class Game implements AiCtx {
       if (e.shock > 0) dmg *= 1.12 + mods.shockBonus
       if (!spec.noCrit) {
         const chance = clamp(
-          s.critRate + (this.buffT > 0 && !spec.basic ? TUNE.buff.crit : 0) + (this.mightT > 0 ? HOLY.might.crit : 0) + (this.frenzyT > 0 ? BLOOD.frenzy.crit : 0) + (this.furyT > 0 ? BLOOD.fury.crit : 0) + (this.isBerserker() ? (1 - this.player.hp / Math.max(1, this.player.maxHp)) * BLOOD_AWAKEN.maxCrit * this.pScale() : 0) + (this.bladeT > 0 ? NEN.blade.crit + this.computed.mods.bladeCrit : 0),
+          s.critRate + (this.buffT > 0 && !spec.basic ? TUNE.buff.crit : 0) + (this.mightT > 0 ? HOLY.might.crit : 0) + (this.frenzyT > 0 ? BLOOD.frenzy.crit : 0) + (this.furyT > 0 ? BLOOD.fury.crit : 0) + (this.isBerserker() ? (1 - this.player.hp / Math.max(1, this.player.maxHp)) * BLOOD_AWAKEN.maxCrit * this.pScale('p_blood_awaken') : 0) + (this.bladeT > 0 ? NEN.blade.crit + this.computed.mods.bladeCrit : 0),
           0,
           0.9,
         )
@@ -3263,7 +3339,7 @@ export class Game implements AiCtx {
         if (ps.suppressId === e.id) ps.suppress = Math.min(SUPPRESSION.maxStacks, ps.suppress + 1)
         else { ps.suppressId = e.id; ps.suppress = 1 }
         ps.suppressT = SUPPRESSION.dur
-        if (crit && ps.ammoIcd <= 0 && Math.random() < AMMO_REFINE.chance * this.pScale()) {
+        if (crit && ps.ammoIcd <= 0 && Math.random() < AMMO_REFINE.chance * this.pScale('p_ammo_refine')) {
           ps.ammoIcd = AMMO_REFINE.icd
           this.player.mp = Math.min(this.player.maxMp, this.player.mp + AMMO_REFINE.mpRefund)
           for (const id of Object.keys(this.cooldowns)) this.cooldowns[id] = Math.max(0, this.cooldowns[id] - AMMO_REFINE.cdRefund)
@@ -3272,7 +3348,7 @@ export class Game implements AiCtx {
       }
       if (this.isPriest() && !spec.basic && ps.pietyIcd <= 0) {
         ps.pietyIcd = PIETY.icd
-        this.player.mp = Math.min(this.player.maxMp, this.player.mp + Math.round(PIETY.mpRestore * this.pScale()))
+        this.player.mp = Math.min(this.player.maxMp, this.player.mp + Math.round(PIETY.mpRestore * this.pScale('p_piety')))
         for (const id of Object.keys(this.cooldowns)) this.cooldowns[id] = Math.max(0, this.cooldowns[id] - PIETY.cdRefund)
       }
     }
@@ -3453,7 +3529,7 @@ export class Game implements AiCtx {
     }
     // 被动·嗜血狂潮：击杀回血叠层。
     if (this.isBerserker() && this.player.hp > 0) {
-      this.player.hp = Math.min(this.player.maxHp, this.player.hp + this.player.maxHp * BLOOD_TIDE.healRatio * this.pScale())
+      this.player.hp = Math.min(this.player.maxHp, this.player.hp + this.player.maxHp * BLOOD_TIDE.healRatio * this.pScale('p_blood_tide'))
       this.passive.tide = Math.min(BLOOD_TIDE.maxStacks, this.passive.tide + 1)
       this.passive.tideT = BLOOD_TIDE.dur
       if (this.passive.tide >= BLOOD_TIDE.maxStacks) this.floatText(this.player.x, this.player.z, this.player.y + 84, '血潮满层', '#ff4d6a', 15)
@@ -4355,6 +4431,18 @@ export class Game implements AiCtx {
       this.beginPillar()
       return
     }
+    if (id === 'hjudge') {
+      // 与其他圣职技能一致的门控：硬直/死亡不可放，非可取消动作中只缓冲，
+      // 不能靠三觉打断任意动作或硬直脱身。
+      if (this.player.hitstun > 0 || this.player.dead) return
+      if (this.action && !this.action.cancelable) {
+        this.buf = 'hjudge'
+        this.bufT = 0.28
+        return
+      }
+      this.beginThird(id)
+      return
+    }
     if (id === 'hcross') {
       this.beginHolyShot('hcross')
       return
@@ -4751,6 +4839,7 @@ export class Game implements AiCtx {
       this.action = { kind:'recoil', skillId:id, t:0, dur, step:0, fired:true, queue:false, cancelable:false, allowJump:false, allowMove:false, superArmor:true, shot:1 }
       return
     }
+    if (id === 'bdoom') { this.beginThird(id, true); return }
     const dur = id === 'bcrash' ? 0.98 : id === 'bcross' ? 0.6 : id === 'bhand' ? 0.68 : id === 'brage' ? 0.76 : 0.56
     if (id === 'bcrash') p.vy = Math.max(p.vy, 800)
     if (id === 'brage') this.decals.push({ kind:'shock', x:p.x, z:p.z, rx:BLOOD.rage.radius, life:0.34, max:0.34, color:'#ff5a3c' })
@@ -4942,7 +5031,7 @@ export class Game implements AiCtx {
     const range = [1, 1.15, 1.32, 1.5][tier] * this.rangeMul()
     if (tier >= 3) {
       // 气功精通：满蓄伤害额外提升；三花聚顶：满蓄释放凝聚一朵花。
-      dmg *= 1 + NEN_MASTERY.fullChargeDmg * this.pScale()
+      dmg *= 1 + NEN_MASTERY.fullChargeDmg * this.pScale('p_nen_mastery')
       if (this.computed.mods.epicNen >= 5) {
         // 百花凌光 5 件：满蓄释放展开念气罩护盾。
         const p = this.player
@@ -5008,7 +5097,8 @@ export class Game implements AiCtx {
       this.action = { kind: 'recoil', skillId: id, t: 0, dur: 0.42, step: 0, fired: true, queue: false, cancelable: false, allowJump: false, allowMove: false, superArmor: true, shot: 0 }
       return
     }
-    const dur = id === 'nroar' ? 0.66 : id === 'nwave' ? 1.85 : id === 'nsky' ? 2.1 : id === 'nlotus' ? 1.6 : 0.42
+    const dur = id === 'nroar' ? 0.66 : id === 'nwave' ? 1.85 : id === 'nsky' ? 2.1 : id === 'nlotus' ? 2.6 : 0.42
+    if (id === 'nlotus') p.invuln = Math.max(p.invuln, dur)
     let chargeDmg = charge?.dmg ?? 1
     let chargeRange = charge?.range ?? 1
     let skyFlowers = 0
@@ -5017,9 +5107,10 @@ export class Game implements AiCtx {
       const flowers = this.nenFlowers
       skyFlowers = flowers
       this.nenFlowers = 0
-      chargeDmg *= 1 + flowers * (SANHUA.skyDmgPerFlower + (this.computed.mods.epicNen >= 5 ? 0.1 : 0))
-      chargeRange *= 1 + flowers * SANHUA.skyRangePerFlower
-      this.floatText(p.x, p.z, p.y + 122, `三花齐放 ✿×${flowers} 二觉伤害 +${Math.round(flowers * (SANHUA.skyDmgPerFlower + (this.computed.mods.epicNen >= 5 ? 0.1 : 0)) * 100)}%`, '#ffb7d5', 19)
+      const sh = sanhuaStats(profile.passiveLevel('p_sanhua'))
+      chargeDmg *= 1 + flowers * (sh.skyDmgPerFlower + (this.computed.mods.epicNen >= 5 ? 0.1 : 0))
+      chargeRange *= 1 + flowers * sh.skyRangePerFlower
+      this.floatText(p.x, p.z, p.y + 122, `三花齐放 ✿×${flowers} 二觉伤害 +${Math.round(flowers * (sh.skyDmgPerFlower + (this.computed.mods.epicNen >= 5 ? 0.1 : 0)) * 100)}%`, '#ffb7d5', 19)
       // 三花齐放：花瓣规模随花数盛大
       for (let i = 0; i < flowers; i++) {
         const off = (i - (flowers - 1) / 2) * 150
@@ -5041,7 +5132,7 @@ export class Game implements AiCtx {
     }
     if (id === 'nlotus') {
       this.floatText(p.x, p.z, p.y + 92, '念印幻流破', '#ffd36a', 19)
-      this.booms.push({ x: p.x, z: p.z, r: NEN.lotus.radius * chargeRange, life: 1.75, max: 1.75, color: '#ffd36a', style: 'seal' })
+      this.booms.push({ x: p.x, z: p.z, r: NEN.lotus.radius * 0.55 * chargeRange, life: 1.1, max: 1.1, color: '#ffd36a', style: 'seal' })
       this.stamp('nen-petals', p.x, p.z, p.y + 60, 0.9, 2, true, p.facing)
       this.nenArcs(p.x, p.z, p.y + 90, 260, 6)
     }
@@ -5054,45 +5145,54 @@ export class Game implements AiCtx {
     const cRange = a.chargeRange ?? 1
     if (id === 'nlotus') {
       // 念印幻流破（DNF三觉双龙）：青龙/炎龙盘旋焚毁周围，蓄势后天地开辟终结一击。
-      const ticks = 6
-      // 前5段紧凑盘旋，末段前留蓄势停顿
-      const tickAt = (shot: number) => (shot < ticks - 1 ? 0.22 + shot * 0.16 : 1.22)
+      const ticks = 9
+      // 前8段双龙盘旋焚毁大半屏，末段前留蓄势停顿后天地开辟
+      const tickAt = (shot: number) => (shot < ticks - 1 ? 0.25 + shot * 0.2 : 2.05)
       while (a.shot < ticks && a.t >= tickAt(a.shot)) {
         const last = a.shot === ticks - 1
-        const radius = (last ? NEN.lotus.radius : 130 + a.shot * 42) * cRange
+        const radius = (last ? NEN.lotus.radius : 180 + a.shot * 36) * cRange
         this.explode(p.x, p.z, radius, {
-          coeff: NEN.lotus.coeff * cDmg * (last ? 0.8 : 0.2 / (ticks - 1)) * this.computed.mods.nenHeavyMul,
+          coeff: NEN.lotus.coeff * cDmg * (last ? 0.45 : 0.55 / (ticks - 1)) * this.computed.mods.nenHeavyMul,
           element: 'light', skillId: id, heavy: true,
           knock: last ? 420 : 180, launch: last ? 680 : 260, hitstun: 0.7,
           hitstop: last ? 0.18 : 0.05, shake: last ? 1.3 : 0.55,
         })
-        // 双龙头对位盘旋，越盘越大越亮
-        const orbAng = a.shot * 1.25
-        const dScale = 1.5 + a.shot * 0.22
-        this.stamp('nen-dhead', p.x + Math.cos(orbAng) * radius * 0.8, p.z + Math.sin(orbAng) * 34, p.y + 130 + Math.sin(orbAng * 2) * 60, 0.55, dScale, true, Math.cos(orbAng) >= 0 ? 1 : -1)
-        this.stamp('nen-dhead', p.x - Math.cos(orbAng) * radius * 0.8, p.z - Math.sin(orbAng) * 34, p.y + 130 - Math.sin(orbAng * 2) * 60, 0.55, dScale, true, Math.cos(orbAng) >= 0 ? -1 : 1)
-        this.stamp('nen-lotus', p.x, p.z, p.y + 70, 0.65, (0.9 + a.shot * 0.42) * cRange, true, p.facing, a.shot * 0.5)
-        this.stamp('nen-petals', p.x, p.z, p.y + 56, 0.65, 0.85 + a.shot * 0.4, true, p.facing, -a.shot * 0.6)
-        this.nenArcs(p.x, p.z, p.y + 100, radius * 0.95, last ? 10 : 4)
-        this.spiralFx(p.x, p.z, radius, last ? 40 : 16, last ? 460 : 300, ['#ffd36a', '#9be7ff', '#ffb7d5', '#ffffff'])
+        // 青龙/炎龙实体对位盘旋（非叠加渲染，龙身可辨识不泛白），轨道与体型逐段扩大
+        const orbAng = a.shot * 0.95
+        const dScale = (0.52 + a.shot * 0.065) * cRange
+        const orbit = radius * 0.52
+        for (const sgn of [1, -1] as const) {
+          const ang = orbAng + (sgn > 0 ? 0 : Math.PI)
+          const dx = Math.cos(ang) * orbit
+          const dy = 105 + Math.sin(ang) * 62
+          const facing = (-Math.sin(ang) >= 0 ? 1 : -1) as 1 | -1
+          const tilt = Math.cos(ang) * 0.38 * facing
+          const clip = sgn > 0 ? 'nen-dragon-azure' : 'nen-dragon-crimson'
+          // 残影拖尾（叠加小一号）+ 实体龙身
+          this.stamp(clip, p.x + dx * 0.92, p.z + Math.sin(ang) * 30, p.y + dy - 8, 0.34, dScale * 0.94, true, facing, tilt)
+          this.stamp(clip, p.x + dx, p.z + Math.sin(ang) * 30, p.y + dy, 0.5, dScale, false, facing, tilt)
+        }
+        if (a.shot === 0 || a.shot === 4) this.stamp('nen-lotus', p.x, p.z, p.y + 60, 0.7, (1.1 + a.shot * 0.22) * cRange, true, p.facing, a.shot * 0.5)
+        this.nenArcs(p.x, p.z, p.y + 100, radius * 0.9, last ? 8 : 2)
+        this.spiralFx(p.x, p.z, radius, last ? 30 : 8, last ? 460 : 300, ['#7ce7ff', '#ff8a5c', '#ffd36a', '#ffffff'])
         if (last) {
-          // 天地开辟：巨型光柱 + 双龙俯冲 + 白闪震屏
-          this.stamp('nen-pillar', p.x, p.z, p.y + 230, 0.8, 2.6, true, p.facing)
-          this.stamp('nen-vortex', p.x, p.z, p.y + 140, 0.8, 2.3, true, p.facing, 0.8)
-          this.stamp('nen-dhead', p.x + 260, p.z, p.y + 260, 0.8, 2.1, true, -1)
-          this.stamp('nen-dhead', p.x - 260, p.z, p.y + 260, 0.8, 2.1, true, 1)
+          // 天地开辟：双龙自两侧俯冲合击 + 光柱 + 爆炸环
+          this.stamp('nen-dragon-azure', p.x - 240, p.z, p.y + 220, 0.85, 1.25 * cRange, false, 1, 0.5)
+          this.stamp('nen-dragon-crimson', p.x + 240, p.z, p.y + 220, 0.85, 1.25 * cRange, false, -1, -0.5)
+          this.stamp('nen-pillar', p.x, p.z, p.y + 230, 0.8, 2.2, true, p.facing)
+          this.stamp('explosion-large', p.x, p.z, p.y + 110, 0.7, 2.6, true, p.facing)
           this.booms.push({ x: p.x, z: p.z, r: radius, life: 0.7, max: 0.7, color: '#ffe9a8' })
           for (let i = 0; i < 42; i++) {
             const ang = rand(0, Math.PI * 2)
             this.fx({ x: p.x + Math.cos(ang) * rand(30, 340), z: p.z + rand(-46, 46), y: p.y + rand(10, 300), vx: Math.cos(ang) * rand(160, 560), vy: rand(60, 380), color: i % 3 ? '#ffd36a' : '#ffffff', life: rand(0.4, 0.9), size: 4 })
           }
         }
-        this.stamp('nen-roar', p.x, p.z, p.y + 60, 0.5, (radius * 2) / 320, true, p.facing)
-        if (a.shot === 0 || last) { this.flash = Math.max(this.flash, last ? 0.75 : 0.3); audio.explosion(true) }
+        if (last) this.stamp('nen-roar', p.x, p.z, p.y + 60, 0.5, (radius * 2) / 320, true, p.facing)
+        if (a.shot === 0 || last) { this.flash = Math.max(this.flash, last ? 0.45 : 0.15); audio.explosion(true) }
         a.shot++
       }
       // 蓄势段（末段前）：法阵收束、粒子向中心汇聚
-      if (a.shot === ticks - 1 && a.t > 0.95 && Math.random() < 0.9) {
+      if (a.shot === ticks - 1 && a.t > 1.65 && Math.random() < 0.9) {
         const ang = rand(0, Math.PI * 2)
         this.fx({ x: p.x + Math.cos(ang) * rand(180, 320), z: p.z + rand(-36, 36), y: rand(10, 200), vx: -Math.cos(ang) * 380, vy: 120, color: Math.random() > 0.4 ? '#ffd36a' : '#9be7ff', life: 0.32, size: 4 })
       }
@@ -5183,19 +5283,21 @@ export class Game implements AiCtx {
         p.x = clamp(p.x - p.facing * 26 * dt, 56, ROOM_W - 56)
       }
     }
-    if (a.t > a.dur * 0.72) { a.cancelable = true; a.allowJump = true }
+    // 三觉念印幻流破全程锁定：72% 可取消点（1.87s）在终结一击（2.05s）之前，
+    // 跳跃/其他技能会把 45% 终结段截掉，故三觉不开放提前取消。
+    if (id !== 'nlotus' && a.t > a.dur * 0.72) { a.cancelable = true; a.allowJump = true }
     if (a.t >= a.dur) this.action = null
   }
 
   private atkMul(): number {
     const passiveAtk =
-      (this.isBerserker() ? (1 - this.player.hp / Math.max(1, this.player.maxHp)) * BLOOD_AWAKEN.maxAtkSpeed * this.pScale() : 0)
+      (this.isBerserker() ? (1 - this.player.hp / Math.max(1, this.player.maxHp)) * BLOOD_AWAKEN.maxAtkSpeed * this.pScale('p_blood_awaken') : 0)
     return clamp(1 + this.computed.stats.atkSpeed + passiveAtk + (this.buffT > 0 ? 0.08 : 0) + (this.swiftT > 0 ? HOLY.swift.atk : 0) + (this.frenzyT > 0 ? BLOOD.frenzy.atk : 0) + (this.furyT > 0 ? BLOOD.fury.atk : 0) + (this.windT > 0 ? NEN.wind.atk : 0), 0.75, 1.95)
   }
 
   private moveMul(): number {
     return clamp(
-      1 + this.computed.stats.moveSpeed + (this.isNen() && this.nenToggleCount() >= 4 ? NEN_AFFINITY.allOnMove * this.pScale() : 0) + (this.killHaste > 0 ? AFFIX_NUM.killHaste : 0) + (this.swiftT > 0 ? HOLY.swift.move : 0) + (this.frenzyT > 0 ? BLOOD.frenzy.move : 0) + (this.furyT > 0 ? BLOOD.fury.move : 0) + (this.windT > 0 ? NEN.wind.move : 0) + (this.magicReleaseT > 0 ? 0.1 : 0),
+      1 + this.computed.stats.moveSpeed + (this.isNen() && this.nenToggleCount() >= 4 ? NEN_AFFINITY.allOnMove * this.pScale('p_nen_affinity') : 0) + (this.killHaste > 0 ? AFFIX_NUM.killHaste : 0) + (this.swiftT > 0 ? HOLY.swift.move : 0) + (this.frenzyT > 0 ? BLOOD.frenzy.move : 0) + (this.furyT > 0 ? BLOOD.fury.move : 0) + (this.windT > 0 ? NEN.wind.move : 0) + (this.magicReleaseT > 0 ? 0.1 : 0),
       0.7,
       1.7,
     )
