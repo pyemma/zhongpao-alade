@@ -2,6 +2,10 @@ import { assets } from '../assets/AssetRegistry'
 import { bodyKey, rowLen } from '../assets/cc0'
 import { applyAssetOverrides } from '../assets/overrides'
 import { skillDamageMul } from '../data/progression'
+import {
+  AMMO_REFINE, BLOOD_AWAKEN, BLOOD_TIDE, FURY_HEART, HEAVY_MASTERY, HOLY_AEGIS,
+  JUDGMENT_LIGHT, NEN_AFFINITY, NEN_MASTERY, PIETY, SANHUA, SUPPRESSION, passiveScale,
+} from '../data/passives'
 import { audio } from '../audio/Synth'
 import {
   GRAVITY,
@@ -90,6 +94,8 @@ export interface GameSnap {
   auras: { id: string; name: string; t: number; color: string }[]
   shield: number
   charge: { id: string; ratio: number } | null
+  /** 职业被动状态条（三花/热能/压制/血潮/狂怒等），HUD 显示。 */
+  passives: { id: string; label: string; stacks: number; max: number; color: string }[]
   lowHp: boolean
   sa: boolean
   portal: boolean
@@ -200,6 +206,15 @@ export class Game implements AiCtx {
   domeT = 0
   /** 女气功蓄力中：按住攻击技能键蓄力，松开释放。 */
   nenCharge: { id: string; t: number; tier: number } | null = null
+  /** 被动·三花聚顶：当前花朵数（满蓄释放 +1，二觉消耗全部）。 */
+  nenFlowers = 0
+  /** 被动叠层状态（进地下城/死亡时重置，防跨职业泄漏）。 */
+  passive = {
+    heat: 0, heatT: 0, heatIcd: 0, ammoIcd: 0,
+    suppressId: -1, suppress: 0, suppressT: 0,
+    aegisIcd: 0, pietyIcd: 0,
+    tide: 0, tideT: 0, fury: 0, furyIcd: 0, furyT: 0,
+  }
   /** 神话特效内部冷却（秒），防高频/递归触发。 */
   mythicCd = { overlord: 0, executioner: 0, immortalShield: 0, immortalRevive: 0, tempest: 0, meteor: 0, timewarp: 0, crimson: 0, voidRift: 0 }
   /** 风暴神话留下的旋风残影切割区。 */
@@ -339,6 +354,8 @@ export class Game implements AiCtx {
     this.shieldCd = 0
     this.orbital = null
     this.nenCharge = null
+    this.nenFlowers = 0
+    this.passive = { heat: 0, heatT: 0, heatIcd: 0, ammoIcd: 0, suppressId: -1, suppress: 0, suppressT: 0, aegisIcd: 0, pietyIcd: 0, tide: 0, tideT: 0, fury: 0, furyIcd: 0, furyT: 0 }
     this.mythicCd = { overlord: 0, executioner: 0, immortalShield: 0, immortalRevive: 0, tempest: 0, meteor: 0, timewarp: 0, crimson: 0, voidRift: 0 }
     this.tempestZones = []
     this.action = null
@@ -521,6 +538,32 @@ export class Game implements AiCtx {
     return profile.classId === 'nen'
   }
 
+  /** 被动数值成长倍率（随角色等级）。 */
+  private pScale(): number {
+    return passiveScale(profile.level)
+  }
+
+  /** HUD 被动状态条：只显示当前职业且有层数/花朵的被动。 */
+  private passiveChips(): GameSnap['passives'] {
+    const out: GameSnap['passives'] = []
+    if (this.isNen()) out.push({ id: 'sanhua', label: '三花聚顶', stacks: this.nenFlowers, max: SANHUA.maxFlowers, color: '#ffb7d5' })
+    if (profile.classId === 'launcher') {
+      if (this.passive.heat > 0) out.push({ id: 'heat', label: '热能', stacks: this.passive.heat, max: HEAVY_MASTERY.maxStacks, color: '#ffb15a' })
+      if (this.passive.suppress > 0) out.push({ id: 'suppress', label: '压制', stacks: this.passive.suppress, max: SUPPRESSION.maxStacks, color: '#ffd36a' })
+    }
+    if (this.isBerserker()) {
+      if (this.passive.tide > 0) out.push({ id: 'tide', label: '血潮', stacks: this.passive.tide, max: BLOOD_TIDE.maxStacks, color: '#ff4d6a' })
+      if (this.passive.furyT > 0) out.push({ id: 'fury', label: '狂怒点燃', stacks: FURY_HEART.maxStacks, max: FURY_HEART.maxStacks, color: '#ff7a3a' })
+      else if (this.passive.fury > 0) out.push({ id: 'fury', label: '狂怒', stacks: this.passive.fury, max: FURY_HEART.maxStacks, color: '#ff7a3a' })
+    }
+    return out
+  }
+
+  /** 女气功开关增益开启数量（念气亲和）。 */
+  private nenToggleCount(): number {
+    return (this.bladeT > 0 ? 1 : 0) + (this.windT > 0 ? 1 : 0) + (this.tigerT > 0 ? 1 : 0) + (this.orbitT > 0 ? 1 : 0)
+  }
+
   getSnap(): GameSnap {
     const p = this.player
     const wasd = profile.settings.wasd
@@ -563,6 +606,7 @@ export class Game implements AiCtx {
       auras: this.holyAuras(),
       shield: this.shield,
       charge,
+      passives: this.passiveChips(),
       lowHp: !!p && p.hp < p.maxHp * AFFIX_NUM.lowHp,
       sa: this.playerSuper(),
       portal: this.portalOn,
@@ -629,6 +673,26 @@ export class Game implements AiCtx {
         audio.explosion(true)
       }
     }
+    // 被动·圣光庇护：受击概率护盾+治疗。
+    if (this.isPriest() && p.hp > 0 && this.passive.aegisIcd <= 0 && Math.random() < HOLY_AEGIS.chance * this.pScale()) {
+      this.passive.aegisIcd = HOLY_AEGIS.icd
+      this.shield = Math.max(this.shield, Math.round(p.maxHp * HOLY_AEGIS.shieldRatio * this.pScale()))
+      p.hp = Math.min(p.maxHp, p.hp + p.maxHp * HOLY_AEGIS.healRatio * this.pScale())
+      this.floatText(p.x, p.z, p.y + 88, '圣光庇护', '#fff3bf', 16)
+      this.stamp('ring', p.x, p.z, p.y + 48, 0.55, 1.1, true, 1)
+    }
+    // 被动·狂怒之心：受击积攒，积满自动点燃。
+    if (this.isBerserker() && p.hp > 0 && this.passive.furyT <= 0 && this.passive.furyIcd <= 0) {
+      this.passive.furyIcd = FURY_HEART.icd
+      this.passive.fury = Math.min(FURY_HEART.maxStacks, this.passive.fury + 1)
+      if (this.passive.fury >= FURY_HEART.maxStacks) {
+        this.passive.fury = 0
+        this.passive.furyT = FURY_HEART.dur
+        this.floatText(p.x, p.z, p.y + 92, '狂怒点燃！', '#ff7a3a', 18)
+        this.stamp('blood-cross-v', p.x, p.z, p.y + 70, 0.5, 1.3, true, 1)
+        audio.buff()
+      }
+    }
     if (this.computed.mods.affixes.has('thorns')) {
       let best: Actor | null = null
       let bd = 1e9
@@ -663,7 +727,8 @@ export class Game implements AiCtx {
     if (p.hp <= 0) {
       p.hp = 0
       p.dead = true
-      this.bladeT = 0; this.windT = 0; this.orbitT = 0; this.tigerT = 0; this.nenCharge = null
+      this.bladeT = 0; this.windT = 0; this.orbitT = 0; this.tigerT = 0; this.nenCharge = null; this.nenFlowers = 0
+      this.passive = { heat: 0, heatT: 0, heatIcd: 0, ammoIcd: 0, suppressId: -1, suppress: 0, suppressT: 0, aegisIcd: 0, pietyIcd: 0, tide: 0, tideT: 0, fury: 0, furyIcd: 0, furyT: 0 }
       this.phase = 'dead'
       this.action = null
       audio.setFlame(false)
@@ -892,6 +957,17 @@ export class Game implements AiCtx {
     for (const k of Object.keys(this.mythicCd) as (keyof typeof this.mythicCd)[]) {
       if (this.mythicCd[k] > 0) this.mythicCd[k] -= dt
     }
+    // 被动叠层计时衰减。
+    const ps = this.passive
+    if (ps.heatT > 0) { ps.heatT -= dt; if (ps.heatT <= 0) ps.heat = 0 }
+    if (ps.heatIcd > 0) ps.heatIcd -= dt
+    if (ps.ammoIcd > 0) ps.ammoIcd -= dt
+    if (ps.suppressT > 0) { ps.suppressT -= dt; if (ps.suppressT <= 0) { ps.suppress = 0; ps.suppressId = -1 } }
+    if (ps.aegisIcd > 0) ps.aegisIcd -= dt
+    if (ps.pietyIcd > 0) ps.pietyIcd -= dt
+    if (ps.tideT > 0) { ps.tideT -= dt; if (ps.tideT <= 0) ps.tide = 0 }
+    if (ps.furyIcd > 0) ps.furyIcd -= dt
+    if (ps.furyT > 0) ps.furyT -= dt
     if (this.tempestZones.length) {
       for (const zn of this.tempestZones) {
         zn.t -= dt
@@ -1543,7 +1619,8 @@ export class Game implements AiCtx {
     if (a.kind === 'charge' && this.nenCharge) {
       // 女气功蓄力：站定霸体，念气汇聚；三档 0.4/0.9/1.5s，满蓄自动释放。
       const nc = this.nenCharge
-      nc.t += dt
+      // 气功精通：蓄力速度提升（档位阈值不变，更快到达）。
+      nc.t += dt * (1 + NEN_MASTERY.chargeSpeed * this.pScale())
       a.t = nc.t
       const p = this.player
       const tier = nc.t >= 1.5 ? 3 : nc.t >= 0.9 ? 2 : nc.t >= 0.4 ? 1 : 0
@@ -1587,7 +1664,8 @@ export class Game implements AiCtx {
       if (a.t >= cap + 0.28) this.releaseCharge()
       return
     }
-    a.t += dt
+    // 三花聚顶：每朵花提升女气功技能释放速度（动作计时加速）。
+    a.t += dt * (this.isNen() && a.skillId.startsWith('n') && a.skillId !== 'nbasic' ? 1 + this.nenFlowers * SANHUA.castSpeedPerFlower : 1)
     if (a.kind === 'basic' && a.skillId === 'hbasic') { this.tickHolyBasic(a); return }
     if (a.kind === 'basic' && a.skillId === 'bbasic') { this.tickBloodBasic(a); return }
     if (a.kind === 'basic' && a.skillId === 'nbasic') { this.tickNenBasic(a); return }
@@ -2587,9 +2665,22 @@ export class Game implements AiCtx {
         if (spec.heavy && this.buffT > 0 && mods.affixes.has('overcharge')) dmg *= 1 + AFFIX_NUM.overcharge
       }
       if (this.mightT > 0) dmg *= 1 + HOLY.might.power
+      // 职业被动伤害倍率（静态部分；叠层在命中后结算，见下方 proc 区）。
+      if (this.isNen()) {
+        dmg *= 1 + this.nenFlowers * SANHUA.dmgPerFlower
+        const toggles = this.nenToggleCount()
+        dmg *= 1 + toggles * NEN_AFFINITY.dmgPerToggle * this.pScale() + (toggles >= 4 ? NEN_AFFINITY.allOnDmg * this.pScale() : 0)
+      }
+      if (profile.classId === 'launcher') {
+        if (!spec.basic) dmg *= 1 + this.passive.heat * HEAVY_MASTERY.dmgPerStack * this.pScale()
+        if (this.passive.suppressId === e.id) dmg *= 1 + this.passive.suppress * SUPPRESSION.dmgPerStack * this.pScale()
+      }
+      if (this.isPriest() && (e.elite || e.boss)) dmg *= 1 + JUDGMENT_LIGHT.eliteBossDmg * this.pScale()
       if (this.isBerserker()) {
         const missing = 1 - this.player.hp / Math.max(1, this.player.maxHp)
-        dmg *= 1 + missing * 0.42
+        dmg *= 1 + missing * BLOOD_AWAKEN.maxDmg * this.pScale()
+        dmg *= 1 + this.passive.tide * BLOOD_TIDE.dmgPerStack * this.pScale()
+        if (!spec.basic && this.passive.furyT > 0) dmg *= 1 + FURY_HEART.skillDmg * this.pScale()
         if (this.frenzyT > 0) dmg *= 1 + BLOOD.frenzy.power
       if (this.furyT > 0) dmg *= 1 + BLOOD.fury.power
         if (this.bloodT > 0) dmg *= 1 + BLOOD.bloodlust.power
@@ -2607,7 +2698,7 @@ export class Game implements AiCtx {
       if (e.shock > 0) dmg *= 1.12 + mods.shockBonus
       if (!spec.noCrit) {
         const chance = clamp(
-          s.critRate + (this.buffT > 0 && !spec.basic ? TUNE.buff.crit : 0) + (this.mightT > 0 ? HOLY.might.crit : 0) + (this.frenzyT > 0 ? BLOOD.frenzy.crit : 0) + (this.furyT > 0 ? BLOOD.fury.crit : 0) + (this.isBerserker() ? (1 - this.player.hp / Math.max(1, this.player.maxHp)) * 0.12 : 0) + (this.bladeT > 0 ? NEN.blade.crit + this.computed.mods.bladeCrit : 0),
+          s.critRate + (this.buffT > 0 && !spec.basic ? TUNE.buff.crit : 0) + (this.mightT > 0 ? HOLY.might.crit : 0) + (this.frenzyT > 0 ? BLOOD.frenzy.crit : 0) + (this.furyT > 0 ? BLOOD.fury.crit : 0) + (this.isBerserker() ? (1 - this.player.hp / Math.max(1, this.player.maxHp)) * BLOOD_AWAKEN.maxCrit * this.pScale() : 0) + (this.bladeT > 0 ? NEN.blade.crit + this.computed.mods.bladeCrit : 0),
           0,
           0.9,
         )
@@ -2705,6 +2796,32 @@ export class Game implements AiCtx {
         this.stamp('nen-vortex', e.x, e.z, 80, 0.45, 1.25, true, 1)
         this.floatText(e.x, e.z, e.y + e.height + 34, '虚空裂口', '#c99aff', 15)
         this.explode(e.x, e.z, 150, { flat: Math.max(1, Math.round(amount * 0.45)), element: 'elec', skillId: 'infinity_void', proc: false, noCrit: true, knock: 120, launch: 260, hitstun: 0.3, hitstop: 0.03, shake: 0.3 })
+      }
+    }
+    // 职业被动触发（proc:false 的追加伤害不重复触发）。
+    if (spec.proc !== false && e.hp > 0) {
+      const ps = this.passive
+      if (profile.classId === 'launcher') {
+        if (spec.heavy && ps.heatIcd <= 0) {
+          ps.heatIcd = HEAVY_MASTERY.icd
+          ps.heat = Math.min(HEAVY_MASTERY.maxStacks, ps.heat + 1)
+          ps.heatT = HEAVY_MASTERY.dur
+          if (ps.heat >= HEAVY_MASTERY.maxStacks) this.floatText(this.player.x, this.player.z, this.player.y + 84, '热能满层', '#ffb15a', 15)
+        }
+        if (ps.suppressId === e.id) ps.suppress = Math.min(SUPPRESSION.maxStacks, ps.suppress + 1)
+        else { ps.suppressId = e.id; ps.suppress = 1 }
+        ps.suppressT = SUPPRESSION.dur
+        if (crit && ps.ammoIcd <= 0 && Math.random() < AMMO_REFINE.chance * this.pScale()) {
+          ps.ammoIcd = AMMO_REFINE.icd
+          this.player.mp = Math.min(this.player.maxMp, this.player.mp + AMMO_REFINE.mpRefund)
+          for (const id of Object.keys(this.cooldowns)) this.cooldowns[id] = Math.max(0, this.cooldowns[id] - AMMO_REFINE.cdRefund)
+          this.floatText(this.player.x, this.player.z, this.player.y + 84, '弹药改良', '#ffe9a8', 14)
+        }
+      }
+      if (this.isPriest() && !spec.basic && ps.pietyIcd <= 0) {
+        ps.pietyIcd = PIETY.icd
+        this.player.mp = Math.min(this.player.maxMp, this.player.mp + Math.round(PIETY.mpRestore * this.pScale()))
+        for (const id of Object.keys(this.cooldowns)) this.cooldowns[id] = Math.max(0, this.cooldowns[id] - PIETY.cdRefund)
       }
     }
     const label = counter && crit ? '破招暴击 ' : counter ? '破招 ' : crit ? '暴击 ' : ''
@@ -2854,6 +2971,13 @@ export class Game implements AiCtx {
       profile.addGold(gold)
       if (this.session) this.session.gold += gold
       this.floatText(e.x, e.z, e.y + 36, `+${gold} 金币`, '#ffd56a', 12)
+    }
+    // 被动·嗜血狂潮：击杀回血叠层。
+    if (this.isBerserker() && this.player.hp > 0) {
+      this.player.hp = Math.min(this.player.maxHp, this.player.hp + this.player.maxHp * BLOOD_TIDE.healRatio * this.pScale())
+      this.passive.tide = Math.min(BLOOD_TIDE.maxStacks, this.passive.tide + 1)
+      this.passive.tideT = BLOOD_TIDE.dur
+      if (this.passive.tide >= BLOOD_TIDE.maxStacks) this.floatText(this.player.x, this.player.z, this.player.y + 84, '血潮满层', '#ff4d6a', 15)
     }
     if (this.computed.mods.affixes.has('kill_heal') && this.player.hp > 0) {
       this.player.hp = Math.min(this.player.maxHp, this.player.hp + this.player.maxHp * AFFIX_NUM.killHeal)
@@ -4260,8 +4384,11 @@ export class Game implements AiCtx {
     }
   }
 
-  /** 女气功可蓄力攻击技能（普攻与开关 buff 除外）。 */
-  private static readonly NEN_CHARGEABLE = ['nroar', 'nlotus', 'nwave', 'nsky']
+  /**
+   * 女气功可蓄力攻击技能：仅狮子吼/聚念气功波（攒三花的手段）。
+   * 二觉念帝旋天破与三觉念印幻流破取消蓄力，点按即放。
+   */
+  private static readonly NEN_CHARGEABLE = ['nroar', 'nwave']
 
   private releaseNenCharge(): void {
     const nc = this.nenCharge
@@ -4269,8 +4396,19 @@ export class Game implements AiCtx {
     this.nenCharge = null
     this.action = null
     const tier = nc.t >= 1.5 ? 3 : nc.t >= 0.9 ? 2 : nc.t >= 0.4 ? 1 : 0
-    const dmg = [1, 1.25, 1.5, 1.8][tier]
+    let dmg = [1, 1.25, 1.5, 1.8][tier]
     const range = [1, 1.15, 1.32, 1.5][tier]
+    if (tier >= 3) {
+      // 气功精通：满蓄伤害额外提升；三花聚顶：满蓄释放凝聚一朵花。
+      dmg *= 1 + NEN_MASTERY.fullChargeDmg * this.pScale()
+      if (this.nenFlowers < SANHUA.maxFlowers) {
+        this.nenFlowers++
+        const p = this.player
+        this.floatText(p.x, p.z, p.y + 118, `三花聚顶 ✿×${this.nenFlowers}`, '#ffb7d5', 18)
+        this.stamp('nen-petals', p.x, p.z, p.y + 84, 0.7, 1.1, true, p.facing)
+        audio.buff()
+      }
+    }
     this.castNen(nc.id, { dmg, range })
   }
 
@@ -4304,12 +4442,27 @@ export class Game implements AiCtx {
       audio.buff()
       const nowOn = id === 'nblade' ? this.bladeT > 0 : id === 'nwind' ? this.windT > 0 : id === 'ntiger' ? this.tigerT > 0 : id === 'norbit' ? this.orbitT > 0 : true
       this.floatText(p.x, p.z, p.y + 78, nowOn ? def.name : `${def.name} 关闭`, id === 'nwind' ? '#b6ffd8' : '#ffd36a', 17)
+      if (nowOn && this.nenToggleCount() >= 4) this.floatText(p.x, p.z, p.y + 100, '念气亲和·四气归元', '#b6ffd8', 17)
       this.stamp('nen-orb', p.x, p.z, p.y + 46, 0.55, 1.1, true, p.facing)
       this.action = { kind: 'recoil', skillId: id, t: 0, dur: 0.42, step: 0, fired: true, queue: false, cancelable: false, allowJump: false, allowMove: false, superArmor: true, shot: 0 }
       return
     }
     const dur = id === 'nroar' ? 0.66 : id === 'nwave' ? 1.85 : id === 'nsky' ? 2.1 : id === 'nlotus' ? 1.6 : 0.42
-    this.action = { kind: 'recoil', skillId: id, t: 0, dur, step: 0, fired: false, queue: false, cancelable: false, allowJump: false, allowMove: false, superArmor: true, shot: 0, chargeDmg: charge?.dmg ?? 1, chargeRange: charge?.range ?? 1 }
+    let chargeDmg = charge?.dmg ?? 1
+    let chargeRange = charge?.range ?? 1
+    if (id === 'nsky' && this.nenFlowers > 0) {
+      // 三花聚顶：二觉自动消耗全部花朵，每朵大幅增伤并扩大范围。
+      const flowers = this.nenFlowers
+      this.nenFlowers = 0
+      chargeDmg *= 1 + flowers * SANHUA.skyDmgPerFlower
+      chargeRange *= 1 + flowers * SANHUA.skyRangePerFlower
+      this.floatText(p.x, p.z, p.y + 122, `三花齐放 ✿×${flowers} 二觉伤害 +${Math.round(flowers * SANHUA.skyDmgPerFlower * 100)}%`, '#ffb7d5', 19)
+      this.stamp('nen-petals', p.x, p.z, p.y + 100, 0.9, 1.9, true, p.facing)
+      this.stamp('nen-pillar', p.x, p.z, p.y + 190, 0.9, 2.4, true, p.facing)
+      this.flash = Math.max(this.flash, 0.5)
+      audio.explosion(true)
+    }
+    this.action = { kind: 'recoil', skillId: id, t: 0, dur, step: 0, fired: false, queue: false, cancelable: false, allowJump: false, allowMove: false, superArmor: true, shot: 0, chargeDmg, chargeRange }
     if ((charge?.dmg ?? 1) > 1) this.floatText(p.x, p.z, p.y + 104, `蓄力 ×${charge!.dmg}`, '#ffd36a', 16)
     if (id === 'nwave') this.floatText(p.x, p.z, p.y + 84, '聚念气功波', '#ffd36a', 18)
     if (id === 'nsky') { this.floatText(p.x, p.z, p.y + 92, '念帝旋天破', '#ffd36a', 19); p.vy = Math.max(p.vy, 620) }
@@ -4437,12 +4590,14 @@ export class Game implements AiCtx {
   }
 
   private atkMul(): number {
-    return clamp(1 + this.computed.stats.atkSpeed + (this.buffT > 0 ? 0.08 : 0) + (this.swiftT > 0 ? HOLY.swift.atk : 0) + (this.frenzyT > 0 ? BLOOD.frenzy.atk : 0) + (this.furyT > 0 ? BLOOD.fury.atk : 0) + (this.windT > 0 ? NEN.wind.atk : 0), 0.75, 1.95)
+    const passiveAtk =
+      (this.isBerserker() ? (1 - this.player.hp / Math.max(1, this.player.maxHp)) * BLOOD_AWAKEN.maxAtkSpeed * this.pScale() : 0)
+    return clamp(1 + this.computed.stats.atkSpeed + passiveAtk + (this.buffT > 0 ? 0.08 : 0) + (this.swiftT > 0 ? HOLY.swift.atk : 0) + (this.frenzyT > 0 ? BLOOD.frenzy.atk : 0) + (this.furyT > 0 ? BLOOD.fury.atk : 0) + (this.windT > 0 ? NEN.wind.atk : 0), 0.75, 1.95)
   }
 
   private moveMul(): number {
     return clamp(
-      1 + this.computed.stats.moveSpeed + (this.killHaste > 0 ? AFFIX_NUM.killHaste : 0) + (this.swiftT > 0 ? HOLY.swift.move : 0) + (this.frenzyT > 0 ? BLOOD.frenzy.move : 0) + (this.furyT > 0 ? BLOOD.fury.move : 0) + (this.windT > 0 ? NEN.wind.move : 0),
+      1 + this.computed.stats.moveSpeed + (this.isNen() && this.nenToggleCount() >= 4 ? NEN_AFFINITY.allOnMove * this.pScale() : 0) + (this.killHaste > 0 ? AFFIX_NUM.killHaste : 0) + (this.swiftT > 0 ? HOLY.swift.move : 0) + (this.frenzyT > 0 ? BLOOD.frenzy.move : 0) + (this.furyT > 0 ? BLOOD.fury.move : 0) + (this.windT > 0 ? NEN.wind.move : 0),
       0.7,
       1.7,
     )

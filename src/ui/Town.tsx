@@ -6,9 +6,10 @@ import { SETS } from '../game/data/sets'
 import { INFINITY_DESC, INFINITY_PIECES, INFINITY_VOID_DESC, INFINITY_VOID_PIECES, MYTHIC_SPECIAL_DESC, MYTHICS, SKILL_LV_DMG, SKILL_LV_MAX, SYNERGY_PER_LV, infinityCraftCost, mythicCraftCost, synergiesFor, type CraftCost } from '../game/data/progression'
 import { displayName, dismantleYield, enhanceCost, iconFor, itemStats, rerollCost, randomSpecial } from '../game/data/items'
 import { DUNGEONS } from '../game/data/dungeons'
-import { ELEMENT_LABEL, SKILLS } from '../game/data/skills'
+import { BLOOD, ELEMENT_LABEL, HOLY, SKILLS } from '../game/data/skills'
+import { NEN_MASTERY, PASSIVES, SANHUA, passiveScale } from '../game/data/passives'
 import { api } from '../game/engine/api'
-import { attackPower, computeStats, priestPower } from '../game/engine/stats'
+import { computeStats, estimateSkillDamage } from '../game/engine/stats'
 import { controlHelp, labelFor } from '../game/engine/input'
 import { formatFinal, formatSigned, statRows } from '../game/format'
 import { profile } from '../game/profile'
@@ -383,10 +384,22 @@ function ItemDetail({
 }
 
 function SkillBook({ stats }: { stats: ReturnType<typeof profile.stats> }) {
-  const atk = profile.classId === 'priest' ? priestPower(stats.stats) : attackPower(stats.stats)
   const job = CLASSES.find((entry) => entry.id === profile.classId) ?? CLASSES[0]
   const left = profile.skillPointsLeft()
   const syn = synergiesFor(profile.classId, job.skillIds)
+  const levels = profile.skillLevels[profile.classId] ?? {}
+  const passives = PASSIVES[profile.classId] ?? []
+  const fmtRange = (r: { min: number; max: number }) => (r.min === r.max ? `${r.max}` : `${r.min}~${r.max}`)
+  // 增益类技能的实际数值（治疗/护盾按当前生命上限折算）。
+  const buffValue = (id: string): string => {
+    const hp = stats.stats.hp
+    switch (id) {
+      case 'hheal': return `立刻回复约 ${Math.round(hp * HOLY.heal.instant * stats.mods.healMul)}，持续回复约 ${Math.round(hp * HOLY.heal.regen * stats.mods.healMul)}/秒`
+      case 'hguard': return `护盾约 ${Math.round(hp * HOLY.guard.absorb * stats.mods.guardMul)}`
+      case 'bdeath': return `回复约 ${Math.round(hp * BLOOD.death.heal)}，护盾约 ${Math.round(hp * BLOOD.death.shield)}`
+      default: return ''
+    }
+  }
   return (
     <div className="skill-book">
       <div className="skill-points">
@@ -394,11 +407,33 @@ function SkillBook({ stats }: { stats: ReturnType<typeof profile.stats> }) {
         <span>（每升 1 级 +2 点；技能每级伤害 +{Math.round(SKILL_LV_DMG * 100)}%，上限 {SKILL_LV_MAX} 级；关联技能每级给目标 +{Math.round(SYNERGY_PER_LV * 100)}%）</span>
         <button type="button" onClick={() => { clickSound(); profile.resetSkills() }}>重置加点</button>
       </div>
+      {passives.length > 0 && (
+        <section className="passive-book">
+          <h4>职业被动（自动生效，数值随角色等级成长）</h4>
+          {passives.map((ps) => (
+            <article key={ps.id} className="passive-row">
+              <b>{ps.name}</b>
+              <p>{ps.desc(profile.level)}</p>
+            </article>
+          ))}
+        </section>
+      )}
+      <p className="meta dmg-note">伤害数值为当前面板估算（面板攻击 × 总系数 × 技能等级/关联 × 技能攻击力与套装静态倍率），多段技能为全部打满的总伤；未计暴击、敌人防御、临时增益与被动叠层。</p>
       {job.skillIds.map((id) => {
         const sk = SKILLS[id]
         if (!sk) return null
-        const mult = 1 + stats.stats.skillAtk
-        const expect = sk.coeff > 0 ? Math.round(atk * sk.coeff * (id === 'basic' ? 1 : mult)) : 0
+        const lv = profile.skillLevel(id)
+        const cur = estimateSkillDamage(profile.classId, stats, levels, id)
+        const next = lv < SKILL_LV_MAX ? estimateSkillDamage(profile.classId, stats, { ...levels, [id]: lv + 1 }, id) : null
+        const extra: string[] = []
+        if (id === 'nroar' || id === 'nwave') {
+          const full = 1.8 * (1 + NEN_MASTERY.fullChargeDmg * passiveScale(profile.level))
+          extra.push(`满蓄约 ${Math.round(cur.max * full)}（含气功精通，另凝聚一朵三花）`)
+        }
+        if (id === 'nsky') extra.push(`三花全满（${SANHUA.maxFlowers} 朵）约 ${Math.round(cur.max * (1 + SANHUA.maxFlowers * SANHUA.skyDmgPerFlower))}`)
+        if (id === 'ntiger') extra.push('开启后普攻四连总伤')
+        if (id === 'norbit') extra.push('每跳伤害')
+        const bv = buffValue(id)
         return (
           <article key={id} className="skill-row">
             <PixIcon id={`skill.${id}`} size={32} />
@@ -406,10 +441,10 @@ function SkillBook({ stats }: { stats: ReturnType<typeof profile.stats> }) {
               <header>
                 <b>{sk.name}</b>
                 <span>按键 {keyOf(id)}</span>
-                <span>Lv.{1 + profile.skillLevel(id)}</span>
+                <span>Lv.{1 + lv}</span>
                 <button
                   type="button"
-                  disabled={left <= 0 || profile.skillLevel(id) >= SKILL_LV_MAX}
+                  disabled={left <= 0 || lv >= SKILL_LV_MAX}
                   onClick={() => { clickSound(); profile.upgradeSkill(id) }}
                 >
                   升级 +
@@ -420,10 +455,18 @@ function SkillBook({ stats }: { stats: ReturnType<typeof profile.stats> }) {
                 {ELEMENT_LABEL[sk.element]} · 魔力 {sk.mp} · 冷却 {sk.cd}s
                 {sk.heavy ? ' · 重火器' : ''}
                 {sk.cast === 'buff' && sk.coeff <= 0 ? ' · 增益' : ''}
-                {expect > 0 ? ` · 当前面板约 ${expect}` : ''}
               </p>
+              {cur.max > 0 && (
+                <p className="meta dmg-line">
+                  伤害约 <b>{fmtRange(cur)}</b>
+                  {cur.hits > 1 ? `（${cur.hits} 段总伤）` : ''}
+                  {next ? <> · 下一级约 <b>{fmtRange(next)}</b>（+{next.max - cur.max}）</> : ' · 已满级'}
+                  {extra.length ? ` · ${extra.join(' · ')}` : ''}
+                </p>
+              )}
+              {bv && <p className="meta dmg-line">{bv}</p>}
               {syn.filter((x) => x.source === id).map((x) => (
-                <p key={x.target} className="meta">关联：升级本技能，每级使【{SKILLS[x.target]?.name ?? x.target}】伤害 +{Math.round(SYNERGY_PER_LV * 100)}%（当前 +{Math.round(profile.skillLevel(id) * SYNERGY_PER_LV * 100)}%）</p>
+                <p key={x.target} className="meta">关联：升级本技能，每级使【{SKILLS[x.target]?.name ?? x.target}】伤害 +{Math.round(SYNERGY_PER_LV * 100)}%（当前 +{Math.round(lv * SYNERGY_PER_LV * 100)}%）</p>
               ))}
               {syn.filter((x) => x.target === id).map((x) => (
                 <p key={x.source} className="meta">受【{SKILLS[x.source]?.name ?? x.source}】关联增益：当前 +{Math.round(profile.skillLevel(x.source) * SYNERGY_PER_LV * 100)}%</p>

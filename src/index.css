@@ -475,3 +475,14 @@ button:focus-visible, input:focus-visible { outline: 1px solid #ffe7a8; outline-
 .forge-list::-webkit-scrollbar { width: 10px; }
 .forge-list::-webkit-scrollbar-thumb { background: #8d7344; border-radius: 5px; }
 .forge-list::-webkit-scrollbar-track { background: #141824; }
+
+/* 职业被动区与技能伤害数值 */
+.passive-book { border: 1px solid #6e5428; background: #171410; padding: 8px 10px; margin-bottom: 8px; }
+.passive-book h4 { margin: 0 0 6px; color: #f3c96b; font-size: 14px; }
+.passive-row { padding: 5px 0; border-top: 1px solid #2a3144; }
+.passive-row:first-of-type { border-top: none; }
+.passive-row b { color: #ffb7d5; }
+.passive-row p { margin: 2px 0; color: #c8cede; font-size: 13px; }
+.dmg-note { color: #8f96a8; font-size: 12px; margin: 4px 0 8px; }
+.dmg-line b { color: #ffd36a; }
+.passive-chip { padding: 2px 7px; font-size: 14px; letter-spacing: 2px; background: #141820cc; }
