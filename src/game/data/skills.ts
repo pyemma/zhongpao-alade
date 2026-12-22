@@ -335,15 +335,15 @@ export const SKILLS: Record<string, SkillDef> = {
   bblood: { id:'bblood', name:'嗜血', detail:`${BLOOD.bloodlust.dur} 秒内攻击力提高，命中敌人时吸取生命。越打越能站住。`, mp:BLOOD.bloodlust.mp, cd:BLOOD.bloodlust.cd, cast:'buff', element:'phys', heavy:false, coeff:0 },
   bdeath: { id:'bdeath', name:'死亡抗拒', detail:`拒绝倒下：立刻回复 ${Math.round(BLOOD.death.heal*100)}% 生命并获得血气护盾，短时间内霸体。`, mp:BLOOD.death.mp, cd:BLOOD.death.cd, cast:'buff', element:'phys', heavy:false, coeff:0 },
   bcrash: { id:'bcrash', name:'崩山裂地斩', detail:'高高跃起后以巨剑崩裂大地，血气岩浆从裂缝中喷涌，范围内的敌人被击飞。霸体。', mp:BLOOD.crash.mp, cd:BLOOD.crash.cd, cast:'instant', element:'phys', heavy:true, coeff:BLOOD.crash.coeff },
-  nbasic: { id:'nbasic', name:'念气连打', detail:'【百分比】掌、掌、双掌推、旋风踢四连击，每一击都向前压步。开启【光之兵刃】后拳脚附带光属性念气，伤害与暴击提高。', mp:0, cd:0, cast:'basic', element:'light', heavy:false, coeff:NEN.basic[3] },
-  ntiger: { id:'ntiger', name:'龙虎拳', detail:'【百分比】持续型增益（开关）：开启后普攻化作龙虎拳，拳头附带巨大虎头/龙首念气，普攻伤害 +45%、攻击范围大幅增加。再按一次关闭，死亡时消失。', mp:NEN.tiger.mp, cd:NEN.tiger.cd, cast:'buff', element:'light', heavy:false, coeff:NEN.tiger.coeff },
-  nlotus: { id:'nlotus', name:'念印幻流破', detail:'【固伤】三觉主动（100级）：真·念帝结念印召唤双龙幻流，双龙盘旋焚毁周围后与念帝合力打出天地开辟的最后一击。双段伤害，霸体。点按即放（不可蓄力）。', mp:NEN.lotus.mp, cd:NEN.lotus.cd, cast:'instant', element:'light', heavy:true, coeff:NEN.lotus.coeff },
-  nroar: { id:'nroar', name:'狮子吼', detail:'【百分比】以念气发出狮吼冲击波，震飞并眩晕周围所有敌人。被围时的解围神技，霸体。可蓄力：按住蓄力松开释放，满蓄伤害 ×1.8、范围 ×1.5，并凝聚一朵三花。', mp:NEN.roar.mp, cd:NEN.roar.cd, cast:'instant', element:'light', heavy:true, coeff:NEN.roar.coeff },
-  norbit: { id:'norbit', name:'念力环绕', detail:'【固伤】持续型增益（开关）：三枚念气珠环绕自身，持续灼伤靠近的敌人，直到再次按下关闭或死亡。贴身打连招时收益最高。', mp:NEN.orbit.mp, cd:NEN.orbit.cd, cast:'buff', element:'light', heavy:false, coeff:NEN.orbit.coeff },
-  nwave: { id:'nwave', name:'聚念气功波', detail:'【固伤】最终大招：聚气后双掌推出龙形念气洪流，贯穿全屏、毁灭沿途一切。可蓄力：按住 F 蓄力、松开释放（原聚气动画保留），满蓄伤害 ×1.8、光束更宽并凝聚一朵三花；蓄力期间霸体，蓄满自动释放。', mp:NEN.wave.mp, cd:NEN.wave.cd, cast:'charge', element:'light', heavy:true, coeff:NEN.wave.coeff },
+  nbasic: { id:'nbasic', name:'念气连打', detail:'【百分比85%+固伤15%】掌、掌、双掌推、旋风踢四连击，每一击都向前压步。开启【光之兵刃】后拳脚附带光属性念气，伤害与暴击提高。', mp:0, cd:0, cast:'basic', element:'light', heavy:false, coeff:NEN.basic[3] },
+  ntiger: { id:'ntiger', name:'龙虎拳', detail:'【百分比85%+固伤15%】持续型增益（开关）：开启后普攻化作龙虎拳，拳头附带巨大虎头/龙首念气，普攻伤害 +45%、攻击范围大幅增加。再按一次关闭，死亡时消失。', mp:NEN.tiger.mp, cd:NEN.tiger.cd, cast:'buff', element:'light', heavy:false, coeff:NEN.tiger.coeff },
+  nlotus: { id:'nlotus', name:'念印幻流破', detail:'【百分比15%+固伤85%】三觉主动（100级）：真·念帝结念印召唤双龙幻流，双龙盘旋焚毁周围后与念帝合力打出天地开辟的最后一击。双段伤害，霸体。点按即放（不可蓄力）。', mp:NEN.lotus.mp, cd:NEN.lotus.cd, cast:'instant', element:'light', heavy:true, coeff:NEN.lotus.coeff },
+  nroar: { id:'nroar', name:'狮子吼', detail:'【百分比75%+固伤25%】以念气发出狮吼冲击波，震飞并眩晕周围所有敌人。被围时的解围神技，霸体。可蓄力：按住蓄力松开释放，满蓄伤害 ×1.8、范围 ×1.5，并凝聚一朵三花。', mp:NEN.roar.mp, cd:NEN.roar.cd, cast:'instant', element:'light', heavy:true, coeff:NEN.roar.coeff },
+  norbit: { id:'norbit', name:'念力环绕', detail:'【百分比30%+固伤70%】持续型增益（开关）：三枚念气珠环绕自身，持续灼伤靠近的敌人，直到再次按下关闭或死亡。贴身打连招时收益最高。', mp:NEN.orbit.mp, cd:NEN.orbit.cd, cast:'buff', element:'light', heavy:false, coeff:NEN.orbit.coeff },
+  nwave: { id:'nwave', name:'聚念气功波', detail:'【百分比25%+固伤75%】最终大招：聚气后双掌推出龙形念气洪流，贯穿全屏、毁灭沿途一切。可蓄力：按住 F 蓄力、松开释放（原聚气动画保留），满蓄伤害 ×1.8、光束更宽并凝聚一朵三花；蓄力期间霸体，蓄满自动释放。', mp:NEN.wave.mp, cd:NEN.wave.cd, cast:'charge', element:'light', heavy:true, coeff:NEN.wave.coeff },
   nblade: { id:'nblade', name:'光之兵刃', detail:'持续型增益（开关）：光属性念气缠绕双拳，攻击力与暴击率提高，普攻附带光爆，直到再次按下关闭或死亡。', mp:NEN.blade.mp, cd:NEN.blade.cd, cast:'buff', element:'light', heavy:false, coeff:0 },
   nwind: { id:'nwind', name:'风之气息', detail:'持续型增益（开关）：风之气息加身，移动速度与攻击速度大幅提高，直到再次按下关闭或死亡。', mp:NEN.wind.mp, cd:NEN.wind.cd, cast:'buff', element:'light', heavy:false, coeff:0 },
-  nsky: { id:'nsky', name:'念帝旋天破', detail:'【固伤】二觉爆发：跃起将念气凝聚成巨型念气球后引爆，旋天冲击波席卷全屏，范围内的敌人被多次重创并击飞。点按即放（不可蓄力）；释放时自动消耗全部三花，每朵使伤害 +25%、范围 +12%。', mp:NEN.sky.mp, cd:NEN.sky.cd, cast:'instant', element:'light', heavy:true, coeff:NEN.sky.coeff },
+  nsky: { id:'nsky', name:'念帝旋天破', detail:'【百分比20%+固伤80%】二觉爆发：跃起将念气凝聚成巨型念气球后引爆，旋天冲击波席卷全屏，范围内的敌人被多次重创并击飞。点按即放（不可蓄力）；释放时自动消耗全部三花，每朵使伤害 +25%、范围 +12%。', mp:NEN.sky.mp, cd:NEN.sky.cd, cast:'instant', element:'light', heavy:true, coeff:NEN.sky.coeff },
 }
 
 export const SKILL_ORDER = [
