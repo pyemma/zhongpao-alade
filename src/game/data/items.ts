@@ -143,12 +143,15 @@ function rollAffixes(rng: () => number, rarity: Rarity, level: number, classId?:
   for (let i = 0; i < count; i++) {
     const choices = pool.filter((p) => !used.has(p.stat))
     if (!choices.length) break
-    // 女气功掉落词条偏向智力（力量对她无收益，权重压低但不绝迹）。
+    // 词条按装备职业偏向主属性（死属性权重压低但不绝迹）：
+    // 女气功偏智力；枪炮/狂战偏力量（智力对他们零收益）；圣职力/智均有用不偏向。
     let row = pick(rng, choices)
-    if (classId === 'nen') {
+    if (classId === 'nen' || classId === 'launcher' || classId === 'berserker') {
+      const main = classId === 'nen' ? 'intel' : 'str'
+      const dead = classId === 'nen' ? 'str' : 'intel'
       const weighted: typeof choices = []
       for (const c of choices) {
-        const w = c.stat === 'intel' ? 4 : c.stat === 'str' ? 1 : 2
+        const w = c.stat === main ? 4 : c.stat === dead ? 1 : 2
         for (let k = 0; k < w; k++) weighted.push(c)
       }
       row = pick(rng, weighted)
@@ -221,9 +224,9 @@ export function createRandomItem(opts: {
   const rng = opts.rng ?? Math.random
   let rarity = opts.rarity ?? rollRarity(rng, opts.luck ?? 0)
   if (opts.boss && (rarity === 'common' || rarity === 'advanced')) rarity = 'rare'
-  if (opts.boss && rng() < (opts.luck === 2 ? 0.3 : opts.luck === 1 ? 0.16 : 0.07)) rarity = 'epic'
-  if (opts.boss && rng() < (opts.luck === 2 ? 0.05 : opts.luck === 1 ? 0.02 : 0.008)) rarity = 'mythic'
-  if (opts.boss && rng() < (opts.luck === 2 ? 0.025 : opts.luck === 1 ? 0.008 : 0.003)) rarity = 'infinite'
+  if (opts.boss && rng() < ((opts.luck ?? 0) >= 2 ? 0.3 : opts.luck === 1 ? 0.16 : 0.07)) rarity = 'epic'
+  if (opts.boss && rng() < ((opts.luck ?? 0) >= 2 ? 0.05 : opts.luck === 1 ? 0.02 : 0.008)) rarity = 'mythic'
+  if (opts.boss && rng() < ((opts.luck ?? 0) >= 2 ? 0.025 : opts.luck === 1 ? 0.008 : 0.003)) rarity = 'infinite'
   const slots: EquipSlot[] = ['weapon', 'shoulder', 'top', 'bottom', 'belt', 'shoes', 'bracelet', 'necklace', 'ring', 'sub']
   const slot = opts.slot ?? pick(rng, slots)
   if (rarity === 'mythic') {
@@ -297,7 +300,7 @@ export function createRandomItem(opts: {
     rarity,
     level: opts.level,
     base: baseFor(slot, rarity, opts.level, dropClass),
-    affixes: rollAffixes(rng, rarity, opts.level, owner),
+    affixes: rollAffixes(rng, rarity, opts.level, dropClass),
     special: rollSpecial(rng, rarity),
     icon,
   })
@@ -392,8 +395,9 @@ export function dismantleYield(item: Item): DismantleYield {
     shards: item.rarity === 'infinite' ? 10 : item.rarity === 'mythic' ? 15 : item.rarity === 'epic' ? 3 : item.rarity === 'unique' ? 1 : 0,
     cores: item.rarity === 'infinite' ? 6 : 0,
     // 特色材料：按特效/套装分解产出对应材料。
-    ice: item.special === 'mythic_executioner' || item.special === 'mythic_tempest' ? 2 : 0,
-    ember: item.special === 'mythic_overlord' || item.special === 'mythic_immortal' ? 2 : 0,
+    // 无限·永恒制造需冰晶3+熔火3，分解各返1（此前唯一特色材料零返还）。
+    ice: item.special === 'mythic_executioner' || item.special === 'mythic_tempest' ? 2 : item.setId === INFINITY_SET_ID ? 1 : 0,
+    ember: item.special === 'mythic_overlord' || item.special === 'mythic_immortal' ? 2 : item.setId === INFINITY_SET_ID ? 1 : 0,
     void: item.setId === INFINITY_VOID_SET_ID ? 4
       : item.special === 'mythic_meteor' || item.special === 'mythic_timewarp' || item.special === 'mythic_crimson' ? 2 : 0,
   }

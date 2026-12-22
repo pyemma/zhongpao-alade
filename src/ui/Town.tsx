@@ -228,8 +228,22 @@ export function Town({ initialTab }: { initialTab: Tab }) {
                     </button>
                   ))}
                   <button type="button" onClick={() => { clickSound(); profile.dismantleLow() }}>一键分解白/蓝/紫装</button>
-                  <button type="button" onClick={() => { clickSound(); profile.dismantlePink() }}>一键分解粉装</button>
-                  <button type="button" onClick={() => { if (window.confirm(`确定分解背包全部 ${profile.bag.length} 件装备吗？已装备的不受影响，此操作不可恢复。`)) { clickSound(); profile.dismantleAll() } }}>分解全部装备</button>
+                  <button type="button" onClick={() => {
+                    const pink = profile.bag.filter((i) => i.rarity === 'unique')
+                    const pinkSets = pink.filter((i) => i.setId).length
+                    if (!pink.length) return
+                    if (window.confirm(`确定分解背包全部 ${pink.length} 件粉装吗？${pinkSets ? `其中含套装件 ${pinkSets} 件。` : ''}此操作不可恢复。`)) { clickSound(); profile.dismantlePink() }
+                  }}>一键分解粉装</button>
+                  <button type="button" onClick={() => {
+                    const bag = profile.bag
+                    const hi = [
+                      ['无限', bag.filter((i) => i.rarity === 'infinite').length],
+                      ['神话', bag.filter((i) => i.rarity === 'mythic').length],
+                      ['史诗', bag.filter((i) => i.rarity === 'epic').length],
+                      ['套装件', bag.filter((i) => i.setId).length],
+                    ].filter(([, n]) => (n as number) > 0).map(([label, n]) => `${label} ${n} 件`).join('、')
+                    if (window.confirm(`确定分解背包全部 ${bag.length} 件装备吗？${hi ? `其中含高品级：${hi}。` : ''}已装备的不受影响，此操作不可恢复。`)) { clickSound(); profile.dismantleAll() }
+                  }}>分解全部装备</button>
                   <span className="bag-count">
                     {profile.bag.length}/60
                   </span>
@@ -447,7 +461,7 @@ function SkillBook({ stats }: { stats: ReturnType<typeof profile.stats> }) {
           const full = 1.8 * (1 + NEN_MASTERY.fullChargeDmg * passiveScale(profile.level))
           extra.push(`满蓄约 ${Math.round(cur.max * full)}（含气功精通，另凝聚一朵三花）`)
         }
-        if (id === 'nsky') extra.push(`三花全满（${SANHUA.maxFlowers} 朵）约 ${Math.round(cur.max * (1 + SANHUA.maxFlowers * SANHUA.skyDmgPerFlower))}`)
+        if (id === 'nsky') extra.push(`三花全满（${SANHUA.maxFlowers} 朵）约 ${Math.round(cur.max * (1 + SANHUA.maxFlowers * (SANHUA.skyDmgPerFlower + (stats.mods.epicNen >= 5 ? 0.1 : 0))))}${stats.mods.epicNen >= 5 ? '（含百花5件每朵额外+10%）' : ''}`)
         if (id === 'ntiger') extra.push('开启后普攻四连总伤')
         if (id === 'norbit') extra.push('每跳伤害')
         const bv = buffValue(id)

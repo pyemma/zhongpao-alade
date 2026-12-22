@@ -1,6 +1,6 @@
 import { clamp } from '../consts'
 import { getClass } from '../data/classes'
-import { skillDamageMul } from '../data/progression'
+import { SYNERGY_PER_LV, skillDamageMul } from '../data/progression'
 import { BLOOD, HOLY, NEN, SKILLS, TUNE } from '../data/skills'
 import { itemStats } from '../data/items'
 import { SET_NUM } from '../data/sets'
@@ -313,6 +313,8 @@ export function estimateSkillDamage(
           : magicPower(s)
         : attackPower(s)
   mul *= skillDamageMul(classId, getClass(classId).skillIds, levels, skillId === 'ntiger' ? 'nbasic' : skillId)
+  // 风之气息→龙虎拳关联：龙虎拳命中以 nbasic 结算，估算与实战都需单独补上。
+  if (skillId === 'ntiger') mul *= 1 + (levels.nwind ?? 0) * SYNERGY_PER_LV
   mul *= mods.infinityDmg * mods.voidDmg * mods.epicDmg
   if (mods.affixes.has('mythic_overlord')) mul *= 1.25
   if (!basic) {

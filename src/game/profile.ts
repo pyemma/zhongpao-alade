@@ -338,9 +338,25 @@ export class Profile {
         this.dismantle(victim.uid)
         this.notice = `背包已满，自动分解 ${victim.name}`
       } else {
-        const gold = 30 * rank[item.rarity] * item.level
-        this.gold += gold
-        this.notice = `背包已满，${item.name} 自动分解为 ${gold} 金币`
+        // 满包自动分解必须按正常分解全额产出入账（此前只给少量金币，
+        // 史诗/神话/无限的材料被静默吞掉）。
+        const y = dismantleYield(item)
+        this.gold += y.gold
+        this.stones += y.stones
+        this.cubes += y.cubes
+        this.mythicShards += y.shards
+        this.infinityCores += y.cores
+        this.iceCores += y.ice
+        this.emberEssence += y.ember
+        this.voidShards += y.void
+        const mats = [
+          y.shards ? `神话碎片 +${y.shards}` : '',
+          y.cores ? `无限核心 +${y.cores}` : '',
+          y.ice ? `冰晶核心 +${y.ice}` : '',
+          y.ember ? `熔火精华 +${y.ember}` : '',
+          y.void ? `虚空残片 +${y.void}` : '',
+        ].filter(Boolean).join('，')
+        this.notice = `背包已满，${item.name} 自动分解为 ${y.gold} 金币${mats ? `，${mats}` : ''}`
         this.touch()
         return true
       }
