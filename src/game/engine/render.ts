@@ -48,22 +48,45 @@ function drawAntonMechHud(ctx: CanvasRenderingContext2D, g: Game, cam: number): 
   // 安全区倒计时
   if (g.antonSafe) {
     label(g.antonSafe.x, g.antonSafe.z, 96, `安全区 ${Math.max(0, g.antonMechT).toFixed(1)}s`, '#8dff9a', 17)
+  } else if (g.antonMech === 'tremor' && g.antonMechT > 0) {
+    // 震颤：安全区出现前也给黑球倒计时，别让玩家干等到最后一刻才知道要躲。
+    label(cam + VIEW_W / 2, 155, 195, `黑球爆发 ${Math.ceil(g.antonMechT)}s`, '#ff9a5a', 15)
   }
+  // 各阶段总时长（倒计时条归一化；0 = 无限期/永久，不画条）
+  const phaseDur =
+    g.antonMech === 'devour' && g.antonVuln.size ? 12
+    : g.antonMech === 'matega' ? (g.antonPhase === 'shield' ? 8 : g.antonPhase === 'punch' ? 6 : 0)
+    : g.antonMech === 'heart' ? (g.antonPhase === 'weak' ? 10 : 9)
+    : 0
   // 机制怪状态牌
   for (const a of g.actors) {
     if (a.team !== 'enemy' || a.dead || !a.defId.startsWith('anton_')) continue
     let text = ''; let color = '#fff'
     if (g.antonShield.has(a.id)) { text = a.defId === 'anton_krat' ? '🛡 护盾中·先杀克瑞夫' : '🛡 护盾中·几乎免伤'; color = '#7ee7ff' }
-    else if (g.antonVuln.has(a.id)) { text = `⚔ 破防虚弱 +${Math.round(((g.antonVuln.get(a.id) ?? 1) - 1) * 100)}% ${g.antonMechT > 0 ? g.antonMechT.toFixed(1) + 's' : ''}`; color = '#ffe14a' }
+    else if (g.antonVuln.has(a.id)) { text = `⚔ 破防虚弱 +${Math.round(((g.antonVuln.get(a.id) ?? 1) - 1) * 100)}% ${phaseDur > 0 && g.antonMechT > 0 ? g.antonMechT.toFixed(1) + 's' : ''}`; color = '#ffe14a' }
     else if (a.defId === 'anton_creef') { text = '🎯 优先击杀·破守门将盾'; color = '#ff9a5a' }
-    else if (a.defId === 'anton_pillar') { text = g.antonPhase === '' && g.antonMechT > 20 ? `⚡ 传送柱 ${Math.ceil(g.antonMechT)}s` : '🥚 卵柱·优先击碎'; color = '#ffb15a' }
+    else if (a.defId === 'anton_pillar') {
+      // 传送柱与卵柱同模型，必须按机制房区分：此前用「计时>20」猜，
+      // 能量房最后 20 秒会被误标成卵柱。
+      text = g.antonMech === 'energy' ? `⚡ 传送柱 ${Math.ceil(Math.max(0, g.antonMechT))}s` : `🥚 卵柱·${Math.ceil(Math.max(0, g.antonMechT))}s后孵化`
+      color = '#ffb15a'
+    }
+    else if (a.defId === 'anton_matega' && g.antonPhase === 'rain') { text = '🔥 火雨中·站安全区'; color = '#ff9a5a' }
     if (!text) continue
-    const p = label(a.x, a.z, a.height + 92, text, color, 15)
-    // 倒计时条（破防/护盾阶段）
-    if (g.antonMechT > 0 && (g.antonVuln.has(a.id) || g.antonShield.has(a.id))) {
-      const w = 110, frac = Math.min(1, g.antonMechT / 12)
-      ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillRect(p.sx - w / 2, p.sy + 6, w, 6)
-      ctx.fillStyle = color; ctx.fillRect(p.sx - w / 2, p.sy + 6, w * frac, 6)
+    // 状态牌挂在胸口（height×0.58）带深色底：此前 height+92、后改 height+42
+    // 都太高——远景 z 时牌子顶到屏幕上方，被 Boss 血条/教程 toast 挡住（实测截图）。
+    const p = project(a.x, a.z, a.height * 0.58, cam)
+    ctx.font = `bold 15px ${FONT}`
+    const tw = ctx.measureText(text).width
+    ctx.fillStyle = 'rgba(0,0,0,0.68)'
+    ctx.fillRect(p.sx - tw / 2 - 8, p.sy - 15, tw + 16, 22)
+    ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.85)'
+    ctx.strokeText(text, p.sx, p.sy); ctx.fillStyle = color; ctx.fillText(text, p.sx, p.sy)
+    // 倒计时条（按本阶段总时长归一化，此前统一 /12，6 秒窗口只显示半条）
+    if (phaseDur > 0 && g.antonMechT > 0 && (g.antonVuln.has(a.id) || g.antonShield.has(a.id))) {
+      const w = 110, frac = Math.min(1, g.antonMechT / phaseDur)
+      ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillRect(p.sx - w / 2, p.sy + 10, w, 6)
+      ctx.fillStyle = color; ctx.fillRect(p.sx - w / 2, p.sy + 10, w * frac, 6)
     }
     // 霸体金边提示（脚下金圈）
     const gp = project(a.x, a.z, 0, cam)
@@ -274,7 +297,6 @@ export function renderGame(canvas: HTMLCanvasElement, g: Game): void {
     ctx.restore()
   }
 
-  drawAntonMechHud(ctx, g, cam)
   for (const w of g.warnings) drawWarning(ctx, w, cam, g.time)
   drawGroundFx(ctx, g, cam)
   if (g.riftState === 'available' || g.riftState === 'inside') drawRift(ctx, cam, g.time, g.riftX)
@@ -322,6 +344,8 @@ export function renderGame(canvas: HTMLCanvasElement, g: Game): void {
   }
   drawables.sort((a, b) => a.z - b.z)
   for (const d of drawables) d.draw()
+  // 机制状态牌在演员之后画：此前在演员之前，大体型 Boss 精灵会把牌子盖住。
+  drawAntonMechHud(ctx, g, cam)
   drawSceneForeground(ctx, cam, g.theme)
   for (const b of g.bullets) {
     if (b.skillId === 'hcross' || b.skillId === 'horb') drawBullet(ctx, b, cam, g.time)
@@ -897,9 +921,11 @@ function drawActor(ctx: CanvasRenderingContext2D, a: Actor, cam: number, time: n
       ctx.lineWidth = 3
       ctx.strokeStyle = 'rgba(0,0,0,0.85)'
       const slowText = `压制 -${Math.round((a.armorSlow ?? 0) * 100)}%`
-      ctx.strokeText(slowText, p.sx, by - 10)
+      // 压制文字放脚下：头顶位置远景时会被顶部 HUD/Boss 条/toast 挡住（实测截图）。
+      const slowY = p.gy + 16
+      ctx.strokeText(slowText, p.sx, slowY)
       ctx.fillStyle = '#7ee7ff'
-      ctx.fillText(slowText, p.sx, by - 10)
+      ctx.fillText(slowText, p.sx, slowY)
     }
     if (a.burn > 0) {
       ctx.fillStyle = '#ff8a3a'

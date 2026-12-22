@@ -231,6 +231,8 @@ export class Game implements AiCtx {
   /** 安图恩攻坚战状态：复活币、机制计时、护盾目标、属性球、安全区。 */
   antonRevives = 0
   antonMechT = 0
+  /** 当前机制房标识（devour/tremor/gate/energy/hatch/matega/heart），供状态牌渲染区分同模型怪 */
+  antonMech = ''
   antonPhase = ''
   antonShield = new Set<number>()
   antonVuln = new Map<number, number>()
@@ -1067,7 +1069,8 @@ export class Game implements AiCtx {
           if (o.dead || o.team !== 'enemy') continue
           const d = dist2(o.x, o.z, zn.x, zn.z)
           if (d > 300 || d < 36) continue
-          const pull = (o.boss ? 26 : o.elite ? 78 : 165) * dt
+          // 安图恩小怪全程霸体，按精英档抗性算，不吃普通怪的满速吸附。
+          const pull = (o.boss ? 26 : o.elite || this.dungeonId === 'anton' ? 78 : 165) * dt
           o.x = clamp(o.x + ((zn.x - o.x) / d) * pull, 56, ROOM_W - 56)
           o.z = clamp(o.z + ((zn.z - o.z) / d) * pull * 0.7, ROOM_Z0 + 10, ROOM_Z1 - 10)
         }
@@ -2093,6 +2096,7 @@ export class Game implements AiCtx {
       if (e.flash > 0) e.flash -= dt
       if ((e.stunGuardT ?? 0) > 0) e.stunGuardT = (e.stunGuardT ?? 0) - dt
       if ((e.stunChainT ?? 0) > 0) e.stunChainT = (e.stunChainT ?? 0) - dt
+      if ((e.armorSlowIcd ?? 0) > 0) e.armorSlowIcd = (e.armorSlowIcd ?? 0) - dt
       // 霸体压制减速衰减：脱离受击 1 秒后以 25%/秒恢复，满层约 2 秒回满速。
       if ((e.armorSlow ?? 0) > 0) {
         if ((e.armorSlowT ?? 0) > 0) e.armorSlowT = (e.armorSlowT ?? 0) - dt
@@ -2613,6 +2617,7 @@ export class Game implements AiCtx {
   /** 安图恩机制房初始化：护盾目标/属性球/计时与预警文案。 */
   private initAntonMech(mech?: string): void {
     this.antonMechT = 0
+    this.antonMech = this.dungeonId === 'anton' ? (mech ?? '') : ''
     this.antonPhase = ''
     this.antonShield = new Set()
     this.antonVuln = new Map()
@@ -2918,7 +2923,7 @@ export class Game implements AiCtx {
   private spawnEnemy(id: string, x: number, z: number): void {
     const def = getEnemy(id)
     // 怪物血量（再乘难度）：用户 2026-12-21 要求全体 ×10——普通 ×22、精英 ×25、
-    // Boss ×26、安图恩机制怪 ×23.5（原 ×2.2/2.5/2.6/2.35 的十倍）。
+    // Boss ×26（原 ×2.2/2.5/2.6 的十倍）；安图恩机制怪 ×12.5（挑战性重做上调）。
     const tierHp = def.id.startsWith('anton_') ? 12.5 : def.boss ? 26 : def.elite ? 25 : 22
     const hpMul = (this.diff?.hp ?? 1) * tierHp * (def.boss ? 1 : 1 + this.roomIndex * 0.08)
     const atkMul = (this.diff?.atk ?? 1) * 1.08 * (this.dungeonId === 'anton' ? 1.2 : 1)
@@ -2960,7 +2965,11 @@ export class Game implements AiCtx {
       boss: !!def.boss,
       elite: !!def.elite,
       breakGauge: 0,
-      breakMax: def.breakMax ?? 0,
+      // 破防条随血量档位缩放：breakMax 是血量 ×10 之前的数值，击破只需累计
+      // breakMax/0.055 伤害——安图恩 Boss 仅占其血量 0.3–0.75%，毕业装下
+      // Boss 近乎永久虚弱（AI 停转+易伤），霸体/压制/机制全被绕过。
+      // 按 tierHp/2.6 缩放恢复原设计占比（普通 Boss 约 9%、安图恩约 3.6%）。
+      breakMax: Math.round((def.breakMax ?? 0) * tierHp / 2.6),
       broken: 0,
       ai: def.ai,
       sprite: def.sprite,
@@ -3012,7 +3021,8 @@ export class Game implements AiCtx {
     ]
     if (luck >= 1 || Math.random() < 0.45) items.push(createRandomItem({ level: profile.level, luck, boss: luck > 0, classId: profile.classId, dungeonId: this.dungeonId }))
     if (this.dungeonId === 'anton') {
-      // 安图恩通关宝箱保底：魔能石 + 贪食件，荒古武器概率金牌（也可魔能石兑换攒进度）。
+      // 安图恩通关宝箱（稀缺化后）：魔能石 1/2 颗保底，贪食件 8%/12% 概率，
+      // 荒古只走玛特伽/心脏直掉与魔能石兑换攒进度。
       const stones = this.diff.id === 'abyss' ? 2 : 1
       profile.addMaterials(0, 0, { magic: stones })
       const greedDrop = Math.random() < (this.diff.id === 'abyss' ? 0.12 : 0.08)
@@ -3021,12 +3031,9 @@ export class Game implements AiCtx {
     }
     const shown = []
     for (const item of items) {
-      if (!profile.addItem(item)) {
-        profile.gold += 240
-        profile.stones += 2
-        profile.touch()
-        this.say('背包已满，部分奖励折成材料')
-      }
+      const noticeBefore = profile.notice
+      profile.addItem(item)
+      if (profile.notice !== noticeBefore && profile.notice.startsWith('背包已满')) this.say(profile.notice)
       shown.push(item)
       if (['epic','mythic','infinite'].includes(item.rarity)) audio.epic()
       else if (item.rarity === 'unique') audio.unique()
@@ -3398,8 +3405,15 @@ export class Game implements AiCtx {
     if (trueSa || bossArmor || guard) {
       // 霸体压制：每受击叠一层减速（普攻 +6%、技能 +8%、重击 +12%、触发型 +3%），
       // 上限 -50%，脱离受击 1 秒后衰减。攻击不打断，只被连击放慢。
+      // 同技能 0.15 秒内冷：格林/喷火等高频 tick 标 heavy，每 tick +12% 会在
+      // 0.3 秒内叠满（实测 5 tick 满层），与普攻约 1.5 秒叠满差 5 倍；
+      // 内冷只挡同技能多段，触发型追加（不同 skillId）照常叠。
       const gain = spec.proc === false ? 0.03 : spec.heavy ? 0.12 : spec.basic ? 0.06 : 0.08
-      e.armorSlow = Math.min(0.5, (e.armorSlow ?? 0) + gain)
+      if (!((e.armorSlowIcd ?? 0) > 0 && e.armorSlowSkill === spec.skillId)) {
+        e.armorSlow = Math.min(0.5, (e.armorSlow ?? 0) + gain)
+        e.armorSlowIcd = 0.15
+        e.armorSlowSkill = spec.skillId
+      }
       e.armorSlowT = 1
     } else {
       let stun = Math.max(spec.hitstun ?? 0, spec.basic ? 0.3 : spec.heavy ? 0.38 : 0.32)
@@ -3592,7 +3606,8 @@ export class Game implements AiCtx {
     }
     let magic = 0
     if (this.dungeonId === 'anton') {
-      // 魔能石：安图恩专属兑换材料，Boss/精英稳定产出。
+      // 魔能石：安图恩专属兑换材料，稀缺化后只有小概率掉落（期望约 0.87 颗/局，
+      // 加通关宝箱 1/2 颗，攻坚期望约 1.87 颗/局、灭杀约 2.87 颗/局）。
       if (e.boss) magic = Math.random() < 0.1 ? 1 : 0
       else if (e.elite) magic = Math.random() < 0.03 ? 1 : 0
       else if (Math.random() < 0.005) magic = 1
@@ -3616,7 +3631,8 @@ export class Game implements AiCtx {
   }
 
   private dropItem(x: number, z: number, boss: boolean): void {
-    // 安图恩专属掉落：机制 Boss 概率出贪食件，玛特伽/心脏概率出荒古武器。
+    // 安图恩专属掉落：只有玛特伽 4%/心脏 8% 直掉荒古武器；
+    // 贪食件只走通关宝箱 8%/12% 与魔能石兑换。
     if (this.dungeonId === 'anton' && boss) {
       const mech = this.route[this.roomIndex]?.mech
       const roll = Math.random()
@@ -3661,7 +3677,9 @@ export class Game implements AiCtx {
       if (profile.addItem(l.item)) {
         this.loots = this.loots.filter((x) => x !== l)
         audio.pickup()
-        this.say(`获得 ${l.item.name}`)
+        // 满包自动分解的说明在 profile.notice，副本 HUD 只显示 game.notice，
+        // 不转发就会假报「获得」而装备其实已被分解（安图恩/神话件尤其坑）。
+        this.say(profile.notice.startsWith('背包已满') ? profile.notice : `获得 ${l.item.name}`)
         if (auto) continue
         return
       }
@@ -3933,7 +3951,9 @@ export class Game implements AiCtx {
       if (e.dead || e.team !== 'enemy') continue
       const d = dist2(e.x, e.z, mouth, p.z)
       if (d >= reach || d <= 8) continue
-      const hard = e.superArmor && e.broken <= 0
+      // 与黑洞吸附同一口径：Boss/安图恩全程霸体/霸体脱离只吃弱吸附，
+      // 此前只认 superArmor 标记，Boss 会被枪口吸附全速拉走（实测 vx=-220）。
+      const hard = (e.superArmor || e.boss || this.dungeonId === 'anton' || (e.stunGuardT ?? 0) > 0) && e.broken <= 0
       const sp = hard ? 78 : 220
       e.vx = ((mouth - e.x) / d) * sp
       e.vz = ((p.z - e.z) / d) * sp * 0.65
@@ -4879,8 +4899,14 @@ export class Game implements AiCtx {
           if (e.dead) continue
           const dx = (e.x - p.x) * p.facing
           if (dx > -10 && dx < 168 && Math.abs(e.z - p.z) < 110 && e.y < 150) {
-            e.x += (x - e.x) * 0.55; e.z += (p.z - e.z) * 0.55
-            e.vx = 0; e.vz = 0; e.hitstun = Math.max(e.hitstun, 0.34); e.flash = 0.12
+            // 霸体目标（Boss/安图恩全程霸体/真霸体/霸体脱离）不被抓取位移与定身，
+            // 只闪一下表示命中；后续爆炸照常结算并叠压制。
+            const armored = (e.superArmor || e.boss || this.dungeonId === 'anton' || (e.stunGuardT ?? 0) > 0) && e.broken <= 0
+            if (!armored) {
+              e.x += (x - e.x) * 0.55; e.z += (p.z - e.z) * 0.55
+              e.vx = 0; e.vz = 0; e.hitstun = Math.max(e.hitstun, 0.34)
+            }
+            e.flash = 0.12
           }
         }
         this.stamp('blood-claw', x, p.z, p.y + 52, 0.52, 0.92, false, p.facing)

@@ -342,11 +342,20 @@ export class Profile {
 
   addItem(item: Item): boolean {
     if (this.bag.length >= BAG_MAX) {
-      // Never block pickup: auto-dismantle the lowest-rarity bag item for gold.
+      // Never block pickup: auto-dismantle the least valuable bag item.
+      // 价值不只看品级：安图恩件（稀缺掉落）> 神话 > 无限 > 史诗套件 > 其余，
+      // 否则满包全是无限时新掉的荒古/贪食会因同品级被自己自动分解掉，
+      // 而包里一件普通无限重复件本可让位。
       const rank: Record<Rarity, number> = { common: 1, advanced: 2, rare: 3, unique: 4, epic: 5, mythic: 6, infinite: 7 }
-      const sorted = [...this.bag].sort((a, b) => rank[a.rarity] - rank[b.rarity])
+      const value = (i: Item) =>
+        i.special === 'anton_magic' || i.setId === 'anton_greed' ? 100
+        : i.rarity === 'mythic' ? 85
+        : i.rarity === 'infinite' ? 80
+        : i.setId ? 50 + rank[i.rarity]
+        : rank[i.rarity] * 10
+      const sorted = [...this.bag].sort((a, b) => value(a) - value(b))
       const victim = sorted[0]
-      if (victim && rank[victim.rarity] < rank[item.rarity]) {
+      if (victim && value(victim) < value(item)) {
         const y = this.dismantle(victim.uid)
         const mats = y ? [
           y.shards ? `神话碎片 +${y.shards}` : '',
