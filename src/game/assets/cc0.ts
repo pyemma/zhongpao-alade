@@ -241,7 +241,7 @@ export const NEN_ART = { scale: 1.0, crown: 148 }
 async function installNen(): Promise<void> {
   const names = ['idle','run','dash','jump','fall','channel','cast','attack','strike','hit','death','victory','tiger-attack'] as const
   let sheets: HTMLImageElement[]
-  try { sheets = await Promise.all(names.map((name) => loadImage(`/assets/nen-v2/${name}.png`))) } catch { return }
+  try { sheets = await Promise.all(names.map((name) => loadImage(`/assets/nen-v2/${name}.png?v=3`))) } catch { return }
   const [idle,run,dash,jump,fall,channel,cast,attackImg,strike,hit,death,victory,tigerImg] = sheets
   const [idleS,runS,dashS,jumpS,fallS,channelS,castS,strikeS,hitS,deathS,victoryS] = [idle,run,dash,jump,fall,channel,cast,strike,hit,death,victory].map((img) => strip(img,192,img.width/192,{ax:96,ay:156},160))
   const attack = strip(attackImg,448,attackImg.width/448,{ax:120,ay:208},224)
