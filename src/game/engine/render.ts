@@ -29,6 +29,50 @@ export function project(x: number, z: number, y: number, cam: number): { sx: num
   return { sx, sy: gy - y * depth, gy, depth }
 }
 
+/** 安图恩机制状态提示：状态牌+倒计时条、属性球/安全区标注、目标标记。 */
+function drawAntonMechHud(ctx: CanvasRenderingContext2D, g: Game, cam: number): void {
+  if (g.dungeonId !== 'anton') return
+  ctx.save()
+  ctx.textAlign = 'center'
+  const label = (x: number, z: number, y: number, text: string, color: string, size = 15) => {
+    const p = project(x, z, y, cam)
+    ctx.font = `bold ${size}px ${FONT}`
+    ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.85)'
+    ctx.strokeText(text, p.sx, p.sy); ctx.fillStyle = color; ctx.fillText(text, p.sx, p.sy)
+    return p
+  }
+  // 属性球：标注+上下跳动箭头
+  for (const orb of g.antonOrbs) {
+    label(orb.x, orb.z, 118 + Math.sin(g.time * 6) * 6, '▼ 属性球·踩它破防', '#ffe14a', 14)
+  }
+  // 安全区倒计时
+  if (g.antonSafe) {
+    label(g.antonSafe.x, g.antonSafe.z, 96, `安全区 ${Math.max(0, g.antonMechT).toFixed(1)}s`, '#8dff9a', 17)
+  }
+  // 机制怪状态牌
+  for (const a of g.actors) {
+    if (a.team !== 'enemy' || a.dead || !a.defId.startsWith('anton_')) continue
+    let text = ''; let color = '#fff'
+    if (g.antonShield.has(a.id)) { text = a.defId === 'anton_krat' ? '🛡 护盾中·先杀克瑞夫' : '🛡 护盾中·几乎免伤'; color = '#7ee7ff' }
+    else if (g.antonVuln.has(a.id)) { text = `⚔ 破防虚弱 +${Math.round(((g.antonVuln.get(a.id) ?? 1) - 1) * 100)}% ${g.antonMechT > 0 ? g.antonMechT.toFixed(1) + 's' : ''}`; color = '#ffe14a' }
+    else if (a.defId === 'anton_creef') { text = '🎯 优先击杀·破守门将盾'; color = '#ff9a5a' }
+    else if (a.defId === 'anton_pillar') { text = g.antonPhase === '' && g.antonMechT > 20 ? `⚡ 传送柱 ${Math.ceil(g.antonMechT)}s` : '🥚 卵柱·优先击碎'; color = '#ffb15a' }
+    if (!text) continue
+    const p = label(a.x, a.z, a.height + 92, text, color, 15)
+    // 倒计时条（破防/护盾阶段）
+    if (g.antonMechT > 0 && (g.antonVuln.has(a.id) || g.antonShield.has(a.id))) {
+      const w = 110, frac = Math.min(1, g.antonMechT / 12)
+      ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillRect(p.sx - w / 2, p.sy + 6, w, 6)
+      ctx.fillStyle = color; ctx.fillRect(p.sx - w / 2, p.sy + 6, w * frac, 6)
+    }
+    // 霸体金边提示（脚下金圈）
+    const gp = project(a.x, a.z, 0, cam)
+    ctx.strokeStyle = 'rgba(255,211,90,0.8)'; ctx.lineWidth = 3
+    ctx.beginPath(); ctx.ellipse(gp.sx, gp.gy, a.radius * 1.5 * gp.depth, a.radius * 0.55 * gp.depth, 0, 0, Math.PI * 2); ctx.stroke()
+  }
+  ctx.restore()
+}
+
 function blit(ctx: CanvasRenderingContext2D, spr: SpriteAsset, sx: number, feet: number, scale: number, flip: boolean): void {
   ctx.save()
   ctx.translate(Math.round(sx), Math.round(feet))
@@ -230,6 +274,7 @@ export function renderGame(canvas: HTMLCanvasElement, g: Game): void {
     ctx.restore()
   }
 
+  drawAntonMechHud(ctx, g, cam)
   for (const w of g.warnings) drawWarning(ctx, w, cam, g.time)
   drawGroundFx(ctx, g, cam)
   if (g.riftState === 'available' || g.riftState === 'inside') drawRift(ctx, cam, g.time, g.riftX)
@@ -844,6 +889,17 @@ function drawActor(ctx: CanvasRenderingContext2D, a: Actor, cam: number, time: n
       ctx.fillRect(p.sx - w / 2, by - 5, w, 3)
       ctx.fillStyle = a.broken > 0 ? '#9ad7ff' : '#f0c14a'
       ctx.fillRect(p.sx - w / 2, by - 5, w * clamp(a.broken > 0 ? 1 : a.breakGauge / a.breakMax, 0, 1), 3)
+    }
+    // 霸体压制减速提示：头顶显示当前减速百分比，让玩家看出连击压制生效。
+    if ((a.armorSlow ?? 0) > 0.02) {
+      ctx.font = 'bold 11px sans-serif'
+      ctx.textAlign = 'center'
+      ctx.lineWidth = 3
+      ctx.strokeStyle = 'rgba(0,0,0,0.85)'
+      const slowText = `压制 -${Math.round((a.armorSlow ?? 0) * 100)}%`
+      ctx.strokeText(slowText, p.sx, by - 10)
+      ctx.fillStyle = '#7ee7ff'
+      ctx.fillText(slowText, p.sx, by - 10)
     }
     if (a.burn > 0) {
       ctx.fillStyle = '#ff8a3a'

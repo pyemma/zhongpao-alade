@@ -264,7 +264,7 @@ export class Game implements AiCtx {
   private nid = 2
   private cooldowns: Record<string, number> = {}
   private cdMax: Record<string, number> = {}
-  private dungeonId = ''
+  dungeonId = ''
   private route: RoomDef[] = []
   private diff = getDungeon('forest').difficulties[0]
   private combo = 0
@@ -736,7 +736,7 @@ export class Game implements AiCtx {
       }
       if (p.hp <= 0 && this.mythicCd.immortalRevive <= 0) {
         this.mythicCd.immortalRevive = 60
-        p.hp = Math.round(p.maxHp * 0.25)
+        p.hp = Math.round(p.maxHp * 0.4)
         this.shield = Math.max(this.shield, Math.round(p.maxHp * 0.2))
         p.invuln = Math.max(p.invuln, 1.5)
         this.flash = Math.max(this.flash, 0.55)
@@ -2093,6 +2093,11 @@ export class Game implements AiCtx {
       if (e.flash > 0) e.flash -= dt
       if ((e.stunGuardT ?? 0) > 0) e.stunGuardT = (e.stunGuardT ?? 0) - dt
       if ((e.stunChainT ?? 0) > 0) e.stunChainT = (e.stunChainT ?? 0) - dt
+      // 霸体压制减速衰减：脱离受击 1 秒后以 25%/秒恢复，满层约 2 秒回满速。
+      if ((e.armorSlow ?? 0) > 0) {
+        if ((e.armorSlowT ?? 0) > 0) e.armorSlowT = (e.armorSlowT ?? 0) - dt
+        else e.armorSlow = Math.max(0, (e.armorSlow ?? 0) - 0.25 * dt)
+      }
       // 脱离僵直、落地且宽限过期后连击计数清零，下一次连击重新递减。
       if (e.hitstun <= 0 && e.y <= 1 && (e.stunGuardT ?? 0) <= 0 && (e.stunChainT ?? 0) <= 0) e.stunChain = 0
       if (e.shock > 0) e.shock -= dt
@@ -2136,10 +2141,11 @@ export class Game implements AiCtx {
       } else if ((e.slowT ?? 0) > 0) {
         // 时滞冻结：普通/精英完全冻结，Boss 只减速到四成。
         e.slowT = (e.slowT ?? 0) - dt
-        if (e.boss) updateEnemyAI(e, this, dt * 0.4)
+        if (e.boss) updateEnemyAI(e, this, dt * 0.4 * (1 - (e.armorSlow ?? 0)))
         else { e.vx *= Math.pow(0.05, dt); e.vz *= Math.pow(0.05, dt) }
       } else {
-        updateEnemyAI(e, this, dt)
+        // 霸体压制：攻击动作不停止，但 AI 计时（前摇/冷却/模式）按减速倍率放慢。
+        updateEnemyAI(e, this, dt * (1 - (e.armorSlow ?? 0)))
       }
       if (e.affix === 'vampiric' && !e.dead) {
         e.hp = Math.min(e.maxHp, e.hp + e.maxHp * 0.012 * dt)
@@ -2156,8 +2162,10 @@ export class Game implements AiCtx {
           e.vy = 0
         }
       }
-      e.x = clamp(e.x + e.vx * dt, 80, ROOM_W - 80)
-      e.z = clamp(e.z + e.vz * dt, ROOM_Z0 + 8, ROOM_Z1 - 8)
+      // 霸体压制同时放慢移动/冲锋速度（重力与击飞不受影响）。
+      const moveMul = 1 - (e.armorSlow ?? 0)
+      e.x = clamp(e.x + e.vx * dt * moveMul, 80, ROOM_W - 80)
+      e.z = clamp(e.z + e.vz * dt * moveMul, ROOM_Z0 + 8, ROOM_Z1 - 8)
     }
     this.actors = this.actors.filter((e) => !e.dead || e.deathT > 0)
     this.separate()
@@ -2214,7 +2222,7 @@ export class Game implements AiCtx {
           for (const e of this.actors) {
             if (e.dead) continue
             const d = dist2(e.x, e.z, b.x, b.z)
-            if (d < b.pull && d > 4 && (e.broken > 0 || !e.superArmor)) {
+            if (d < b.pull && d > 4 && (e.broken > 0 || (!e.superArmor && this.dungeonId !== 'anton'))) {
               e.vx = ((b.x - e.x) / d) * 240
               e.vz = ((b.z - e.z) / d) * 240
               e.hitstun = Math.max(e.hitstun, 0.06)
@@ -2703,7 +2711,7 @@ export class Game implements AiCtx {
         audio.explosion(true)
         if (safe && dist2(safe.x, safe.z, p.x, p.z) > safe.r) {
           this.floatText(p.x, p.z, p.y + 90, '黑球爆炸！', '#ff5a3a', 20)
-          this.hurtPlayer(Math.round(p.maxHp * 0.22), safe.x)
+          this.hurtPlayer(Math.round(p.maxHp * 0.35), safe.x)
         } else {
           this.floatText(p.x, p.z, p.y + 90, '安全区躲避成功', '#8dff9a', 16)
         }
@@ -2725,7 +2733,7 @@ export class Game implements AiCtx {
         this.addShake(0.8)
         this.say('能量爆发！击碎传送柱才能阻止下一次爆发')
         audio.explosion(true)
-        this.hurtPlayer(Math.round(p.maxHp * 0.18), p.x - 100)
+        this.hurtPlayer(Math.round(p.maxHp * 0.3), p.x - 100)
       }
     } else if (mech === 'hatch') {
       const eggs = this.actors.filter((a) => a.defId === 'anton_pillar' && !a.dead)
@@ -2794,7 +2802,7 @@ export class Game implements AiCtx {
               onFire: () => {
                 this.booms.push({ x: w.x, z: w.z, r: 150, life: 0.4, max: 0.4, color: '#ff5a3a' })
                 if (this.player.y < 55 && dist2(this.player.x, this.player.z, w.x, w.z) < 150) {
-                  this.hurtPlayer(Math.round(this.player.maxHp * 0.16), w.x)
+                  this.hurtPlayer(Math.round(this.player.maxHp * 0.25), w.x)
                 }
               },
             }
@@ -2911,9 +2919,9 @@ export class Game implements AiCtx {
     const def = getEnemy(id)
     // 怪物血量（再乘难度）：用户 2026-12-21 要求全体 ×10——普通 ×22、精英 ×25、
     // Boss ×26、安图恩机制怪 ×23.5（原 ×2.2/2.5/2.6/2.35 的十倍）。
-    const tierHp = def.id.startsWith('anton_') ? 7.05 : def.boss ? 26 : def.elite ? 25 : 22
+    const tierHp = def.id.startsWith('anton_') ? 12.5 : def.boss ? 26 : def.elite ? 25 : 22
     const hpMul = (this.diff?.hp ?? 1) * tierHp * (def.boss ? 1 : 1 + this.roomIndex * 0.08)
-    const atkMul = (this.diff?.atk ?? 1) * 1.08
+    const atkMul = (this.diff?.atk ?? 1) * 1.08 * (this.dungeonId === 'anton' ? 1.2 : 1)
     const actor: Actor = {
       id: this.nid++,
       team: 'enemy',
@@ -3005,13 +3013,11 @@ export class Game implements AiCtx {
     if (luck >= 1 || Math.random() < 0.45) items.push(createRandomItem({ level: profile.level, luck, boss: luck > 0, classId: profile.classId, dungeonId: this.dungeonId }))
     if (this.dungeonId === 'anton') {
       // 安图恩通关宝箱保底：魔能石 + 贪食件，荒古武器概率金牌（也可魔能石兑换攒进度）。
-      const stones = this.diff.id === 'abyss' ? 12 : 8
+      const stones = this.diff.id === 'abyss' ? 2 : 1
       profile.addMaterials(0, 0, { magic: stones })
-      items.push(randomAntonGreed(profile.level, profile.classId))
-      if (Math.random() < (this.diff.id === 'abyss' ? 0.5 : 0.35)) {
-        items.push(createAntonWeapon(antonWeaponFor(profile.classId), profile.level))
-      }
-      this.say(`安图恩攻坚成功！魔能石 +${stones}，贪食装备入箱`)
+      const greedDrop = Math.random() < (this.diff.id === 'abyss' ? 0.12 : 0.08)
+      if (greedDrop) items.push(randomAntonGreed(profile.level, profile.classId))
+      this.say(`安图恩攻坚成功！魔能石 +${stones}${greedDrop ? '，贪食装备入箱！' : '（攒魔能石兑换毕业装）'}`)
     }
     const shown = []
     for (const item of items) {
@@ -3383,20 +3389,27 @@ export class Game implements AiCtx {
       }
     }
     // 受击僵直：普通怪被命中短暂僵直并打断攻击前摇（连击压制）；
-    // 精英僵直大幅缩短且不打断前摇；Boss/机制怪与真霸体（冲锋/喷火/傀儡等）免疫。
+    // 精英僵直只有普通怪的约两成（上限 0.06 秒）且不打断前摇；
+    // Boss/机制怪与真霸体（冲锋/喷火/傀儡等）攻击不停止，但连击叠加压制减速放慢动作。
     // 防无限连：僵直/浮空期间连续受击使僵直递减，计数达上限触发短暂霸体脱离。
     const trueSa = !spec.pierceSa && (e.superArmor || e.saTimer > 0) && e.broken <= 0
-    const bossArmor = e.boss && e.broken <= 0
+    const bossArmor = (e.boss || this.dungeonId === 'anton') && e.broken <= 0
     const guard = (e.stunGuardT ?? 0) > 0 && e.broken <= 0
-    if (!trueSa && !bossArmor && !guard) {
+    if (trueSa || bossArmor || guard) {
+      // 霸体压制：每受击叠一层减速（普攻 +6%、技能 +8%、重击 +12%、触发型 +3%），
+      // 上限 -50%，脱离受击 1 秒后衰减。攻击不打断，只被连击放慢。
+      const gain = spec.proc === false ? 0.03 : spec.heavy ? 0.12 : spec.basic ? 0.06 : 0.08
+      e.armorSlow = Math.min(0.5, (e.armorSlow ?? 0) + gain)
+      e.armorSlowT = 1
+    } else {
       let stun = Math.max(spec.hitstun ?? 0, spec.basic ? 0.3 : spec.heavy ? 0.38 : 0.32)
-      if (e.elite) stun *= 0.35
+      if (e.elite) stun = Math.min(0.06, stun * 0.18)
       const chain = e.hitstun > 0 || e.y > 8 || (e.stunChainT ?? 0) > 0 ? (e.stunChain ?? 0) : 0
       stun *= Math.pow(0.82, chain)
       e.stunChain = chain + 1
       e.stunChainT = 0.4
       const dir = Math.sign(e.x - this.player.x || this.player.facing)
-      const knockMul = e.elite ? 0.4 : 1
+      const knockMul = e.elite ? 0.2 : 1
       e.vx += dir * (spec.knock ?? 0) * knockMul
       if ((spec.launch ?? 0) > 0) e.vy = Math.max(e.vy, (e.y > 10 ? (spec.launch ?? 0) * 0.62 : spec.launch ?? 0) * knockMul)
       else if (spec.basic && e.y > 8 && !e.elite) {
@@ -3580,9 +3593,9 @@ export class Game implements AiCtx {
     let magic = 0
     if (this.dungeonId === 'anton') {
       // 魔能石：安图恩专属兑换材料，Boss/精英稳定产出。
-      if (e.boss) magic = 3 + Math.floor(Math.random() * 3)
-      else if (e.elite) magic = Math.random() < 0.75 ? 1 : 0
-      else if (Math.random() < 0.18) magic = 1
+      if (e.boss) magic = Math.random() < 0.1 ? 1 : 0
+      else if (e.elite) magic = Math.random() < 0.03 ? 1 : 0
+      else if (Math.random() < 0.005) magic = 1
     }
     if (this.riftState === 'inside') {
       shards *= 2; cores *= 2; ice *= 2; ember *= 2
@@ -3608,11 +3621,9 @@ export class Game implements AiCtx {
       const mech = this.route[this.roomIndex]?.mech
       const roll = Math.random()
       const antonItem =
-        (mech === 'heart' && roll < 0.3) || (mech === 'matega' && roll < 0.15)
+        (mech === 'heart' && roll < 0.08) || (mech === 'matega' && roll < 0.04)
           ? createAntonWeapon(antonWeaponFor(profile.classId), profile.level)
-          : roll < 0.55
-            ? randomAntonGreed(profile.level, profile.classId)
-            : null
+          : null
       if (antonItem) {
         this.loots.push({ uid: this.nid++, item: antonItem, x, z, y: 42, vy: 250, age: 0 })
         audio.epic()
