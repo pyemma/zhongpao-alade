@@ -227,6 +227,10 @@ export interface Actor {
   stunChainT?: number
   /** 霸体脱离计时（秒）：>0 时免疫僵直/击退/浮空，防无限连锁死 */
   stunGuardT?: number
+  /** 霸体压制减速（0–0.5）：霸体怪攻击不停止，但连击叠加减速放慢动作/移动 */
+  armorSlow?: number
+  /** 霸体减速衰减宽限计时（秒）：>0 时减速不衰减，受击刷新 */
+  armorSlowT?: number
 }
 
 export interface Bullet {
