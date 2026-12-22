@@ -221,6 +221,12 @@ export interface Actor {
   affix?: string
   /** 时滞神话冻结/减速计时（秒） */
   slowT?: number
+  /** 连击僵直计数：僵直/浮空期间连续受击次数，僵直时长随之递减，达上限触发霸体脱离 */
+  stunChain?: number
+  /** 连击计数宽限计时：僵直结束后 0.4 秒内再受击仍算同一连击（普攻间隔不重置递减） */
+  stunChainT?: number
+  /** 霸体脱离计时（秒）：>0 时免疫僵直/击退/浮空，防无限连锁死 */
+  stunGuardT?: number
 }
 
 export interface Bullet {

@@ -100,6 +100,31 @@ export const SKILL_LV_MAX = 10
 export const SKILL_LV_DMG = 0.08
 export const POINTS_PER_LEVEL = 2
 
+/**
+ * 等级里程碑（按等级 retroactive 计算，不改存档结构）：
+ * 到达档位等级即获得额外技能点；dmg 为该档新增的全部伤害加成（累加）。
+ * Lv15 +4 点；Lv20 +4 点/+5%；Lv25 +6 点/+5%（累计 +10%）；Lv30 +6 点/+5%（累计 +15%）。
+ */
+export interface LevelMilestone { level: number; points: number; dmg: number }
+export const LEVEL_MILESTONES: LevelMilestone[] = [
+  { level: 15, points: 4, dmg: 0 },
+  { level: 20, points: 4, dmg: 0.05 },
+  { level: 25, points: 6, dmg: 0.05 },
+  { level: 30, points: 6, dmg: 0.05 },
+]
+/** 当前等级已达成的里程碑额外技能点总和。 */
+export function milestonePoints(level: number): number {
+  return LEVEL_MILESTONES.filter((m) => level >= m.level).reduce((a, m) => a + m.points, 0)
+}
+/** 当前等级里程碑全部伤害加成（0 / 0.05 / 0.10 / 0.15），走中央乘区 mods.levelDmg。 */
+export function milestoneDmg(level: number): number {
+  return LEVEL_MILESTONES.filter((m) => level >= m.level).reduce((a, m) => a + m.dmg, 0)
+}
+/** 下一档里程碑（已全部达成时 undefined）。 */
+export function nextMilestone(level: number): LevelMilestone | undefined {
+  return LEVEL_MILESTONES.find((m) => level < m.level)
+}
+
 export interface Synergy { source: string; target: string }
 export const SYNERGIES: Record<string, Synergy[]> = {
   launcher: [
