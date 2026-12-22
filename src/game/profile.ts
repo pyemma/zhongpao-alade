@@ -369,6 +369,15 @@ export class Profile {
     return targets.length
   }
 
+  /** One-click cleanup: dismantle every item in the bag (equipped items untouched). */
+  dismantleAll(): number {
+    const targets = this.bag.map((i) => i.uid)
+    for (const id of targets) this.dismantle(id)
+    if (targets.length) this.notice = `已分解背包全部 ${targets.length} 件装备`
+    this.touch()
+    return targets.length
+  }
+
   dismantle(id: string): DismantleYield | null {
     const idx = this.bag.findIndex((i) => i.uid === id)
     if (idx < 0) return null

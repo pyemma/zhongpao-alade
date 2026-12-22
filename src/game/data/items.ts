@@ -251,7 +251,9 @@ export function createRandomItem(opts: {
     const voidChance = opts.dungeonId === 'frost' || opts.dungeonId === 'ember' ? 0.65 : 0.15
     const voidSet = rng() < voidChance
     const pieces = voidSet ? INFINITY_VOID_PIECES : INFINITY_PIECES
-    const def = pieces.find((p) => p.slot === slot) ?? pieces[0]
+    // 无限套只有 7 个栏位（无头肩/腰带/辅助）：滚到这三栏时在 7 件里等概率重选，
+    // 不能兜底成武器——否则 10 栏均匀下武器会占 40%，其余每件只有 10%。
+    const def = pieces.find((p) => p.slot === slot) ?? pick(rng, pieces)
     return craftItem({
       name: def.name, slot: def.slot, rarity, level: opts.level, setId: voidSet ? INFINITY_VOID_SET_ID : INFINITY_SET_ID,
       classId: def.slot === 'weapon' ? owner : undefined,
@@ -344,7 +346,8 @@ function fromPiece(piece: SetPiece, level: number, rng: () => number, rarity: Ra
     setId: piece.setId,
     classId: piece.classId ?? SETS.find((x) => x.id === piece.setId)?.classId,
     base: scaled,
-    affixes: rollAffixes(rng, useRarity, level).slice(0, 2),
+    // 词条按套装职业偏向（女气功偏智力），与随机掉落一致。
+    affixes: rollAffixes(rng, useRarity, level, piece.classId ?? SETS.find((x) => x.id === piece.setId)?.classId).slice(0, 2),
     special: piece.special,
     flavor: piece.flavor,
     icon: `set-${piece.setId.replace(/_/g, '-')}-${piece.slot}`,

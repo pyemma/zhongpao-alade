@@ -229,6 +229,7 @@ export function Town({ initialTab }: { initialTab: Tab }) {
                   ))}
                   <button type="button" onClick={() => { clickSound(); profile.dismantleLow() }}>一键分解白/蓝/紫装</button>
                   <button type="button" onClick={() => { clickSound(); profile.dismantlePink() }}>一键分解粉装</button>
+                  <button type="button" onClick={() => { if (window.confirm(`确定分解背包全部 ${profile.bag.length} 件装备吗？已装备的不受影响，此操作不可恢复。`)) { clickSound(); profile.dismantleAll() } }}>分解全部装备</button>
                   <span className="bag-count">
                     {profile.bag.length}/60
                   </span>
