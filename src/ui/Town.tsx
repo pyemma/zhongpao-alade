@@ -1,7 +1,7 @@
 import { useState, useSyncExternalStore } from 'react'
 import { audio } from '../game/audio/Synth'
 import { CLASSES } from '../game/data/classes'
-import { AFFIXES, affixById } from '../game/data/affixes'
+import { AFFIXES, AFFIX_NUM, affixById } from '../game/data/affixes'
 import { SETS } from '../game/data/sets'
 import { ANTON_GREED_COST, ANTON_GREED_DESC, ANTON_GREED_PIECES, ANTON_MAGIC_DESC, ANTON_WEAPON_COST, ANTON_WEAPONS, INFINITY_DESC, INFINITY_PIECES, INFINITY_VOID_DESC, INFINITY_VOID_PIECES, MYTHIC_SPECIAL_DESC, MYTHICS, SKILL_LV_DMG, SKILL_LV_MAX, SYNERGY_PER_LV, infinityCraftCost, mythicCraftCost, synergiesFor, type CraftCost } from '../game/data/progression'
 import { displayName, dismantleYield, enhanceCost, iconFor, itemStats, rerollCost, randomSpecial } from '../game/data/items'
@@ -136,8 +136,8 @@ export function Town({ initialTab }: { initialTab: Tab }) {
             {profile.classId === 'nen' && (
               <>
                 <li>魔法攻击 {Math.round(magicPower(stats.stats))}</li>
-                <li>释放速度 +{Math.round(nenCastSpeed(stats.stats) * 100)}%（智力）</li>
-                <li>蓄力速度 +{Math.round(nenChargeSpeed(stats.stats) * 100)}%（智力）</li>
+                <li>释放速度 +{Math.round(nenCastSpeed(stats.stats) * 100)}%（智力，三花每朵再 +8%）</li>
+                <li>蓄力速度 +{Math.round(((1 + NEN_MASTERY.chargeSpeed * passiveScale(profile.level) + nenChargeSpeed(stats.stats) + (stats.mods.epicNen >= 3 ? 0.25 : 0)) * (stats.mods.affixes.has('charge_boost') ? AFFIX_NUM.chargeSpeed : 1) - 1) * 100)}%（含气功精通{stats.mods.epicNen >= 3 ? '、百花凌光3件' : ''}{stats.mods.affixes.has('charge_boost') ? '、蓄能核心' : ''}）</li>
               </>
             )}
           </ul>
