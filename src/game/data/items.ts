@@ -64,10 +64,13 @@ const STAT_POOL: { stat: StatKey; min: number; max: number }[] = [
 const GROW = new Set<StatKey>(['str', 'intel', 'patk', 'hp', 'mp', 'defense'])
 
 export function rollRarity(rng: () => number, luck: number): Rarity {
+  // 史诗品级是史诗防具套的唯一掉落门槛：旧表普通 0.2%/困难 2% 使套件几乎不见天日
+  // （普通一局期望 0.07 件）。上调普通/困难、深渊微降配合套件转化率上调，
+  // 校准后一局期望套件：普通≈0.15、困难≈0.5、深渊≈1.0。
   const tables: number[][] = [
-    [0.6, 0.28, 0.1, 0.018, 0.002],
-    [0.4, 0.32, 0.18, 0.08, 0.02],
-    [0.18, 0.28, 0.28, 0.16, 0.1],
+    [0.59, 0.28, 0.1, 0.018, 0.012],
+    [0.38, 0.32, 0.18, 0.08, 0.04],
+    [0.18, 0.28, 0.31, 0.16, 0.07],
   ]
   const t = tables[Math.max(0, Math.min(2, luck))]
   const r = rng()
@@ -218,7 +221,7 @@ export function createRandomItem(opts: {
   const rng = opts.rng ?? Math.random
   let rarity = opts.rarity ?? rollRarity(rng, opts.luck ?? 0)
   if (opts.boss && (rarity === 'common' || rarity === 'advanced')) rarity = 'rare'
-  if (opts.boss && rng() < (opts.luck === 2 ? 0.38 : opts.luck === 1 ? 0.16 : 0.07)) rarity = 'epic'
+  if (opts.boss && rng() < (opts.luck === 2 ? 0.3 : opts.luck === 1 ? 0.16 : 0.07)) rarity = 'epic'
   if (opts.boss && rng() < (opts.luck === 2 ? 0.05 : opts.luck === 1 ? 0.02 : 0.008)) rarity = 'mythic'
   if (opts.boss && rng() < (opts.luck === 2 ? 0.025 : opts.luck === 1 ? 0.008 : 0.003)) rarity = 'infinite'
   const slots: EquipSlot[] = ['weapon', 'shoulder', 'top', 'bottom', 'belt', 'shoes', 'bracelet', 'necklace', 'ring', 'sub']
@@ -265,11 +268,12 @@ export function createRandomItem(opts: {
   }
   const dropClass = rng() < 0.85 ? owner : pick(rng, classes)
   // DNF 式史诗防具套：只在史诗品级掉落（深渊/Boss 史诗率最高，是主要来源），
-  // 史诗防具位 55% 出本职业史诗套件；普通套装件维持原有概率。
-  if (rarity === 'epic' && rng() < 0.55) {
+  // 史诗防具位 85% 出本职业史诗套件（套件恒为当前职业，不再被 15% 他职业偏向稀释）；
+  // 普通套装件维持原有概率。
+  if (rarity === 'epic' && rng() < 0.85) {
     const epicPieces = allPieces().filter((p) => p.slot === slot && p.rarity === 'epic'
       && SETS.find((x) => x.id === p.setId)?.epic
-      && (p.classId ?? SETS.find((x) => x.id === p.setId)?.classId) === dropClass)
+      && (p.classId ?? SETS.find((x) => x.id === p.setId)?.classId) === owner)
     if (epicPieces.length) return fromPiece(pick(rng, epicPieces), opts.level, rng, rarity)
   }
   if (rarity !== 'common' && rng() < 0.3) {
