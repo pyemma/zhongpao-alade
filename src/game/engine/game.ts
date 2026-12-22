@@ -367,6 +367,11 @@ export class Game implements AiCtx {
     this.eternalIcd = {}
     this.voidZones = []
     this.action = null
+    this.buf = ''
+    this.bufT = 0
+    this.killHaste = 0
+    this.dashT = 0
+    this.backstepT = 0
     this.paused = false
     this.victoryStarted = false
     this.victoryT = 0
@@ -639,6 +644,31 @@ export class Game implements AiCtx {
     }
   }
 
+  /** 受击被动：圣光庇护 / 狂怒之心。护盾全额吸收也算受击，同样触发。 */
+  private onPlayerHitPassives(): void {
+    const p = this.player
+    // 被动·圣光庇护：受击概率护盾+治疗。
+    if (this.isPriest() && p.hp > 0 && this.passive.aegisIcd <= 0 && Math.random() < HOLY_AEGIS.chance * this.pScale()) {
+      this.passive.aegisIcd = HOLY_AEGIS.icd
+      this.shield = Math.max(this.shield, Math.round(p.maxHp * HOLY_AEGIS.shieldRatio * this.pScale()))
+      p.hp = Math.min(p.maxHp, p.hp + p.maxHp * HOLY_AEGIS.healRatio * this.pScale())
+      this.floatText(p.x, p.z, p.y + 88, '圣光庇护', '#fff3bf', 16)
+      this.stamp('ring', p.x, p.z, p.y + 48, 0.55, 1.1, true, 1)
+    }
+    // 被动·狂怒之心：受击积攒，积满自动点燃。
+    if (this.isBerserker() && p.hp > 0 && this.passive.furyT <= 0 && this.passive.furyIcd <= 0) {
+      this.passive.furyIcd = FURY_HEART.icd
+      this.passive.fury = Math.min(FURY_HEART.maxStacks, this.passive.fury + 1)
+      if (this.passive.fury >= FURY_HEART.maxStacks) {
+        this.passive.fury = 0
+        this.passive.furyT = FURY_HEART.dur
+        this.floatText(p.x, p.z, p.y + 92, '狂怒点燃！', '#ff7a3a', 18)
+        this.stamp('blood-cross-v', p.x, p.z, p.y + 70, 0.5, 1.3, true, 1)
+        audio.buff()
+      }
+    }
+  }
+
   hurtPlayer(amount: number, fromX: number): void {
     const p = this.player
     if (!p || p.dead || p.invuln > 0 || this.phase !== 'dungeon') return
@@ -654,6 +684,7 @@ export class Game implements AiCtx {
       dealt -= absorbed
       this.floatText(p.x, p.z, p.y + 72, `${this.isBerserker() ? '血盾' : '守护'} ${absorbed}`, '#9ad7ff', 13)
       if (dealt <= 0) {
+        this.onPlayerHitPassives()
         p.flash = 0.06
         p.invuln = 0.18
         this.sinceHurt = 0
@@ -683,26 +714,7 @@ export class Game implements AiCtx {
         audio.explosion(true)
       }
     }
-    // 被动·圣光庇护：受击概率护盾+治疗。
-    if (this.isPriest() && p.hp > 0 && this.passive.aegisIcd <= 0 && Math.random() < HOLY_AEGIS.chance * this.pScale()) {
-      this.passive.aegisIcd = HOLY_AEGIS.icd
-      this.shield = Math.max(this.shield, Math.round(p.maxHp * HOLY_AEGIS.shieldRatio * this.pScale()))
-      p.hp = Math.min(p.maxHp, p.hp + p.maxHp * HOLY_AEGIS.healRatio * this.pScale())
-      this.floatText(p.x, p.z, p.y + 88, '圣光庇护', '#fff3bf', 16)
-      this.stamp('ring', p.x, p.z, p.y + 48, 0.55, 1.1, true, 1)
-    }
-    // 被动·狂怒之心：受击积攒，积满自动点燃。
-    if (this.isBerserker() && p.hp > 0 && this.passive.furyT <= 0 && this.passive.furyIcd <= 0) {
-      this.passive.furyIcd = FURY_HEART.icd
-      this.passive.fury = Math.min(FURY_HEART.maxStacks, this.passive.fury + 1)
-      if (this.passive.fury >= FURY_HEART.maxStacks) {
-        this.passive.fury = 0
-        this.passive.furyT = FURY_HEART.dur
-        this.floatText(p.x, p.z, p.y + 92, '狂怒点燃！', '#ff7a3a', 18)
-        this.stamp('blood-cross-v', p.x, p.z, p.y + 70, 0.5, 1.3, true, 1)
-        audio.buff()
-      }
-    }
+    this.onPlayerHitPassives()
     if (this.computed.mods.affixes.has('thorns')) {
       let best: Actor | null = null
       let bd = 1e9
@@ -727,6 +739,7 @@ export class Game implements AiCtx {
       p.hitstun = 0.24
       p.vx = Math.sign(p.x - fromX || p.facing) * 170
       this.action = null
+      this.nenCharge = null
       audio.setCharge(false, 0)
       audio.setFlame(false)
     }
@@ -1047,7 +1060,7 @@ export class Game implements AiCtx {
         this.tapR = this.time
       }
       if (this.input.pressed.has(b.jump)) {
-        if (this.input.down.has(b.down) && p.y <= 1 && p.hitstun <= 0 && (!this.action || this.action.cancelable || this.nenCharge)) this.startBackstep()
+        if (this.input.down.has(b.down) && p.y <= 1 && p.hitstun <= 0 && (!this.action || this.action.cancelable || (this.action.kind === 'charge' && this.nenCharge))) this.startBackstep()
         else this.jumpBuf = 0.12
       }
       if (this.action?.kind === 'charge') {
@@ -1150,7 +1163,7 @@ export class Game implements AiCtx {
     this.backstepT = 0.26
     p.vy = 460
     p.invuln = Math.max(p.invuln, 0.3)
-    if (this.action?.cancelable || this.nenCharge) { this.action = null; this.nenCharge = null }
+    if (this.action?.cancelable || (this.action?.kind === 'charge' && this.nenCharge)) { this.action = null; this.nenCharge = null }
     this.dust(p.x, p.z, 7)
     audio.dash()
   }
@@ -2413,6 +2426,12 @@ export class Game implements AiCtx {
     this.orbital = null
     this.missileQ = []
     this.action = null
+    this.nenCharge = null
+    this.voidZones = []
+    this.tempestZones = []
+    // 裂缝只在刷出它的房间可用：走传送门离开即放弃（此前 available 跨房残留，
+    // 可在后续房/Boss 房按 G 删怪跳房甚至软锁）。
+    if (this.riftState === 'available') this.riftState = 'done'
     audio.setFlame(false)
     audio.setCharge(false, 0)
     this.player.x = 230
@@ -2446,6 +2465,9 @@ export class Game implements AiCtx {
     this.beams = []
     this.orbital = null
     this.action = null
+    this.nenCharge = null
+    this.voidZones = []
+    this.tempestZones = []
     this.player.x = 230
     this.player.z = 150
     this.player.y = 0
@@ -2504,6 +2526,10 @@ export class Game implements AiCtx {
     this.actors = []
     this.bullets = []
     this.warnings = []
+    this.action = null
+    this.nenCharge = null
+    this.voidZones = []
+    this.tempestZones = []
     this.loots = [...this.riftOriginLoots, ...this.loots]
     this.riftOriginLoots = []
     this.portalOn = true
@@ -2692,6 +2718,8 @@ export class Game implements AiCtx {
           : attackPower(s)
       let dmg = basePower * (spec.coeff ?? 1)
       if (spec.skillId) dmg *= skillDamageMul(profile.classId, getClass(profile.classId).skillIds, profile.skillLevels[profile.classId] ?? {}, spec.skillId)
+      // 风之气息→龙虎拳关联：龙虎拳命中以 nbasic 结算，单独补上（此前为死关联）。
+      if (this.isNen() && spec.skillId === 'nbasic' && this.tigerT > 0) dmg *= 1 + (profile.skillLevels[profile.classId]?.nwind ?? 0) * 0.03
       dmg *= mods.infinityDmg * mods.voidDmg * mods.epicDmg
       // 无限·永恒「永恒回响」：连锁每层全部伤害 +3%。
       if (mods.infinity) dmg *= 1 + this.eternalChain * 0.03
@@ -2891,8 +2919,8 @@ export class Game implements AiCtx {
         }
       }
     }
-    // 职业被动触发（proc:false 的追加伤害不重复触发）。
-    if (spec.proc !== false && e.hp > 0) {
+    // 职业被动触发（proc:false 的追加伤害不重复触发；击杀命中也是命中，照常触发）。
+    if (spec.proc !== false) {
       const ps = this.passive
       if (profile.classId === 'launcher') {
         if (spec.heavy && ps.heatIcd <= 0) {
@@ -3149,7 +3177,7 @@ export class Game implements AiCtx {
 
   private pickup(auto: boolean): void {
     const p = this.player
-    if (!auto && this.riftState === 'available' && Math.abs(p.x - this.riftX) < 110 && Math.abs(p.z - 155) < 80) {
+    if (!auto && this.riftState === 'available' && this.roomIndex === this.riftRoom && Math.abs(p.x - this.riftX) < 110 && Math.abs(p.z - 155) < 80) {
       this.enterRift()
       return
     }
@@ -4456,6 +4484,7 @@ export class Game implements AiCtx {
       if (this.airUsed) return
       this.airUsed = true
       this.action = null
+      this.nenCharge = null
       this.bloodSwing(190, 80, { coeff: NEN.air, element: 'light', skillId: 'nbasic', basic: true, knock: 70, launch: 380, hitstop: 0.05, shake: 0.3 })
       this.stamp('nen-orb', this.player.x + this.player.facing * 80, this.player.z, this.player.y + 44, 0.3, 0.8, true, this.player.facing)
       audio.kick()
@@ -4566,6 +4595,17 @@ export class Game implements AiCtx {
         return
       }
     }
+    // 开关类关闭免费且不进 CD（此前关闭也要扣蓝，蓝不够时关不掉）。
+    const toggleOn = id === 'nblade' ? this.bladeT > 0 : id === 'nwind' ? this.windT > 0 : id === 'ntiger' ? this.tigerT > 0 : id === 'norbit' ? this.orbitT > 0 : false
+    if (toggleOn) {
+      if (id === 'nblade') this.bladeT = 0
+      if (id === 'nwind') this.windT = 0
+      if (id === 'ntiger') this.tigerT = 0
+      if (id === 'norbit') this.orbitT = 0
+      this.floatText(this.player.x, this.player.z, this.player.y + 78, `${def.name} 关闭`, '#ffd36a', 17)
+      audio.buff()
+      return
+    }
     if (!this.spend(def.mp)) return
     this.startCd(id, def.cd)
     if (def.heavy) this.maybeMissiles()
@@ -4596,7 +4636,7 @@ export class Game implements AiCtx {
       this.nenFlowers = 0
       chargeDmg *= 1 + flowers * (SANHUA.skyDmgPerFlower + (this.computed.mods.epicNen >= 5 ? 0.1 : 0))
       chargeRange *= 1 + flowers * SANHUA.skyRangePerFlower
-      this.floatText(p.x, p.z, p.y + 122, `三花齐放 ✿×${flowers} 二觉伤害 +${Math.round(flowers * SANHUA.skyDmgPerFlower * 100)}%`, '#ffb7d5', 19)
+      this.floatText(p.x, p.z, p.y + 122, `三花齐放 ✿×${flowers} 二觉伤害 +${Math.round(flowers * (SANHUA.skyDmgPerFlower + (this.computed.mods.epicNen >= 5 ? 0.1 : 0)) * 100)}%`, '#ffb7d5', 19)
       // 三花齐放：花瓣规模随花数盛大
       for (let i = 0; i < flowers; i++) {
         const off = (i - (flowers - 1) / 2) * 150
