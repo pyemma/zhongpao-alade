@@ -46,6 +46,7 @@ export const MYTHIC_SPECIAL_DESC: Partial<Record<SpecialId, string>> = {
   mythic_meteor: '神话特效·星陨：技能攻击力 +15%。技能命中时召唤陨石雨轰击目标区域，追加 90% 伤害并击飞（3 秒内冷）。',
   mythic_timewarp: '神话特效·时滞：冷却缩减 +12%。技能命中时冻结目标周围敌人 1.2 秒（Boss 减速），并返还全部技能 1 秒冷却（4 秒内冷）。',
   mythic_crimson: '神话特效·血怒：生命越低伤害越高（最多 +45%）。技能命中时血爆追加 40% 伤害并吸血（2 秒内冷）。',
+  anton_magic: '荒古特效·魔能：技能攻击力 +35%。技能命中吸收魔能（上限 100），充满后自动释放魔能 12 秒：技能伤害再 +20%、移速 +10%，结束时魔能爆炸。',
 }
 
 export const INFINITY_SET_ID = 'infinity'
@@ -73,8 +74,8 @@ export const INFINITY_VOID_DESC =
   '无限·虚空套装（毕业套装，3/5/7 件阶梯激活）：3 件冷却缩减 +10%、技能攻击力 +10%；5 件冷却缩减 +18%、技能攻击力 +18%、移动速度 +8%、全部伤害 +8%；7 件冷却缩减 +25%、技能攻击力 +28%、全部伤害 +15%，并激活套装特效「虚空领域」：技能命中撕开持续 3 秒的虚空领域（4 秒内冷），把周围敌人吸向中心并持续切割，领域内敌人受到的伤害 +15%。与永恒套各自计数。'
 
 /** 制造消耗：神话/无限除碎片核心外，还需各地下城产出的特色材料。 */
-export interface CraftCost { shards: number; cores: number; stones: number; gold: number; ice: number; ember: number; void: number }
-const noCost: CraftCost = { shards: 0, cores: 0, stones: 0, gold: 0, ice: 0, ember: 0, void: 0 }
+export interface CraftCost { shards: number; cores: number; stones: number; gold: number; ice: number; ember: number; void: number; magic: number }
+const noCost: CraftCost = { shards: 0, cores: 0, stones: 0, gold: 0, ice: 0, ember: 0, void: 0, magic: 0 }
 export const MYTHIC_CRAFT_COST: CraftCost = { ...noCost, shards: 30, stones: 20, gold: 5000 }
 export const INFINITY_CRAFT_COST: CraftCost = { ...noCost, cores: 12, shards: 30, gold: 10000, ice: 3, ember: 3 }
 export const INFINITY_VOID_CRAFT_COST: CraftCost = { ...noCost, cores: 10, shards: 24, gold: 12000, void: 10 }
@@ -148,3 +149,32 @@ export function skillDamageMul(classId: string, skillIds: string[], levels: Reco
   }
   return mul
 }
+
+/**
+ * 安图恩团本毕业装（单人副本专属）：荒古遗尘武器 + 贪食套装。
+ * 定位：团本毕业，与无限套取舍/混搭——荒古武器占武器位（与无限武器互斥），
+ * 贪食 5 件占头肩/首饰/辅助位，可与无限防具件混搭凑阶梯。
+ * 获得：安图恩副本掉落 + 通关宝箱 + 魔能石兑换（制造页，攒材料进度）。
+ */
+export const ANTON_GREED_SET_ID = 'anton_greed'
+export interface AntonWeaponDef { classId: string; name: string; icon: string; flavor: string }
+export const ANTON_WEAPONS: AntonWeaponDef[] = [
+  { classId: 'launcher', name: '荒古遗尘手炮', icon: 'anton-weapon-launcher', flavor: '炮身是安图恩的甲壳熔铸的，魔能满溢时整门炮都在燃烧。' },
+  { classId: 'berserker', name: '荒古遗尘巨剑', icon: 'anton-weapon-berserker', flavor: '剑脊的熔岩纹路随心跳明灭，第七使徒的余烬还没熄。' },
+  { classId: 'priest', name: '荒古遗尘十字架', icon: 'anton-weapon-priest', flavor: '圣光与魔能同燃一炉，审判落下时带着火山的气息。' },
+  { classId: 'nen', name: '荒古遗尘臂铠', icon: 'anton-weapon-nen', flavor: '念气流过熔岩臂铠，化作一朵烧不尽的莲。' },
+]
+export const ANTON_MAGIC_DESC =
+  '荒古特效·魔能：技能攻击力 +35%。技能命中吸收魔能（上限 100），充满后自动释放魔能 12 秒：技能伤害再 +20%、移速 +10%，结束时魔能爆炸轰击周围敌人。'
+export const ANTON_GREED_PIECES: { slot: EquipSlot; name: string; icon: string }[] = [
+  { slot: 'shoulder', name: '贪食·火焰护肩', icon: 'anton-greed-shoulder' },
+  { slot: 'bracelet', name: '贪食·吞噬之影', icon: 'anton-greed-bracelet' },
+  { slot: 'necklace', name: '贪食·魔能之痕', icon: 'anton-greed-necklace' },
+  { slot: 'ring', name: '贪食·心脏之戒', icon: 'anton-greed-ring' },
+  { slot: 'sub', name: '无尽贪食之主', icon: 'anton-greed-sub' },
+]
+export const ANTON_GREED_DESC =
+  '贪食套装（安图恩团本毕业，3/5 件阶梯）：3 件力量/智力 +12%、技能攻击力 +15%、全部伤害 +12%；5 件力量/智力 +20%、技能攻击力 +25%、全部伤害 +22%，并激活「贪食」：技能命中附加 20% 吞噬伤害并回复少量生命（2 秒内冷）。占头肩/首饰/辅助位，可与无限防具混搭。'
+/** 魔能石兑换：荒古武器攒进度（约 2 次通关），贪食件约 1 次通关一件。 */
+export const ANTON_WEAPON_COST: CraftCost = { ...noCost, magic: 30, gold: 15000 }
+export const ANTON_GREED_COST: CraftCost = { ...noCost, magic: 12, gold: 8000 }

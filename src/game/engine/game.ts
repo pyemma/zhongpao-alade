@@ -22,7 +22,7 @@ import { AFFIX_NUM } from '../data/affixes'
 import { getDungeon } from '../data/dungeons'
 import { rollRoute } from '../data/route'
 import { getEnemy } from '../data/enemies'
-import { createRandomItem } from '../data/items'
+import { antonWeaponFor, createAntonWeapon, createRandomItem, randomAntonGreed } from '../data/items'
 import { getClass } from '../data/classes'
 import { BLOOD, HOLY, NEN, SKILLS, TUNE } from '../data/skills'
 import { profile } from '../profile'
@@ -126,6 +126,9 @@ interface HitSpec {
   noCrit?: boolean
   /** Ignore super armor and dump a large chunk of break gauge. */
   pierceSa?: boolean
+  /** flat 追加伤害也吃安图恩机制护盾/破防窗口（独立结算的魔能爆炸用；
+   *  由触发伤害比例派生的 proc 已含护盾折减，不要重复标记）。 */
+  antonGate?: boolean
 }
 
 const RANK_MULT: Record<string, number> = { C: 1, B: 1.05, A: 1.12, S: 1.22, SS: 1.32, SSS: 1.45 }
@@ -142,7 +145,7 @@ export class Game implements AiCtx {
   shakeY = 0
   flash = 0
   fade = 0
-  theme: 'forest' | 'factory' | 'frost' | 'ember' = 'forest'
+  theme: 'forest' | 'factory' | 'frost' | 'ember' | 'anton' = 'forest'
   roomIndex = 0
   roomName = ''
   roomCount = 0
@@ -225,6 +228,19 @@ export class Game implements AiCtx {
   /** 无限·虚空 7/7「虚空领域」：吸附+切割+易伤的持续领域（同时最多一个）。 */
   voidZones: { x: number; z: number; t: number; tick: number; amount: number }[] = []
   /** 深渊裂缝：none 未出现 / available 可进入 / inside 裂缝房内 / done 已结束 */
+  /** 安图恩攻坚战状态：复活币、机制计时、护盾目标、属性球、安全区。 */
+  antonRevives = 0
+  antonMechT = 0
+  antonPhase = ''
+  antonShield = new Set<number>()
+  antonVuln = new Map<number, number>()
+  antonOrbs: { x: number; z: number }[] = []
+  antonSafe: { x: number; z: number; r: number } | null = null
+  /** 荒古武器魔能：0-100 充能，充满自动释放 12 秒。 */
+  magicEnergy = 0
+  magicReleaseT = 0
+  private magicIcd = 0
+  private greedIcd = 0
   riftState: 'none' | 'available' | 'inside' | 'done' = 'none'
   riftRoom = -1
   riftT = 0
@@ -363,6 +379,17 @@ export class Game implements AiCtx {
     this.passive = { heat: 0, heatT: 0, heatIcd: 0, ammoIcd: 0, suppressId: -1, suppress: 0, suppressT: 0, aegisIcd: 0, pietyIcd: 0, tide: 0, tideT: 0, fury: 0, furyIcd: 0, furyT: 0 }
     this.mythicCd = { overlord: 0, executioner: 0, immortalShield: 0, immortalRevive: 0, tempest: 0, meteor: 0, timewarp: 0, crimson: 0, voidRift: 0, epicLauncher: 0, epicPriest: 0, epicBerserker: 0 }
     this.tempestZones = []
+    this.antonRevives = dungeon.id === 'anton' ? 3 : 0
+    this.antonMechT = 0
+    this.antonPhase = ''
+    this.antonShield = new Set()
+    this.antonVuln = new Map()
+    this.antonOrbs = []
+    this.antonSafe = null
+    this.magicEnergy = 0
+    this.magicReleaseT = 0
+    this.magicIcd = 0
+    this.greedIcd = 0
     this.eternalChain = 0
     this.eternalIcd = {}
     this.voidZones = []
@@ -383,11 +410,13 @@ export class Game implements AiCtx {
     this.riftState = 'none'
     this.riftT = 0
     this.riftOriginLoots = []
-    this.riftRoom = forceRift ? 0 : Math.random() < riftChance ? Math.floor(Math.random() * Math.max(1, this.route.length - 1)) : -1
+    this.riftRoom = dungeon.id === 'anton' ? -1 : forceRift ? 0 : Math.random() < riftChance ? Math.floor(Math.random() * Math.max(1, this.route.length - 1)) : -1
     this.phase = 'dungeon'
     this.enterRoom(0)
     this.say(
-      this.isPriest()
+      dungeon.id === 'anton'
+        ? '安图恩攻坚战：七个机制房，3 枚复活币。黑雾之源先吃四角属性球破吞噬魔护甲！'
+        : this.isPriest()
         ? '先开天籁之音、荣誉祝福和守护徽章，再用圣光十字、圣光球和正义审判清场。'
         : this.isBerserker()
           ? '先开暴走、狂暴之力和嗜血，崩山击贴脸，怒气爆发解围，血量越低血气唤醒越强。'
@@ -562,6 +591,8 @@ export class Game implements AiCtx {
     if (this.isNen()) out.push({ id: 'sanhua', label: '三花聚顶', stacks: this.nenFlowers, max: SANHUA.maxFlowers, color: '#ffb7d5' })
     if (this.computed.mods.infinity) out.push({ id: 'eternal', label: '永恒连锁', stacks: this.eternalChain, max: 10, color: '#7dffd4' })
     if (this.voidZones.length) out.push({ id: 'void-domain', label: '虚空领域', stacks: 1, max: 1, color: '#c99aff' })
+    if (this.computed.mods.affixes.has('anton_magic')) out.push({ id: 'anton-magic', label: this.magicReleaseT > 0 ? '魔能释放' : '魔能', stacks: this.magicReleaseT > 0 ? 100 : Math.floor(this.magicEnergy), max: 100, color: '#ff7a3a' })
+    if (this.dungeonId === 'anton') out.push({ id: 'anton-revive', label: '复活币', stacks: this.antonRevives, max: 3, color: '#ffd56a' })
     if (profile.classId === 'launcher') {
       if (this.passive.heat > 0) out.push({ id: 'heat', label: '热能', stacks: this.passive.heat, max: HEAVY_MASTERY.maxStacks, color: '#ffb15a' })
       if (this.passive.suppress > 0) out.push({ id: 'suppress', label: '压制', stacks: this.passive.suppress, max: SUPPRESSION.maxStacks, color: '#ffd36a' })
@@ -671,7 +702,8 @@ export class Game implements AiCtx {
 
   hurtPlayer(amount: number, fromX: number): void {
     const p = this.player
-    if (!p || p.dead || p.invuln > 0 || this.phase !== 'dungeon') return
+    // 通关结算已触发后不再受伤：残留红圈/机制爆炸不能把胜利打成死亡屏。
+    if (!p || p.dead || p.invuln > 0 || this.phase !== 'dungeon' || this.victoryStarted) return
     const defense = this.computed.stats.defense + (this.blessT > 0 ? HOLY.bless.defense : 0)
     let dmg = amount * (100 / (100 + defense))
     if (this.computed.mods.affixes.has('low_hp_sa') && p.hp < p.maxHp * AFFIX_NUM.lowHp) dmg *= 1 - AFFIX_NUM.lowDr
@@ -747,6 +779,21 @@ export class Game implements AiCtx {
     this.addShake(0.3)
     this.flash = Math.max(this.flash, 0.24)
     audio.hurt()
+    if (p.hp <= 0 && this.dungeonId === 'anton' && this.antonRevives > 0) {
+      // 安图恩团本复活币：原地复活 50% 生命 + 无敌，机制继续。
+      this.antonRevives--
+      p.hp = Math.round(p.maxHp * 0.5)
+      p.mp = Math.min(p.maxMp, p.mp + p.maxMp * 0.5)
+      p.invuln = 2
+      p.hitstun = 0
+      this.action = null
+      this.nenCharge = null
+      this.flash = Math.max(this.flash, 0.6)
+      this.floatText(p.x, p.z, p.y + 100, `复活币！剩余 ${this.antonRevives}`, '#ffd56a', 20)
+      this.stamp('nen-pillar', p.x, p.z, p.y + 150, 0.8, 1.9, true, 1)
+      this.say(`复活币生效，剩余 ${this.antonRevives} 枚`)
+      audio.explosion(true)
+    }
     if (p.hp <= 0) {
       p.hp = 0
       p.dead = true
@@ -790,7 +837,12 @@ export class Game implements AiCtx {
   }
 
   warn(w: Omit<Warning, 't' | 'fired'>): void {
-    this.warnings.push({ ...w, t: 0, fired: false })
+    // 不拷贝对象：onFire 闭包引用的是调用方手里的 w，跟随型红圈靠
+    // updateWarnings 改 w.x/w.z 移动，拷贝会让伤害落在初始位置而非红圈处。
+    const warning = w as Warning
+    warning.t = 0
+    warning.fired = false
+    this.warnings.push(warning)
     audio.warn()
   }
 
@@ -1025,6 +1077,24 @@ export class Game implements AiCtx {
         }
       }
       this.voidZones = this.voidZones.filter((zn) => zn.t > 0)
+    }
+    if (this.magicIcd > 0) this.magicIcd -= dt
+    if (this.greedIcd > 0) this.greedIcd -= dt
+    if (this.magicReleaseT > 0) {
+      this.magicReleaseT -= dt
+      if (Math.random() < 0.5) this.fx({ x: p.x + rand(-20, 20), z: p.z + rand(-10, 10), y: rand(4, 70), vy: rand(30, 90), color: '#ff7a3a', life: 0.4, size: 3 })
+      if (this.magicReleaseT <= 0 && p.hp > 0) {
+        // 魔能释放结束：魔能爆炸轰击周围敌人（按职业面板攻击结算，
+        // 女气功走魔法混合基础值、圣职走 priestPower；吃安图恩护盾/破防窗口）。
+        const s = this.computed.stats
+        const panel = this.isPriest() ? priestPower(s, this.honorT > 0)
+          : this.isNen() ? nenHybridBase(s, profile.level, 'anton_magic').total
+            : attackPower(s)
+        this.floatText(p.x, p.z, p.y + 96, '魔能爆炸！', '#ff7a3a', 20)
+        this.stamp('nen-vortex', p.x, p.z, 90, 0.7, 2.2, true, 1)
+        this.explode(p.x, p.z, 300, { flat: Math.max(1, Math.round(panel * 6)), element: 'fire', skillId: 'anton_magic', proc: false, noCrit: true, antonGate: true, knock: 320, launch: 520, hitstun: 0.55, hitstop: 0.08, shake: 0.8 })
+        audio.explosion(true)
+      }
     }
     if (this.cdrText > 0) this.cdrText -= dt
     if (this.landT > 0) this.landT -= dt
@@ -2314,6 +2384,7 @@ export class Game implements AiCtx {
 
   private updateRoom(dt: number): void {
     if (this.phase !== 'dungeon' || this.player.dead) return
+    this.updateAntonMech(dt)
     const alive = this.actors.some((a) => a.team === 'enemy' && !a.dead)
     if (this.riftState === 'inside') {
       this.riftT -= dt
@@ -2448,6 +2519,218 @@ export class Game implements AiCtx {
       this.player.hp = Math.min(this.player.maxHp, this.player.hp + this.player.maxHp * 0.08)
       this.player.mp = Math.min(this.player.maxMp, this.player.mp + this.player.maxMp * 0.2)
     }
+    this.initAntonMech(room.mech)
+  }
+
+  /** 安图恩机制房初始化：护盾目标/属性球/计时与预警文案。 */
+  private initAntonMech(mech?: string): void {
+    this.antonMechT = 0
+    this.antonPhase = ''
+    this.antonShield = new Set()
+    this.antonVuln = new Map()
+    this.antonOrbs = []
+    this.antonSafe = null
+    if (this.dungeonId !== 'anton' || !mech) return
+    const byDef = (id: string) => this.actors.find((a) => a.defId === id && !a.dead)
+    if (mech === 'devour') {
+      const boss = byDef('anton_devour')
+      if (boss) this.antonShield.add(boss.id)
+      this.antonOrbs = [
+        { x: 170, z: 66 }, { x: 170, z: 248 }, { x: 1780, z: 66 }, { x: 1780, z: 248 },
+      ]
+      this.say('吞噬魔超级护甲中！吃掉四角任意一颗属性球破防，窗口内全力输出')
+    } else if (mech === 'tremor') {
+      this.antonMechT = 7
+      this.say('震颤的大地：黑球周期爆发，绿圈是安全区，提前站进去！')
+    } else if (mech === 'gate') {
+      const krat = byDef('anton_krat')
+      if (krat) this.antonShield.add(krat.id)
+      this.say('守门将克拉特护盾中！先击杀火焰之克瑞夫破盾')
+    } else if (mech === 'energy') {
+      this.antonMechT = 45
+      this.say('能量阻截战：45 秒内击碎全部能量传送柱，否则能量爆发！')
+    } else if (mech === 'hatch') {
+      this.antonMechT = 9
+      this.say('孵化场：卵柱周期孵化熔火小鬼，优先击碎卵柱！')
+    } else if (mech === 'matega') {
+      const boss = byDef('anton_matega')
+      if (boss) this.antonShield.add(boss.id)
+      this.antonMechT = 8
+      this.antonPhase = 'shield'
+      this.say('玛特伽罩子护盾中（几乎免伤）！等他出拳破罩的窗口再全力输出')
+    } else if (mech === 'heart') {
+      this.antonMechT = 10
+      this.antonPhase = 'weak'
+      const boss = byDef('anton_heart')
+      if (boss) this.antonVuln.set(boss.id, 1.3)
+      this.say('安图恩的心脏弱点暴露中！熔岩预警时躲开红圈')
+    }
+  }
+
+  /** 安图恩机制驱动（updateRoom 每帧调用，单人可解：走位/时机/转火）。 */
+  private updateAntonMech(dt: number): void {
+    if (this.dungeonId !== 'anton') return
+    const mech = this.route[this.roomIndex]?.mech
+    if (!mech) return
+    // 房间已清完（传送门开启/通关结算中）：机制停转，清掉安全区与属性球，
+    // 否则震颤黑球会在清房后继续爆炸伤人甚至耗掉复活币。
+    if (!this.actors.some((a) => a.team === 'enemy' && !a.dead)) {
+      this.antonSafe = null
+      this.antonOrbs = []
+      return
+    }
+    const p = this.player
+    const byDef = (id: string) => this.actors.find((a) => a.defId === id && !a.dead)
+    if (this.antonMechT > 0) this.antonMechT -= dt
+    if (mech === 'devour') {
+      const boss = byDef('anton_devour')
+      if (!boss) { this.antonOrbs = []; return }
+      if (this.antonShield.has(boss.id)) {
+        // 吃属性球破防：走近任意一颗。
+        const orb = this.antonOrbs.find((o) => dist2(o.x, o.z, p.x, p.z) < 78)
+        if (orb) {
+          this.antonShield.delete(boss.id)
+          this.antonVuln.set(boss.id, 1.25)
+          this.antonOrbs = []
+          this.antonMechT = 12
+          this.floatText(boss.x, boss.z, boss.y + boss.height + 30, '破防！', '#ffe14a', 22)
+          this.say('吞噬魔破防！12 秒输出窗口，伤害 +25%')
+          audio.break()
+        }
+      } else if (this.antonMechT <= 0) {
+        this.antonShield.add(boss.id)
+        this.antonVuln.delete(boss.id)
+        this.antonOrbs = [
+          { x: 170, z: 66 }, { x: 170, z: 248 }, { x: 1780, z: 66 }, { x: 1780, z: 248 },
+        ]
+        this.say('吞噬魔重新披上超级护甲，再吃一颗属性球！')
+      }
+    } else if (mech === 'tremor') {
+      if (this.antonMechT <= 0 && !this.antonSafe) {
+        // 黑球爆发：全屏伤害，绿圈安全区（随机位置）。
+        this.antonSafe = { x: 420 + Math.random() * 1100, z: 90 + Math.random() * 140, r: 150 }
+        this.antonMechT = 3.2
+        this.antonPhase = 'safe'
+        this.say('黑球要爆了！快站进绿色安全区！')
+        audio.warn()
+      } else if (this.antonPhase === 'safe' && this.antonMechT <= 0) {
+        const safe = this.antonSafe
+        this.antonSafe = null
+        this.antonPhase = ''
+        this.antonMechT = 11
+        this.flash = Math.max(this.flash, 0.5)
+        this.addShake(0.7)
+        audio.explosion(true)
+        if (safe && dist2(safe.x, safe.z, p.x, p.z) > safe.r) {
+          this.floatText(p.x, p.z, p.y + 90, '黑球爆炸！', '#ff5a3a', 20)
+          this.hurtPlayer(Math.round(p.maxHp * 0.22), safe.x)
+        } else {
+          this.floatText(p.x, p.z, p.y + 90, '安全区躲避成功', '#8dff9a', 16)
+        }
+      }
+    } else if (mech === 'gate') {
+      const krat = byDef('anton_krat')
+      if (krat && this.antonShield.has(krat.id) && !byDef('anton_creef')) {
+        this.antonShield.delete(krat.id)
+        this.antonVuln.set(krat.id, 1.2)
+        this.floatText(krat.x, krat.z, krat.y + krat.height + 30, '守门将破盾！', '#ffe14a', 22)
+        this.say('克瑞夫已死，守门将克拉特护盾解除！')
+        audio.break()
+      }
+    } else if (mech === 'energy') {
+      const pillars = this.actors.filter((a) => a.defId === 'anton_pillar' && !a.dead)
+      if (pillars.length && this.antonMechT <= 0) {
+        this.antonMechT = 45
+        this.flash = Math.max(this.flash, 0.6)
+        this.addShake(0.8)
+        this.say('能量爆发！击碎传送柱才能阻止下一次爆发')
+        audio.explosion(true)
+        this.hurtPlayer(Math.round(p.maxHp * 0.18), p.x - 100)
+      }
+    } else if (mech === 'hatch') {
+      const eggs = this.actors.filter((a) => a.defId === 'anton_pillar' && !a.dead)
+      if (eggs.length && this.antonMechT <= 0) {
+        this.antonMechT = 9
+        // 孵化有上限：只清小鬼不清卵柱不能无限刷怪刷材料/刷性能。
+        let alive = this.actors.filter((a) => a.team === 'enemy' && !a.dead).length
+        for (const egg of eggs) {
+          if (alive >= 12) break
+          alive++
+          this.spawnEnemy('ember_imp', egg.x + rand(-90, 90), clamp(egg.z + rand(-40, 40), ROOM_Z0 + 16, ROOM_Z1 - 16))
+          this.floatText(egg.x, egg.z, egg.y + 90, '孵化！', '#ffb15a', 15)
+        }
+        this.say('卵柱孵化了熔火小鬼，优先击碎卵柱！')
+      }
+    } else if (mech === 'matega') {
+      const boss = byDef('anton_matega')
+      if (!boss) return
+      if (this.antonMechT <= 0) {
+        if (this.antonPhase === 'shield') {
+          // 出拳破罩窗口。
+          this.antonPhase = 'punch'
+          this.antonMechT = 6
+          this.antonShield.delete(boss.id)
+          this.antonVuln.set(boss.id, 1.35)
+          this.floatText(boss.x, boss.z, boss.y + boss.height + 30, '出拳！破罩窗口', '#ffe14a', 22)
+          this.say('玛特伽出拳破罩！6 秒全力输出，伤害 +35%')
+          audio.break()
+        } else if (this.antonPhase === 'punch') {
+          // 全屏火雨 + 安全区。
+          this.antonPhase = 'rain'
+          this.antonMechT = 3.2
+          this.antonVuln.delete(boss.id)
+          this.antonSafe = { x: 420 + Math.random() * 1100, z: 90 + Math.random() * 140, r: 150 }
+          this.say('玛特伽召唤全屏火雨！站进绿色安全区！')
+          audio.warn()
+        } else {
+          const safe = this.antonSafe
+          this.antonSafe = null
+          this.flash = Math.max(this.flash, 0.55)
+          this.addShake(0.8)
+          audio.explosion(true)
+          if (safe && dist2(safe.x, safe.z, p.x, p.z) > safe.r) this.hurtPlayer(Math.round(p.maxHp * 0.25), boss.x)
+          this.antonPhase = 'shield'
+          this.antonMechT = 8
+          this.antonShield.add(boss.id)
+          this.say('玛特伽重新张开罩子，等下一次出拳窗口')
+        }
+      }
+    } else if (mech === 'heart') {
+      const boss = byDef('anton_heart')
+      if (!boss) return
+      if (this.antonMechT <= 0) {
+        if (this.antonPhase === 'weak') {
+          this.antonPhase = 'lava'
+          this.antonMechT = 9
+          this.antonVuln.delete(boss.id)
+          this.antonShield.add(boss.id)
+          this.say('心脏被熔岩甲壳包覆！躲开熔岩红圈，等弱点再暴露')
+          for (let i = 0; i < 5; i++) {
+            // onFire 读 w.x/w.z（跟随型红圈会移动），不能捕获初始坐标，
+            // 否则红圈追着玩家跑、爆炸却落在出生点。
+            const w: Omit<Warning, 't' | 'fired'> = {
+              x: 360 + Math.random() * 1200, z: 80 + Math.random() * 150,
+              rx: 150, rz: 66, delay: 1.15, followPlayer: i === 0, followId: 0, color: '#ff5a3a',
+              onFire: () => {
+                this.booms.push({ x: w.x, z: w.z, r: 150, life: 0.4, max: 0.4, color: '#ff5a3a' })
+                if (this.player.y < 55 && dist2(this.player.x, this.player.z, w.x, w.z) < 150) {
+                  this.hurtPlayer(Math.round(this.player.maxHp * 0.16), w.x)
+                }
+              },
+            }
+            this.warn(w)
+          }
+        } else {
+          this.antonPhase = 'weak'
+          this.antonMechT = 10
+          this.antonShield.delete(boss.id)
+          this.antonVuln.set(boss.id, 1.3)
+          this.floatText(boss.x, boss.z, boss.y + boss.height + 30, '弱点暴露！', '#ffe14a', 22)
+          this.say('心脏弱点暴露！10 秒全力输出，伤害 +30%')
+          audio.break()
+        }
+      }
+    }
   }
 
   /** 进入深渊裂缝房：高密度精英 + 影子Boss，限时90秒，材料翻倍。 */
@@ -2480,6 +2763,7 @@ export class Game implements AiCtx {
       factory: { elites: ['mech_guard', 'aegis_mech', 'furnace_flamer'], fodder: ['suicide', 'sentry', 'arc_drone', 'mine_pod'], boss: 'boss_mech' },
       frost: { elites: ['frost_golem', 'frost_assassin', 'frost_shaman'], fodder: ['frost_spear', 'frost_wolf', 'frost_archer'], boss: 'boss_frost' },
       ember: { elites: ['ember_brute', 'ember_flamer', 'ember_aegis'], fodder: ['ember_imp', 'ember_gunner', 'ember_drone'], boss: 'boss_ember' },
+      anton: { elites: ['ember_brute', 'ember_flamer', 'ember_aegis'], fodder: ['ember_imp', 'ember_gunner', 'ember_drone'], boss: 'boss_ember' },
     }
     const kit = kits[this.theme] ?? kits.forest
     const elites = kit.elites
@@ -2624,8 +2908,8 @@ export class Game implements AiCtx {
     const session = this.session!
     const rank = this.calcRank()
     const mult = RANK_MULT[rank] ?? 1
-    const tierGold: Record<string, number> = { forest: 950, factory: 2100, frost: 2600, ember: 3200 }
-    const tierExp: Record<string, number> = { forest: 190, factory: 430, frost: 540, ember: 660 }
+    const tierGold: Record<string, number> = { forest: 950, factory: 2100, frost: 2600, ember: 3200, anton: 9000 }
+    const tierExp: Record<string, number> = { forest: 190, factory: 430, frost: 540, ember: 660, anton: 1600 }
     const clearGold = Math.round((tierGold[this.dungeonId] ?? 950) * (this.diff.id === 'abyss' ? 1.35 : this.diff.id === 'hard' ? 1.15 : 1) * mult)
     const clearExp = Math.round((tierExp[this.dungeonId] ?? 190) * (this.diff.id === 'abyss' ? 1.35 : this.diff.id === 'hard' ? 1.15 : 1) * mult)
     const exp = session.exp + clearExp
@@ -2638,6 +2922,16 @@ export class Game implements AiCtx {
       createRandomItem({ level: profile.level, luck, boss: true, classId: profile.classId, dungeonId: this.dungeonId }),
     ]
     if (luck >= 1 || Math.random() < 0.45) items.push(createRandomItem({ level: profile.level, luck, boss: luck > 0, classId: profile.classId, dungeonId: this.dungeonId }))
+    if (this.dungeonId === 'anton') {
+      // 安图恩通关宝箱保底：魔能石 + 贪食件，荒古武器概率金牌（也可魔能石兑换攒进度）。
+      const stones = this.diff.id === 'abyss' ? 12 : 8
+      profile.addMaterials(0, 0, { magic: stones })
+      items.push(randomAntonGreed(profile.level, profile.classId))
+      if (Math.random() < (this.diff.id === 'abyss' ? 0.5 : 0.35)) {
+        items.push(createAntonWeapon(antonWeaponFor(profile.classId), profile.level))
+      }
+      this.say(`安图恩攻坚成功！魔能石 +${stones}，贪食装备入箱`)
+    }
     const shown = []
     for (const item of items) {
       if (!profile.addItem(item)) {
@@ -2706,7 +3000,13 @@ export class Game implements AiCtx {
     let counter = false
     let amount: number
     if (spec.flat) {
-      amount = Math.max(1, Math.round(spec.flat))
+      let flat = spec.flat
+      if (spec.antonGate) {
+        if (this.antonShield.has(e.id)) flat *= 0.12
+        const vulnMul = this.antonVuln.get(e.id)
+        if (vulnMul) flat *= vulnMul
+      }
+      amount = Math.max(1, Math.round(flat))
     } else {
       // 女气功混合伤害：百分比权重×魔法攻击 + 固伤权重×固伤单位(受智力影响)，增伤倍率作用于总和。
       const basePower = this.isPriest()
@@ -2718,7 +3018,13 @@ export class Game implements AiCtx {
       if (spec.skillId) dmg *= skillDamageMul(profile.classId, getClass(profile.classId).skillIds, profile.skillLevels[profile.classId] ?? {}, spec.skillId)
       // 风之气息→龙虎拳关联：龙虎拳命中以 nbasic 结算，单独补上（此前为死关联）。
       if (this.isNen() && spec.skillId === 'nbasic' && this.tigerT > 0) dmg *= 1 + (profile.skillLevels[profile.classId]?.nwind ?? 0) * 0.03
-      dmg *= mods.infinityDmg * mods.voidDmg * mods.epicDmg
+      dmg *= mods.infinityDmg * mods.voidDmg * mods.epicDmg * mods.antonDmg
+      // 荒古魔能释放期间技能伤害再 +20%。
+      if (this.magicReleaseT > 0 && !spec.basic) dmg *= 1.2
+      // 安图恩机制护盾/虚弱窗口：护盾中几乎免伤，破防窗口增伤。
+      if (this.antonShield.has(e.id)) dmg *= 0.12
+      const vulnMul = this.antonVuln.get(e.id)
+      if (vulnMul) dmg *= vulnMul
       // 无限·永恒「永恒回响」：连锁每层全部伤害 +3%。
       if (mods.infinity) dmg *= 1 + this.eternalChain * 0.03
       // 无限·虚空「虚空领域」：领域内敌人受到的伤害 +15%（领域自身切割为 flat，不重复吃）。
@@ -2887,6 +3193,26 @@ export class Game implements AiCtx {
         this.player.hp = Math.min(this.player.maxHp, this.player.hp + amount * 0.03)
         this.explode(e.x, e.z, 140, { flat: Math.max(1, Math.round(amount * 0.45)), element: 'phys', skillId: 'epic_berserker', proc: false, noCrit: true, knock: 160, launch: 300, hitstun: 0.35, hitstop: 0.04, shake: 0.35 })
       }
+    }
+    // 荒古武器·魔能：技能命中吸收魔能，充满自动释放（释放期间不再充能）。
+    if (spec.proc !== false && !spec.basic && mods.affixes.has('anton_magic') && this.magicReleaseT <= 0 && this.magicIcd <= 0) {
+      this.magicIcd = 0.4
+      this.magicEnergy = Math.min(100, this.magicEnergy + 9)
+      if (this.magicEnergy >= 100) {
+        this.magicEnergy = 0
+        this.magicReleaseT = 12
+        this.floatText(this.player.x, this.player.z, this.player.y + 100, '魔能释放！', '#ff7a3a', 21)
+        this.stamp('nen-pillar', this.player.x, this.player.z, this.player.y + 160, 0.8, 2.0, true, 1)
+        this.flash = Math.max(this.flash, 0.45)
+        audio.explosion(true)
+      }
+    }
+    // 贪食套 5 件「贪食」：技能命中附加吞噬伤害并吸血（2 秒内冷）。
+    if (spec.proc !== false && !spec.basic && mods.antonCount >= 5 && this.greedIcd <= 0 && e.hp > 0) {
+      this.greedIcd = 2
+      this.floatText(e.x, e.z, e.y + e.height + 34, '贪食', '#ff5a3a', 16)
+      this.player.hp = Math.min(this.player.maxHp, this.player.hp + amount * 0.03)
+      this.hurtEnemy(e, { flat: Math.max(1, Math.round(amount * 0.2)), element: 'fire', skillId: 'anton_greed', proc: false, noCrit: true, knock: 60, launch: 120, hitstun: 0.2, hitstop: 0.02, shake: 0.15 })
     }
     // 无限套装特效（套装规则型，与神话单件触发区分）：击杀命中也触发，不因目标死亡而哑火。
     if (spec.proc !== false && !spec.basic) {
@@ -3141,24 +3467,49 @@ export class Game implements AiCtx {
       else ember = themedN
       if (e.boss) void_ += 2
     }
+    let magic = 0
+    if (this.dungeonId === 'anton') {
+      // 魔能石：安图恩专属兑换材料，Boss/精英稳定产出。
+      if (e.boss) magic = 3 + Math.floor(Math.random() * 3)
+      else if (e.elite) magic = Math.random() < 0.75 ? 1 : 0
+      else if (Math.random() < 0.18) magic = 1
+    }
     if (this.riftState === 'inside') {
       shards *= 2; cores *= 2; ice *= 2; ember *= 2
       if (Math.random() < 0.3) void_ += 1
       if (e.boss) void_ += 2
     }
-    if (shards <= 0 && cores <= 0 && ice <= 0 && ember <= 0 && void_ <= 0) return
-    profile.addMaterials(shards, cores, { ice, ember, void: void_ })
+    if (shards <= 0 && cores <= 0 && ice <= 0 && ember <= 0 && void_ <= 0 && magic <= 0) return
+    profile.addMaterials(shards, cores, { ice, ember, void: void_, magic })
     const parts = [
       shards ? `神话碎片 +${shards}` : '',
       cores ? `无限核心 +${cores}` : '',
       ice ? `冰晶核心 +${ice}` : '',
       ember ? `熔火精华 +${ember}` : '',
       void_ ? `虚空残片 +${void_}` : '',
+      magic ? `魔能石 +${magic}` : '',
     ].filter(Boolean).join(' ')
-    this.floatText(e.x, e.z, e.y + 58, parts, void_ ? '#c99aff' : cores ? '#7dffd4' : ice ? '#9ad7ff' : ember ? '#ffb15a' : '#ff8a8a', 14)
+    this.floatText(e.x, e.z, e.y + 58, parts, magic ? '#ff7a3a' : void_ ? '#c99aff' : cores ? '#7dffd4' : ice ? '#9ad7ff' : ember ? '#ffb15a' : '#ff8a8a', 14)
   }
 
   private dropItem(x: number, z: number, boss: boolean): void {
+    // 安图恩专属掉落：机制 Boss 概率出贪食件，玛特伽/心脏概率出荒古武器。
+    if (this.dungeonId === 'anton' && boss) {
+      const mech = this.route[this.roomIndex]?.mech
+      const roll = Math.random()
+      const antonItem =
+        (mech === 'heart' && roll < 0.3) || (mech === 'matega' && roll < 0.15)
+          ? createAntonWeapon(antonWeaponFor(profile.classId), profile.level)
+          : roll < 0.55
+            ? randomAntonGreed(profile.level, profile.classId)
+            : null
+      if (antonItem) {
+        this.loots.push({ uid: this.nid++, item: antonItem, x, z, y: 42, vy: 250, age: 0 })
+        audio.epic()
+        this.say(`安图恩掉落：${antonItem.name}`)
+        return
+      }
+    }
     const item = createRandomItem({
       level: Math.max(1, profile.level),
       luck: (this.diff?.luck ?? 0) + (this.riftState === 'inside' ? 1 : 0),
@@ -4810,7 +5161,7 @@ export class Game implements AiCtx {
 
   private moveMul(): number {
     return clamp(
-      1 + this.computed.stats.moveSpeed + (this.isNen() && this.nenToggleCount() >= 4 ? NEN_AFFINITY.allOnMove * this.pScale() : 0) + (this.killHaste > 0 ? AFFIX_NUM.killHaste : 0) + (this.swiftT > 0 ? HOLY.swift.move : 0) + (this.frenzyT > 0 ? BLOOD.frenzy.move : 0) + (this.furyT > 0 ? BLOOD.fury.move : 0) + (this.windT > 0 ? NEN.wind.move : 0),
+      1 + this.computed.stats.moveSpeed + (this.isNen() && this.nenToggleCount() >= 4 ? NEN_AFFINITY.allOnMove * this.pScale() : 0) + (this.killHaste > 0 ? AFFIX_NUM.killHaste : 0) + (this.swiftT > 0 ? HOLY.swift.move : 0) + (this.frenzyT > 0 ? BLOOD.frenzy.move : 0) + (this.furyT > 0 ? BLOOD.fury.move : 0) + (this.windT > 0 ? NEN.wind.move : 0) + (this.magicReleaseT > 0 ? 0.1 : 0),
       0.7,
       1.7,
     )

@@ -3,7 +3,7 @@ import { audio } from '../game/audio/Synth'
 import { CLASSES } from '../game/data/classes'
 import { AFFIXES, affixById } from '../game/data/affixes'
 import { SETS } from '../game/data/sets'
-import { INFINITY_DESC, INFINITY_PIECES, INFINITY_VOID_DESC, INFINITY_VOID_PIECES, MYTHIC_SPECIAL_DESC, MYTHICS, SKILL_LV_DMG, SKILL_LV_MAX, SYNERGY_PER_LV, infinityCraftCost, mythicCraftCost, synergiesFor, type CraftCost } from '../game/data/progression'
+import { ANTON_GREED_COST, ANTON_GREED_DESC, ANTON_GREED_PIECES, ANTON_MAGIC_DESC, ANTON_WEAPON_COST, ANTON_WEAPONS, INFINITY_DESC, INFINITY_PIECES, INFINITY_VOID_DESC, INFINITY_VOID_PIECES, MYTHIC_SPECIAL_DESC, MYTHICS, SKILL_LV_DMG, SKILL_LV_MAX, SYNERGY_PER_LV, infinityCraftCost, mythicCraftCost, synergiesFor, type CraftCost } from '../game/data/progression'
 import { displayName, dismantleYield, enhanceCost, iconFor, itemStats, rerollCost, randomSpecial } from '../game/data/items'
 import { DUNGEONS } from '../game/data/dungeons'
 import { BLOOD, ELEMENT_LABEL, HOLY, SKILLS } from '../game/data/skills'
@@ -86,6 +86,7 @@ export function Town({ initialTab }: { initialTab: Tab }) {
           <span style={{ color: '#9ad7ff' }}>冰晶 {profile.iceCores}</span>
           <span style={{ color: '#ffb15a' }}>熔火 {profile.emberEssence}</span>
           <span style={{ color: '#c99aff' }}>虚空残片 {profile.voidShards}</span>
+          <span style={{ color: '#ff7a3a' }}>魔能石 {profile.magicStones}</span>
           <span className="power">战斗力 {stats.power}</span>
         </div>
       </header>
@@ -148,6 +149,10 @@ export function Town({ initialTab }: { initialTab: Tab }) {
             <div>
               <b style={{ color: '#c99aff' }}>无限·虚空 {stats.sets.infinity_void ?? 0}/7</b>
               <p className={(stats.sets.infinity_void ?? 0) >= 3 ? 'on' : ''}>{INFINITY_VOID_DESC}</p>
+            </div>
+            <div>
+              <b style={{ color: '#ff7a3a' }}>贪食套装（安图恩） {stats.sets.anton_greed ?? 0}/5</b>
+              <p className={(stats.sets.anton_greed ?? 0) >= 3 ? 'on' : ''}>{ANTON_GREED_DESC}</p>
             </div>
             {SETS.filter((set) => set.classId === profile.classId).map((set) => {
               const n = stats.sets[set.id] ?? 0
@@ -237,6 +242,7 @@ export function Town({ initialTab }: { initialTab: Tab }) {
                   <button type="button" onClick={() => {
                     const bag = profile.bag
                     const hi = [
+                      ['安图恩装备', bag.filter((i) => i.special === 'anton_magic' || i.setId === 'anton_greed').length],
                       ['无限', bag.filter((i) => i.rarity === 'infinite').length],
                       ['神话', bag.filter((i) => i.rarity === 'mythic').length],
                       ['史诗', bag.filter((i) => i.rarity === 'epic').length],
@@ -324,24 +330,40 @@ function ItemDetail({
         {where !== 'bag' ? ' · 已装备' : ''}
       </p>
       {item.flavor && <p className="flavor">{item.flavor}</p>}
-      <ul>
-        {(Object.keys(mine) as StatKey[])
-          .filter((key) => mine[key] !== 0 || (other && other[key] !== 0))
-          .map((key) => {
-            const d = other ? mine[key] - other[key] : 0
-            return (
-              <li key={key}>
-                {formatSigned(key, mine[key])}
-                {other && Math.abs(d) > 0.0001 && (
-                  <em className={d > 0 ? 'stat-up' : 'stat-down'}>
-                    {d > 0 ? ' ▲' : ' ▼'}
-                    {formatSigned(key, d).replace(/^.*?\s/, ' ')}
-                  </em>
-                )}
-              </li>
-            )
-          })}
-      </ul>
+      {(() => {
+        // DNF 式分区：基础属性（攻击/主属性/暴击/生命/防御）与特殊属性
+        // （技能攻击力/冷却缩减，只来自套装/特效/稀有词条）分开标注。
+        const SPECIAL_STATS: StatKey[] = ['skillAtk', 'cdr']
+        const keys = (Object.keys(mine) as StatKey[]).filter((key) => mine[key] !== 0 || (other && other[key] !== 0))
+        const row = (key: StatKey) => {
+          const d = other ? mine[key] - other[key] : 0
+          return (
+            <li key={key}>
+              {formatSigned(key, mine[key])}
+              {other && Math.abs(d) > 0.0001 && (
+                <em className={d > 0 ? 'stat-up' : 'stat-down'}>
+                  {d > 0 ? ' ▲' : ' ▼'}
+                  {formatSigned(key, d).replace(/^.*?\s/, ' ')}
+                </em>
+              )}
+            </li>
+          )
+        }
+        const basic = keys.filter((k) => !SPECIAL_STATS.includes(k))
+        const special = keys.filter((k) => SPECIAL_STATS.includes(k))
+        return (
+          <>
+            <p className="meta">基础属性</p>
+            <ul>{basic.map(row)}</ul>
+            {special.length > 0 && (
+              <>
+                <p className="meta">特殊属性（装备自带稀有词条；套装/特效数值见下方说明）</p>
+                <ul>{special.map(row)}</ul>
+              </>
+            )}
+          </>
+        )
+      })()}
       {profile.classId === 'nen' && (mine.intel !== 0 || mine.str !== 0) && (
         <p className="meta">女气功魔法路线：智力提升魔法攻击/释放速度/蓄力速度；力量无收益。</p>
       )}
@@ -352,6 +374,9 @@ function ItemDetail({
       )}
       {item.setId === 'infinity_void' && (
         <div className="set-inline"><b style={{ color: '#c99aff' }}>无限·虚空套装（毕业）</b><p>{INFINITY_VOID_DESC}</p></div>
+      )}
+      {item.setId === 'anton_greed' && (
+        <div className="set-inline"><b style={{ color: '#ff7a3a' }}>贪食套装（安图恩团本毕业）</b><p>{ANTON_GREED_DESC}</p></div>
       )}
       {set && (
         <div className="set-inline">
@@ -402,7 +427,7 @@ function ItemDetail({
               onSelect(null)
             }}
           >
-            {armBreak === item.uid ? `确认分解（${yield_.gold}金${yield_.shards ? `+${yield_.shards}碎片` : ''}${yield_.cores ? `+${yield_.cores}核心` : ''}）` : '分解'}
+            {armBreak === item.uid ? `确认分解（${yield_.gold}金${yield_.shards ? `+${yield_.shards}碎片` : ''}${yield_.cores ? `+${yield_.cores}核心` : ''}${yield_.magic ? `+${yield_.magic}魔能石` : ''}）` : '分解'}
           </button>
         )}
       </div>
@@ -592,15 +617,16 @@ function Forge({
                 type="button"
                 disabled={
                   item.rarity === 'mythic' ||
+                  item.special === 'anton_magic' ||
                   item.rarity === 'common' ||
                   item.rarity === 'advanced' ||
                   profile.gold < reroll.gold ||
                   profile.cubes < reroll.cubes
                 }
-                title={item.rarity === 'mythic' ? '神话特效是这件装备的核心，不能洗掉' : undefined}
+                title={item.rarity === 'mythic' ? '神话特效是这件装备的核心，不能洗掉' : item.special === 'anton_magic' ? '荒古魔能特效是这件武器的核心，不能洗掉' : undefined}
                 onClick={() => {
-                  // 神话特效不可洗练：randomSpecial 只出普通词条，洗掉后无法恢复。
-                  if (item.rarity === 'mythic') return
+                  // 神话/荒古特效不可洗练：randomSpecial 只出普通词条，洗掉后无法恢复。
+                  if (item.rarity === 'mythic' || item.special === 'anton_magic') return
                   clickSound()
                   profile.gold -= reroll.gold
                   profile.cubes -= reroll.cubes
@@ -609,7 +635,7 @@ function Forge({
                   profile.touch()
                 }}
               >
-                {item.rarity === 'mythic' ? '神话特效不可洗练' : `洗练词条（${reroll.cubes} 结晶）`}
+                {item.rarity === 'mythic' ? '神话特效不可洗练' : item.special === 'anton_magic' ? '荒古特效不可洗练' : `洗练词条（${reroll.cubes} 结晶）`}
               </button>
             </div>
       {item.special && <p className="special">{MYTHIC_SPECIAL_DESC[item.special] ?? affixById(item.special).desc}</p>}
@@ -619,6 +645,9 @@ function Forge({
       )}
       {item.setId === 'infinity_void' && (
         <div className="set-inline"><b style={{ color: '#c99aff' }}>无限·虚空套装（毕业）</b><p>{INFINITY_VOID_DESC}</p></div>
+      )}
+      {item.setId === 'anton_greed' && (
+        <div className="set-inline"><b style={{ color: '#ff7a3a' }}>贪食套装（安图恩团本毕业）</b><p>{ANTON_GREED_DESC}</p></div>
       )}
             {!item.special && <p className="meta">稀有及以上可以洗出特殊词条。</p>}
             {msg && <p className="notice-line">{msg}</p>}
@@ -641,6 +670,7 @@ function CostLine({ cost }: { cost: CraftCost }) {
     ['冰晶核心', cost.ice, profile.iceCores],
     ['熔火精华', cost.ember, profile.emberEssence],
     ['虚空残片', cost.void, profile.voidShards],
+    ['魔能石', cost.magic, profile.magicStones],
     ['强化石', cost.stones, profile.stones],
     ['金币', cost.gold, profile.gold],
   ]
@@ -690,7 +720,8 @@ function CraftBoard({ onCrafted }: { onCrafted: (uid: string) => void }) {
         <b style={{ color: '#9ad7ff' }}>冰晶核心：{profile.iceCores}</b>
         <b style={{ color: '#ffb15a' }}>熔火精华：{profile.emberEssence}</b>
         <b style={{ color: '#c99aff' }}>虚空残片：{profile.voidShards}</b>
-        <span>来源：冰雪宫殿产冰晶核心、熔火洞窟产熔火精华、深渊裂缝产虚空残片；分解对应神话/虚空装备也产出。制造等级 = Lv.{profile.level}，词缀随机。</span>
+        <b style={{ color: '#ff7a3a' }}>魔能石：{profile.magicStones}</b>
+        <span>来源：冰雪宫殿产冰晶核心、熔火洞窟产熔火精华、深渊裂缝产虚空残片、安图恩攻坚战产魔能石；分解对应装备也产出。制造等级 = Lv.{profile.level}，词缀随机。</span>
       </div>
       <h3 className="craft-head" style={{ color: RARITY_COLOR.mythic }}>神话装备制造（无套装，单件强力特效）</h3>
       {mythics.map((def) => (
@@ -737,6 +768,43 @@ function CraftBoard({ onCrafted }: { onCrafted: (uid: string) => void }) {
             </article>
           ))}
         </div>
+      ))}
+      <h3 className="craft-head" style={{ color: '#ff7a3a' }}>安图恩毕业装兑换（魔能石攒进度，副本也直接掉落）</h3>
+      <p className="meta">{ANTON_MAGIC_DESC} {ANTON_GREED_DESC}</p>
+      {ANTON_WEAPONS.filter((w) => w.classId === profile.classId).map((def) => (
+        <article key={def.name} className="craft-row">
+          <PixIcon id={`item.${def.icon}`} size={40} />
+          <div>
+            <header>
+              <b style={{ color: '#ff7a3a' }}>{def.name}</b>
+              <span>武器 · 本职业{owned(def.name) ? ' · 已拥有' : ''}</span>
+              <button type="button" className="primary" disabled={!profile.canCraftAntonWeapon()}
+                onClick={() => { clickSound(); const it = profile.craftAntonWeapon(def); if (it) { audio.epic(); onCrafted(it.uid) } }}>
+                兑换
+              </button>
+            </header>
+            <p className="special">{ANTON_MAGIC_DESC}</p>
+            <p className="flavor">{def.flavor}</p>
+            <CostLine cost={ANTON_WEAPON_COST} />
+          </div>
+        </article>
+      ))}
+      {ANTON_GREED_PIECES.map((piece) => (
+        <article key={piece.name} className="craft-row">
+          <PixIcon id={`item.${piece.icon}`} size={40} />
+          <div>
+            <header>
+              <b style={{ color: '#ff7a3a' }}>{piece.name}</b>
+              <span>{SLOT_LABEL[piece.slot]}{owned(piece.name) ? ' · 已拥有' : ''}</span>
+              <button type="button" className="primary" disabled={!profile.canCraftAntonGreed()}
+                onClick={() => { clickSound(); const it = profile.craftAntonGreed(piece); if (it) { audio.epic(); onCrafted(it.uid) } }}>
+                兑换
+              </button>
+            </header>
+            <p className="special">{ANTON_GREED_DESC}</p>
+            <CostLine cost={ANTON_GREED_COST} />
+          </div>
+        </article>
       ))}
       <h3 className="craft-head" style={{ color: RARITY_COLOR.infinite }}>无限·永恒制造（毕业套装，3/5/7 件阶梯激活，7 件「永恒回响」）</h3>
       <p className="meta">{INFINITY_DESC}</p>

@@ -39,6 +39,7 @@ export type SpecialId =
   | 'mythic_meteor'
   | 'mythic_timewarp'
   | 'mythic_crimson'
+  | 'anton_magic'
 
 export type Element = 'phys' | 'fire' | 'light' | 'elec'
 
@@ -134,6 +135,8 @@ export interface SpawnPoint {
 export interface RoomDef {
   name: string
   boss?: boolean
+  /** 安图恩机制房标识（game.ts updateAntonMech 按此驱动） */
+  mech?: string
   spawns: SpawnPoint[]
 }
 
@@ -149,7 +152,7 @@ export interface DungeonDef {
   id: string
   name: string
   subtitle: string
-  theme: 'forest' | 'factory' | 'frost' | 'ember'
+  theme: 'forest' | 'factory' | 'frost' | 'ember' | 'anton'
   desc: string
   recommend: string
   /** 特色掉落说明（选图 UI 展示） */

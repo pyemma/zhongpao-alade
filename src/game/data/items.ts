@@ -3,7 +3,7 @@ import type { AffixLine, EquipSlot, Item, Rarity, SpecialId, StatBlock, StatKey 
 import { emptyStats } from '../types'
 import { AFFIXES } from './affixes'
 import { SETS, allPieces, type SetPiece } from './sets'
-import { INFINITY_PIECES, INFINITY_SET_ID, INFINITY_VOID_PIECES, INFINITY_VOID_SET_ID, MYTHICS, type MythicDef } from './progression'
+import { ANTON_GREED_PIECES, ANTON_GREED_SET_ID, ANTON_WEAPONS, INFINITY_PIECES, INFINITY_SET_ID, INFINITY_VOID_PIECES, INFINITY_VOID_SET_ID, MYTHICS, type AntonWeaponDef, type MythicDef } from './progression'
 
 export const RARITY_MUL: Record<Rarity, number> = {
   common: 1,
@@ -46,16 +46,17 @@ const NOUN: Record<EquipSlot, string[]> = {
   sub: ['增幅器', '核心装置', '辅助手套'],
 }
 
+// DNF 式属性分工：普通词条池只有基础属性（主属性/攻击/暴击/速度/生命/防御），
+// 技能攻击力、冷却缩减不在池内——它们是「特殊属性」，只来自套装阶梯、
+// 神话/无限/安图恩特效，以及史诗以上小概率的稀有词条（见 rollAffixes 末尾）。
 const STAT_POOL: { stat: StatKey; min: number; max: number }[] = [
-  { stat: 'str', min: 6, max: 16 },
-  { stat: 'intel', min: 6, max: 16 },
-  { stat: 'patk', min: 8, max: 22 },
-  { stat: 'critRate', min: 0.015, max: 0.04 },
+  { stat: 'str', min: 8, max: 20 },
+  { stat: 'intel', min: 8, max: 20 },
+  { stat: 'patk', min: 10, max: 28 },
+  { stat: 'critRate', min: 0.012, max: 0.034 },
   { stat: 'critDmg', min: 0.05, max: 0.14 },
   { stat: 'atkSpeed', min: 0.025, max: 0.07 },
   { stat: 'moveSpeed', min: 0.025, max: 0.06 },
-  { stat: 'cdr', min: 0.015, max: 0.04 },
-  { stat: 'skillAtk', min: 0.025, max: 0.07 },
   { stat: 'hp', min: 36, max: 110 },
   { stat: 'mp', min: 18, max: 55 },
   { stat: 'defense', min: 4, max: 12 },
@@ -87,50 +88,51 @@ function pick<T>(rng: () => number, arr: T[]): T {
   return arr[Math.floor(rng() * arr.length) % arr.length]
 }
 
+/**
+ * DNF 式栏位分工（基础属性）：
+ * - 武器：物理/魔法攻击力 + 力量/智力 + 暴击率/暴击伤害，核心输出全在武器上。
+ * - 防具（头肩/上衣/下装/腰带/鞋）：主属性 + 生命/防御（鞋带移动速度），
+ *   不带技能伤害/冷却类增益。
+ * - 首饰：手镯主属性+攻击、项链主属性+魔力/生命、戒指暴击；辅助装备攻击向。
+ * 技能攻击力/冷却缩减/全伤害% 是特殊属性，只出现在套装阶梯、神话/无限/
+ * 安图恩特效与稀有词条上。旧存档装备的 base/affixes 已固化在存档里，
+ * 不受新公式影响；新掉落/制造按新体系，战斗力对比走同一 itemStats。
+ */
 function baseFor(slot: EquipSlot, rarity: Rarity, level: number, classId?: string): Partial<StatBlock> {
   const m = RARITY_MUL[rarity]
   const L = 0.7 + level * 0.055
+  const magic = classId === 'nen' || classId === 'priest'
+  const main: StatKey = magic ? 'intel' : 'str'
+  const pct = (v: number) => Math.round(v * m * 1000) / 1000
   switch (slot) {
     case 'weapon':
       // 女气功走魔法路线：武器给智力而非力量（patk 按 0.75 折算进魔法攻击）。
       return classId === 'priest'
-        ? { patk: Math.round(26 * m * L), intel: Math.round(14 * m * L) }
+        ? { patk: Math.round(34 * m * L), intel: Math.round(22 * m), critRate: pct(0.009), critDmg: pct(0.02) }
         : classId === 'nen'
-          ? { patk: Math.round(26 * m * L), intel: Math.round(16 * m * L) }
-          : { patk: Math.round(30 * m * L), str: Math.round(8 * m * L) }
+          ? { patk: Math.round(36 * m * L), intel: Math.round(26 * m), critRate: pct(0.009), critDmg: pct(0.02) }
+          : { patk: Math.round(40 * m * L), str: Math.round(16 * m), critRate: pct(0.009), critDmg: pct(0.02) }
     case 'shoulder':
-      return classId === 'nen' || classId === 'priest'
-        ? { hp: Math.round(48 * m * L), defense: Math.round(6 * m * L), intel: Math.round(7 * m) }
-        : { hp: Math.round(48 * m * L), defense: Math.round(6 * m * L), str: Math.round(5 * m) }
-    case 'belt':
-      return classId === 'nen' || classId === 'priest'
-        ? { hp: Math.round(40 * m * L), defense: Math.round(5 * m * L), intel: Math.round(7 * m), mp: Math.round(18 * m * L) }
-        : { hp: Math.round(40 * m * L), defense: Math.round(5 * m * L), str: Math.round(6 * m), critRate: Math.round(0.008 * m * 1000) / 1000 }
-    case 'sub':
-      // 辅助装备（DNF 左槽）：纯攻击向，不带防御。
-      return classId === 'nen' || classId === 'priest'
-        ? { patk: Math.round(10 * m * L), intel: Math.round(12 * m), skillAtk: Math.round(0.02 * m * 1000) / 1000 }
-        : { patk: Math.round(14 * m * L), str: Math.round(8 * m), skillAtk: Math.round(0.02 * m * 1000) / 1000 }
+      return { hp: Math.round(48 * m * L), defense: Math.round(6 * m * L), [main]: Math.round(12 * m) }
     case 'top':
-      return classId === 'nen'
-        ? { hp: Math.round(72 * m * L), defense: Math.round(8 * m * L), intel: Math.round(6 * m) }
-        : { hp: Math.round(72 * m * L), defense: Math.round(8 * m * L), str: Math.round(4 * m) }
+      return { hp: Math.round(72 * m * L), defense: Math.round(8 * m * L), [main]: Math.round(11 * m) }
     case 'bottom':
-      return { hp: Math.round(56 * m * L), defense: Math.round(6 * m * L) }
+      return { hp: Math.round(56 * m * L), defense: Math.round(6 * m * L), [main]: Math.round(9 * m) }
+    case 'belt':
+      return { hp: Math.round(40 * m * L), defense: Math.round(5 * m * L), [main]: Math.round(11 * m), mp: Math.round(18 * m * L) }
     case 'shoes':
-      return { moveSpeed: Math.round((0.035 + 0.012 * m) * 1000) / 1000, ...(classId === 'nen' ? { intel: Math.round(7 * m) } : { str: Math.round(5 * m) }), defense: Math.round(4 * m) }
+      return { moveSpeed: Math.round((0.035 + 0.012 * m) * 1000) / 1000, [main]: Math.round(10 * m), defense: Math.round(4 * m * L) }
     case 'bracelet':
-      return { patk: Math.round(12 * m * L), critRate: Math.round(0.012 * m * 1000) / 1000 }
+      return { patk: Math.round(14 * m * L), [main]: Math.round(10 * m), critRate: pct(0.008), hp: Math.round(24 * m * L) }
     case 'necklace':
-      return classId === 'nen'
-        ? { skillAtk: Math.round(0.028 * m * 1000) / 1000, mp: Math.round(32 * m * L), intel: Math.round(6 * m) }
-        : { skillAtk: Math.round(0.028 * m * 1000) / 1000, mp: Math.round(32 * m * L), str: Math.round(4 * m) }
+      return { [main]: Math.round(15 * m), mp: Math.round(32 * m * L), hp: Math.round(30 * m * L) }
     case 'ring':
-      return {
-        critRate: Math.round(0.014 * m * 1000) / 1000,
-        critDmg: Math.round(0.05 * m * 1000) / 1000,
-        cdr: Math.round(0.012 * m * 1000) / 1000,
-      }
+      return { critRate: pct(0.014), critDmg: pct(0.05), [main]: Math.round(8 * m) }
+    case 'sub':
+      // 辅助装备（DNF 左槽）：纯攻击向，不带防御；特殊增益只来自贪食套阶梯等特效。
+      return magic
+        ? { patk: Math.round(16 * m * L), intel: Math.round(18 * m), critRate: pct(0.006) }
+        : { patk: Math.round(20 * m * L), str: Math.round(14 * m), critRate: pct(0.006) }
   }
 }
 
@@ -163,6 +165,14 @@ function rollAffixes(rng: () => number, rarity: Rarity, level: number, classId?:
     if (value >= 1) value = Math.round(value)
     else value = Math.round(value * 1000) / 1000
     lines.push({ stat: row.stat, value })
+  }
+  // 稀有词条（特殊属性）：史诗以上小概率把最后一条词条换成技能攻击力/冷却缩减，
+  // 数值克制且不随等级膨胀——这是散件能摸到特殊属性的唯一途径。
+  const rareChance = { common: 0, advanced: 0, rare: 0, unique: 0, epic: 0.12, mythic: 0.18, infinite: 0.22 }[rarity]
+  if (lines.length && rng() < rareChance) {
+    lines[lines.length - 1] = rng() < 0.55
+      ? { stat: 'skillAtk', value: Math.round((0.025 + rng() * 0.02) * 1000) / 1000 }
+      : { stat: 'cdr', value: Math.round((0.02 + rng() * 0.015) * 1000) / 1000 }
   }
   return lines
 }
@@ -333,6 +343,49 @@ export function createInfinityItem(
   })
 }
 
+/**
+ * 安图恩毕业装生成：品级 infinite（单件属性顶级），基础属性再 ×1.15，
+ * 荒古武器带魔能特效，贪食件带套装 id。掉落与魔能石兑换同规格。
+ */
+function antonBase(slot: EquipSlot, level: number, classId: string): Partial<StatBlock> {
+  const base = baseFor(slot, 'infinite', level, classId)
+  const out: Partial<StatBlock> = {}
+  for (const [k, v] of Object.entries(base) as [StatKey, number][]) {
+    out[k] = v >= 1 ? Math.round(v * 1.15) : Math.round(v * 1.15 * 1000) / 1000
+  }
+  return out
+}
+
+export function createAntonWeapon(def: AntonWeaponDef, level: number, rng: () => number = Math.random): Item {
+  return craftItem({
+    name: def.name, slot: 'weapon', rarity: 'infinite', level, classId: def.classId,
+    base: antonBase('weapon', level, def.classId),
+    affixes: rollAffixes(rng, 'infinite', level, def.classId),
+    special: 'anton_magic', flavor: def.flavor, icon: def.icon,
+  })
+}
+
+export function antonWeaponFor(classId: string): AntonWeaponDef {
+  return ANTON_WEAPONS.find((w) => w.classId === classId) ?? ANTON_WEAPONS[0]
+}
+
+export function createAntonGreed(
+  piece: { slot: EquipSlot; name: string; icon: string },
+  level: number, classId: string, rng: () => number = Math.random,
+): Item {
+  return craftItem({
+    name: piece.name, slot: piece.slot, rarity: 'infinite', level, setId: ANTON_GREED_SET_ID,
+    base: antonBase(piece.slot, level, classId),
+    affixes: rollAffixes(rng, 'infinite', level, classId),
+    special: rollSpecial(rng, 'infinite'),
+    flavor: '安图恩团本毕业：贪食之力在甲胄里低吼，集齐五件它便开始进食。', icon: piece.icon,
+  })
+}
+
+export function randomAntonGreed(level: number, classId: string, rng: () => number = Math.random): Item {
+  return createAntonGreed(pick(rng, ANTON_GREED_PIECES), level, classId, rng)
+}
+
 /** 制造史诗套件：与掉落同规格。 */
 export function createEpicSetItem(piece: SetPiece, level: number, rng: () => number = Math.random): Item {
   return fromPiece(piece, level, rng, 'epic')
@@ -353,8 +406,13 @@ function fromPiece(piece: SetPiece, level: number, rng: () => number, rarity: Ra
     setId: piece.setId,
     classId: piece.classId ?? SETS.find((x) => x.id === piece.setId)?.classId,
     base: scaled,
-    // 词条按套装职业偏向（女气功偏智力），与随机掉落一致。
-    affixes: rollAffixes(rng, useRarity, level, piece.classId ?? SETS.find((x) => x.id === piece.setId)?.classId).slice(0, 2),
+    // 词条按套装职业偏向（女气功偏智力），与随机掉落一致。套件只留 2 条：
+    // 取首条+末条——稀有词条（技能攻击力/冷却）替换的是末条，
+    // 直接 slice(0,2) 会把史诗套件的稀有词条永远切掉。
+    affixes: (() => {
+      const lines = rollAffixes(rng, useRarity, level, piece.classId ?? SETS.find((x) => x.id === piece.setId)?.classId)
+      return lines.length > 2 ? [lines[0], lines[lines.length - 1]] : lines
+    })(),
     special: piece.special,
     flavor: piece.flavor,
     icon: `set-${piece.setId.replace(/_/g, '-')}-${piece.slot}`,
@@ -383,23 +441,32 @@ export function enhanceCost(item: Item): { gold: number; stones: number; chance:
   }
 }
 
-export interface DismantleYield { gold: number; stones: number; cubes: number; shards: number; cores: number; ice: number; ember: number; void: number }
+export interface DismantleYield { gold: number; stones: number; cubes: number; shards: number; cores: number; ice: number; ember: number; void: number; magic: number }
 
 export function dismantleYield(item: Item): DismantleYield {
   const r = { common: 1, advanced: 2, rare: 4, unique: 7, epic: 12, mythic: 30, infinite: 40 }[item.rarity]
+  const anton = item.special === 'anton_magic' || item.setId === ANTON_GREED_SET_ID
   return {
-    gold: Math.round(28 * r * item.level + 24 * item.enhance * r),
-    stones: r + item.enhance,
+    // 安图恩件单独结算：金币/强化石克制，避免「魔能石兑换→分解」套利
+    // （兑换贪食 8000 金，按 infinite 公式分解 Lv.25 返 28000 金）。
+    gold: anton ? (item.special === 'anton_magic' ? 4000 : 1600) + 120 * item.enhance
+      : Math.round(28 * r * item.level + 24 * item.enhance * r),
+    stones: anton ? 8 + item.enhance : r + item.enhance,
     cubes: item.rarity === 'mythic' || item.rarity === 'infinite' ? 6 : item.rarity === 'epic' ? 2 : item.rarity === 'unique' ? 1 : 0,
     // 制造材料：神器少量碎片、史诗 3 碎片、神话 15 碎片、无限 6 核心+10 碎片，低品级不产出。
-    shards: item.rarity === 'infinite' ? 10 : item.rarity === 'mythic' ? 15 : item.rarity === 'epic' ? 3 : item.rarity === 'unique' ? 1 : 0,
-    cores: item.rarity === 'infinite' ? 6 : 0,
+    // 安图恩装备虽为 infinite 品级，只返还魔能石（见下），不产神话碎片/无限核心，
+    // 否则通关保底贪食件分解即可白嫖无限套制造材料。
+    shards: anton ? 0
+      : item.rarity === 'infinite' ? 10 : item.rarity === 'mythic' ? 15 : item.rarity === 'epic' ? 3 : item.rarity === 'unique' ? 1 : 0,
+    cores: anton ? 0 : item.rarity === 'infinite' ? 6 : 0,
     // 特色材料：按特效/套装分解产出对应材料。
     // 无限·永恒制造需冰晶3+熔火3，分解各返1（此前唯一特色材料零返还）。
     ice: item.special === 'mythic_executioner' || item.special === 'mythic_tempest' ? 2 : item.setId === INFINITY_SET_ID ? 1 : 0,
     ember: item.special === 'mythic_overlord' || item.special === 'mythic_immortal' ? 2 : item.setId === INFINITY_SET_ID ? 1 : 0,
     void: item.setId === INFINITY_VOID_SET_ID ? 4
       : item.special === 'mythic_meteor' || item.special === 'mythic_timewarp' || item.special === 'mythic_crimson' ? 2 : 0,
+    // 安图恩装备分解返还魔能石（荒古武器 10、贪食件 4）。
+    magic: item.special === 'anton_magic' ? 10 : item.setId === ANTON_GREED_SET_ID ? 4 : 0,
   }
 }
 
@@ -419,7 +486,7 @@ export function displayName(item: Item): string {
 /** Icon for any item, including old saves crafted before icons existed. */
 export function iconFor(item: Item): string {
   // Set pieces have per-piece icons; override old saves that stored the set emblem.
-  if (item.setId && item.setId !== INFINITY_SET_ID && item.setId !== INFINITY_VOID_SET_ID) return `set-${item.setId.replace(/_/g, '-')}-${item.slot}`
+  if (item.setId && item.setId !== INFINITY_SET_ID && item.setId !== INFINITY_VOID_SET_ID && item.setId !== ANTON_GREED_SET_ID) return `set-${item.setId.replace(/_/g, '-')}-${item.slot}`
   // Old-save weapons stored the launcher icon regardless of class.
   if (item.slot === 'weapon' && item.classId && item.classId !== 'launcher'
     && (item.icon === 'base-weapon' || item.icon === 'epic-weapon' || !item.icon)) {

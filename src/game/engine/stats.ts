@@ -46,6 +46,9 @@ export interface Mods {
   epicBerserker: number
   /** 史诗套 5 件全部伤害倍率（1.1），与无限套倍率叠乘但强度在其下。 */
   epicDmg: number
+  /** 安图恩贪食套件数与全部伤害倍率（3 件 1.12 / 5 件 1.22）。 */
+  antonCount: number
+  antonDmg: number
 }
 
 export interface Computed {
@@ -131,23 +134,27 @@ export function modsFrom(equip: Record<EquipSlot, Item | null>, sets: Record<str
     epicPriest,
     epicBerserker,
     epicDmg: epicFive ? 1.1 : 1,
+    antonCount: sets.anton_greed ?? 0,
+    antonDmg: (sets.anton_greed ?? 0) >= 5 ? 1.22 : (sets.anton_greed ?? 0) >= 3 ? 1.12 : 1,
   }
 }
 
 export function powerOf(s: StatBlock): number {
+  // 权重按 DNF 式属性分工校准：基础属性（攻击/主属性）权重下调，
+  // 特殊属性（技能攻击力/冷却缩减）稀缺后权重上调，旧装备与新装备同公式对比。
   return Math.round(
-    s.patk * 2.4 +
-      s.str * 1.3 +
-      s.intel * 1.3 +
-      s.hp * 0.12 +
+    s.patk * 1.9 +
+      s.str * 1.05 +
+      s.intel * 1.05 +
+      s.hp * 0.09 +
       s.mp * 0.05 +
       s.defense * 3 +
-      s.critRate * 900 +
-      s.critDmg * 420 +
-      s.skillAtk * 700 +
+      s.critRate * 750 +
+      s.critDmg * 360 +
+      s.skillAtk * 850 +
       s.atkSpeed * 280 +
       s.moveSpeed * 180 +
-      s.cdr * 360,
+      s.cdr * 500,
   )
 }
 
@@ -181,6 +188,16 @@ export function computeStats(classId: string, level: number, equip: Record<Equip
     if ((sets0[id] ?? 0) >= 2) { s[main] += 30; s.skillAtk += 0.05 }
   }
   if ((sets0.epic_launcher ?? 0) >= 3) s.cdr += 0.1
+  // 安图恩贪食套阶梯：3/5 件力智百分比 + 技能攻击力（全部伤害倍率在 mods.antonDmg）。
+  const greedN = sets0.anton_greed ?? 0
+  if (greedN >= 3) {
+    const mainMul = greedN >= 5 ? 1.2 : 1.12
+    s.str *= mainMul
+    s.intel *= mainMul
+    s.skillAtk += greedN >= 5 ? 0.25 : 0.15
+  }
+  // 荒古遗尘武器·魔能：技能攻击力 +35%（魔能释放的再 +20% 在 game.ts 动态结算）。
+  if (specials.has('anton_magic')) s.skillAtk += 0.35
   if (specials.has('mythic_meteor')) s.skillAtk += 0.15
   if (specials.has('mythic_timewarp')) s.cdr += 0.12
   if (specials.has('mythic_immortal')) s.hp *= 1.15
@@ -198,8 +215,8 @@ export function computeStats(classId: string, level: number, equip: Record<Equip
   s.skillAtk = Math.max(0, s.skillAtk)
   const sets = countSets(equip)
   const mods = modsFrom(equip, sets)
-  const setPower = Math.round(((mods.infinityDmg - 1) + (mods.voidDmg - 1) + (mods.epicDmg - 1)) * 900 + (mods.infinity ? 160 : 0) + (mods.infinityVoid ? 160 : 0) + (mods.epicDmg > 1 ? 80 : 0))
-  return { stats: s, mods, sets, power: (classId === 'nen' ? powerOf(s) + Math.round((magicPower(s) - attackPower(s)) * 2.4) : powerOf(s)) + setPower }
+  const setPower = Math.round(((mods.infinityDmg - 1) + (mods.voidDmg - 1) + (mods.epicDmg - 1) + (mods.antonDmg - 1)) * 900 + (mods.infinity ? 160 : 0) + (mods.infinityVoid ? 160 : 0) + (mods.epicDmg > 1 ? 80 : 0) + (mods.antonCount >= 5 ? 160 : 0) + (specials.has('anton_magic') ? 200 : 0))
+  return { stats: s, mods, sets, power: (classId === 'nen' ? powerOf(s) + Math.round((magicPower(s) - attackPower(s)) * 1.9) : powerOf(s)) + setPower }
 }
 
 export function attackPower(stats: StatBlock): number {
@@ -334,7 +351,7 @@ export function estimateSkillDamage(
   mul *= skillDamageMul(classId, getClass(classId).skillIds, levels, skillId === 'ntiger' ? 'nbasic' : skillId)
   // 风之气息→龙虎拳关联：龙虎拳命中以 nbasic 结算，估算与实战都需单独补上。
   if (skillId === 'ntiger') mul *= 1 + (levels.nwind ?? 0) * SYNERGY_PER_LV
-  mul *= mods.infinityDmg * mods.voidDmg * mods.epicDmg
+  mul *= mods.infinityDmg * mods.voidDmg * mods.epicDmg * mods.antonDmg
   if (mods.affixes.has('mythic_overlord')) mul *= 1.25
   if (!basic) {
     mul *= 1 + s.skillAtk + (def.heavy ? mods.heavySkill : 0)

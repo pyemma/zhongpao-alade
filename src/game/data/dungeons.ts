@@ -131,6 +131,21 @@ export const DUNGEONS: DungeonDef[] = [
     ],
     rooms: [{ name: '熔岩甬道', spawns: [{ id: 'ember_imp', x: 700, z: 120 }] }],
   },
+  {
+    id: 'anton',
+    name: '安图恩攻坚战',
+    subtitle: '第七使徒·火焰吞噬者（单人团本）',
+    theme: 'anton',
+    recommend: '推荐等级 28+ · 满配毕业装',
+    lootNote: '特色掉落：荒古遗尘武器 · 贪食套装 · 魔能石（兑换毕业装）',
+    unlockLevel: 25,
+    desc: '单人攻坚七个机制房：黑雾之源吃属性球破吞噬魔护甲、震颤的大地躲黑球安全区、擎天之柱先杀克瑞夫破守门将护盾、能量阻截击碎传送柱、孵化场清卵、黑色火山等玛特伽出拳窗口、最后击碎安图恩的心脏。每局 3 枚复活币。难度高于全部地下城，掉落最顶级的安图恩装备。',
+    difficulties: [
+      { id: 'hard', name: '攻坚', hp: 2.6, atk: 1.75, luck: 2 },
+      { id: 'abyss', name: '灭杀', hp: 3.1, atk: 1.95, luck: 2 },
+    ],
+    rooms: [{ name: '黑雾之源', spawns: [{ id: 'anton_devour', x: 1100, z: 150 }] }],
+  },
 ]
 
 export function getDungeon(id: string): DungeonDef {

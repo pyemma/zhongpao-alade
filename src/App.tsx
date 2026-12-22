@@ -49,6 +49,7 @@ export function App() {
     if (boot === 'factory') game.enterDungeon('factory', 'abyss')
     if (boot === 'frost') game.enterDungeon('frost', q.get('diff') === 'abyss' ? 'abyss' : 'hard')
     if (boot === 'ember') game.enterDungeon('ember', q.get('diff') === 'abyss' ? 'abyss' : 'hard')
+    if (boot === 'anton') game.enterDungeon('anton', q.get('diff') === 'abyss' ? 'abyss' : 'hard')
     return () => {
       game.stop()
       if (api.game === game) api.game = null

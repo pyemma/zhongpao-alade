@@ -70,8 +70,8 @@ function sceneImg(name: string): HTMLImageElement {
   return img
 }
 
-function drawSceneBackdrop(ctx: CanvasRenderingContext2D, theme: 'forest' | 'factory' | 'frost' | 'ember', cam: number): void {
-  const img = sceneImg(`${theme === 'frost' ? 'forest' : theme === 'ember' ? 'factory' : theme}-backdrop`)
+function drawSceneBackdrop(ctx: CanvasRenderingContext2D, theme: 'forest' | 'factory' | 'frost' | 'ember' | 'anton', cam: number): void {
+  const img = sceneImg(`${theme === 'frost' ? 'forest' : theme === 'ember' || theme === 'anton' ? 'factory' : theme}-backdrop`)
   if (!img.complete || !img.naturalWidth) return
   const w = 960
   const h = GROUND_FAR + 26
@@ -96,8 +96,8 @@ function drawSceneBackdrop(ctx: CanvasRenderingContext2D, theme: 'forest' | 'fac
   ctx.fillRect(0, GROUND_FAR - 46, VIEW_W, 72)
 }
 
-function drawTexturedGround(ctx: CanvasRenderingContext2D, cam: number, theme: 'forest' | 'factory' | 'frost' | 'ember'): boolean {
-  const img = sceneImg(`${theme === 'frost' ? 'forest' : theme === 'ember' ? 'factory' : theme}-ground`)
+function drawTexturedGround(ctx: CanvasRenderingContext2D, cam: number, theme: 'forest' | 'factory' | 'frost' | 'ember' | 'anton'): boolean {
+  const img = sceneImg(`${theme === 'frost' ? 'forest' : theme === 'ember' || theme === 'anton' ? 'factory' : theme}-ground`)
   if (!img.complete || !img.naturalWidth) return false
   const far = project(0, ROOM_Z0, 0, cam)
   ctx.fillStyle = theme === 'forest' ? '#1c1a16' : '#14181f'
@@ -128,8 +128,8 @@ function drawTexturedGround(ctx: CanvasRenderingContext2D, cam: number, theme: '
   return true
 }
 
-function drawProps(ctx: CanvasRenderingContext2D, cam: number, theme: 'forest' | 'factory' | 'frost' | 'ember', room: number): void {
-  const img = sceneImg(`${theme === 'frost' ? 'forest' : theme === 'ember' ? 'factory' : theme}-props`)
+function drawProps(ctx: CanvasRenderingContext2D, cam: number, theme: 'forest' | 'factory' | 'frost' | 'ember' | 'anton', room: number): void {
+  const img = sceneImg(`${theme === 'frost' ? 'forest' : theme === 'ember' || theme === 'anton' ? 'factory' : theme}-props`)
   if (!img.complete || !img.naturalWidth) return
   // Deterministic prop placements per room, along the far and near edges.
   const spots: [number, number, number][] = [
@@ -154,8 +154,8 @@ function drawProps(ctx: CanvasRenderingContext2D, cam: number, theme: 'forest' |
   })
 }
 
-function drawSceneForeground(ctx: CanvasRenderingContext2D, cam: number, theme: 'forest' | 'factory' | 'frost' | 'ember'): void {
-  const img = sceneImg(`${theme === 'frost' ? 'forest' : theme === 'ember' ? 'factory' : theme}-foreground`)
+function drawSceneForeground(ctx: CanvasRenderingContext2D, cam: number, theme: 'forest' | 'factory' | 'frost' | 'ember' | 'anton'): void {
+  const img = sceneImg(`${theme === 'frost' ? 'forest' : theme === 'ember' || theme === 'anton' ? 'factory' : theme}-foreground`)
   if (!img.complete || !img.naturalWidth) return
   const w = 1200
   const off = -(((cam * 1.18) % (w * 2)) + w * 2) % (w * 2)
@@ -193,9 +193,41 @@ export function renderGame(canvas: HTMLCanvasElement, g: Game): void {
   drawSceneBackdrop(ctx, g.theme, cam)
   if (!drawTexturedGround(ctx, cam, g.theme)) drawFloorGrid(ctx, cam, g.theme)
   drawProps(ctx, cam, g.theme, g.roomIndex)
-  if (g.theme === 'frost' || g.theme === 'ember') {
-    ctx.fillStyle = g.theme === 'frost' ? 'rgba(120,190,255,0.20)' : 'rgba(255,110,40,0.18)'
+  if (g.theme === 'frost' || g.theme === 'ember' || g.theme === 'anton') {
+    // 安图恩：熔岩火山色调（比熔火洞窟更深的红橙）。
+    ctx.fillStyle = g.theme === 'frost' ? 'rgba(120,190,255,0.20)' : g.theme === 'anton' ? 'rgba(255,64,24,0.24)' : 'rgba(255,110,40,0.18)'
     ctx.fillRect(0, 0, VIEW_W, VIEW_H)
+  }
+  // 安图恩机制视觉：属性球（四角发光球）与安全区（绿圈）。
+  if (g.antonOrbs.length) {
+    const colors = ['#ff5a3a', '#7ee7ff', '#fff3bf', '#c99aff']
+    g.antonOrbs.forEach((orb, i) => {
+      const p = project(orb.x, orb.z, 46 + Math.sin(g.time * 4 + i) * 8, cam)
+      ctx.save()
+      ctx.globalAlpha = 0.9
+      ctx.fillStyle = colors[i % colors.length]
+      ctx.beginPath()
+      ctx.arc(p.sx, p.sy, 17 * p.depth, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.globalAlpha = 0.35
+      ctx.beginPath()
+      ctx.arc(p.sx, p.sy, 30 * p.depth, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.restore()
+    })
+  }
+  if (g.antonSafe) {
+    const p = project(g.antonSafe.x, g.antonSafe.z, 0, cam)
+    ctx.save()
+    ctx.strokeStyle = '#8dff9a'
+    ctx.lineWidth = 4
+    ctx.globalAlpha = 0.75 + Math.sin(g.time * 8) * 0.25
+    ctx.beginPath()
+    ctx.ellipse(p.sx, p.gy, g.antonSafe.r * p.depth, g.antonSafe.r * 0.42 * p.depth, 0, 0, Math.PI * 2)
+    ctx.stroke()
+    ctx.fillStyle = 'rgba(80,255,140,0.14)'
+    ctx.fill()
+    ctx.restore()
   }
 
   for (const w of g.warnings) drawWarning(ctx, w, cam, g.time)
@@ -319,7 +351,7 @@ export function renderGame(canvas: HTMLCanvasElement, g: Game): void {
   }
 }
 
-function drawBackdrop(ctx: CanvasRenderingContext2D, theme: 'forest' | 'factory' | 'frost' | 'ember', cam: number, time: number, room: number): void {
+function drawBackdrop(ctx: CanvasRenderingContext2D, theme: 'forest' | 'factory' | 'frost' | 'ember' | 'anton', cam: number, time: number, room: number): void {
   const sky = ctx.createLinearGradient(0, 0, 0, GROUND_FAR + 30)
   if (theme === 'forest') {
     sky.addColorStop(0, '#12182c')
@@ -415,7 +447,7 @@ let dioramaSoft: HTMLCanvasElement | null = null
 
 function drawDiorama(
   ctx: CanvasRenderingContext2D,
-  theme: 'forest' | 'factory' | 'frost' | 'ember',
+  theme: 'forest' | 'factory' | 'frost' | 'ember' | 'anton',
   cam: number,
   time: number,
   room: number,
@@ -506,7 +538,7 @@ function drawHd2d(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, g: G
   ctx.restore()
 }
 
-function drawGrade(ctx: CanvasRenderingContext2D, theme: 'forest' | 'factory' | 'frost' | 'ember', time: number): void {
+function drawGrade(ctx: CanvasRenderingContext2D, theme: 'forest' | 'factory' | 'frost' | 'ember' | 'anton', time: number): void {
   ctx.save()
   const spot = ctx.createRadialGradient(VIEW_W * 0.4, 280, 30, VIEW_W * 0.42, 300, 260)
   spot.addColorStop(0, theme === 'forest' ? 'rgba(255, 214, 160, 0.14)' : 'rgba(255, 150, 80, 0.12)')
@@ -614,7 +646,7 @@ function drawFactorySky(ctx: CanvasRenderingContext2D, cam: number, time: number
   ctx.fillRect(0, GROUND_FAR - 14, VIEW_W, 3)
 }
 
-function drawFloorGrid(ctx: CanvasRenderingContext2D, cam: number, theme: 'forest' | 'factory' | 'frost' | 'ember'): void {
+function drawFloorGrid(ctx: CanvasRenderingContext2D, cam: number, theme: 'forest' | 'factory' | 'frost' | 'ember' | 'anton'): void {
   const far = project(0, ROOM_Z0, 0, cam)
   const near = project(0, ROOM_Z1, 0, cam)
   ctx.fillStyle = theme === 'forest' ? '#241f1a' : '#1c2028'
@@ -1061,7 +1093,7 @@ function drawBullet(ctx: CanvasRenderingContext2D, b: Bullet, cam: number, time:
       ctx.fillRect(p.sx - 1, p.sy - 1, 4, 2)
       return
     }
-    if (src.startsWith('ember_') || src === 'boss_ember' || src === 'furnace_flamer') {
+    if (src.startsWith('ember_') || src.startsWith('anton_') || src === 'boss_ember' || src === 'furnace_flamer') {
       // Lava fireball with flickering tail.
       const flick = Math.sin(time * 26 + b.id) * 2
       ctx.fillStyle = 'rgba(255,90,40,0.4)'
