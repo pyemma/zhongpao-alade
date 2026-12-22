@@ -1,6 +1,7 @@
 import { BAG_MAX, SAVE_KEY } from './consts'
 import { getClass } from './data/classes'
-import { createInfinityItem, createMythicItem, craftItem, dismantleYield, type DismantleYield } from './data/items'
+import { createEpicSetItem, createInfinityItem, createMythicItem, craftItem, dismantleYield, type DismantleYield } from './data/items'
+import type { SetPiece } from './data/sets'
 import { computeStats, type Computed } from './engine/stats'
 import { infinityCraftCost, mythicCraftCost, POINTS_PER_LEVEL, SKILL_LV_MAX, type CraftCost, type MythicDef } from './data/progression'
 import type { EquipSlot, Item, Rarity } from './types'
@@ -39,7 +40,7 @@ export interface SaveData {
 const RANK_ORDER = ['C', 'B', 'A', 'S', 'SS', 'SSS']
 
 function emptyEquip(): Record<EquipSlot, Item | null> {
-  return { weapon: null, top: null, bottom: null, shoes: null, bracelet: null, necklace: null, ring: null }
+  return { weapon: null, shoulder: null, top: null, bottom: null, belt: null, shoes: null, bracelet: null, necklace: null, ring: null, sub: null }
 }
 
 function defaultSettings(): Settings {
@@ -448,6 +449,22 @@ export class Profile {
     if (!this.canCraftInfinity(piece)) { this.notice = '制造材料不足'; this.touch(); return null }
     this.payCost(infinityCraftCost(piece))
     const item = createInfinityItem(piece, this.level, this.classId)
+    this.bag.push(item)
+    this.notice = `制造成功：${item.name} 已放入背包`
+    this.touch()
+    return item
+  }
+
+  /** 史诗套件制造：神话碎片 12 + 强化石 10 + 金币 3000（掉落为主要来源，制造补齐缺件）。 */
+  epicCraftCost(): CraftCost {
+    return { shards: 12, cores: 0, stones: 10, gold: 3000, ice: 0, ember: 0, void: 0 }
+  }
+  canCraftEpic(): boolean { return this.canAfford(this.epicCraftCost()) }
+  craftEpic(piece: SetPiece): Item | null {
+    if (this.bag.length >= BAG_MAX) { this.notice = '背包已满，无法制造'; this.touch(); return null }
+    if (!this.canCraftEpic()) { this.notice = '制造材料不足'; this.touch(); return null }
+    this.payCost(this.epicCraftCost())
+    const item = createEpicSetItem(piece, this.level)
     this.bag.push(item)
     this.notice = `制造成功：${item.name} 已放入背包`
     this.touch()

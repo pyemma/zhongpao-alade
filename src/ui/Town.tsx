@@ -9,7 +9,7 @@ import { DUNGEONS } from '../game/data/dungeons'
 import { BLOOD, ELEMENT_LABEL, HOLY, SKILLS } from '../game/data/skills'
 import { NEN_MASTERY, PASSIVES, SANHUA, passiveScale } from '../game/data/passives'
 import { api } from '../game/engine/api'
-import { computeStats, estimateSkillDamage } from '../game/engine/stats'
+import { computeStats, estimateSkillDamage, magicPower, nenCastSpeed, nenChargeSpeed, nenDamageType } from '../game/engine/stats'
 import { controlHelp, labelFor } from '../game/engine/input'
 import { formatFinal, formatSigned, statRows } from '../game/format'
 import { profile } from '../game/profile'
@@ -47,8 +47,8 @@ function powerIf(item: Item): number {
 
 function matchFilter(item: Item, filter: Filter): boolean {
   if (filter === 'weapon') return item.slot === 'weapon'
-  if (filter === 'armor') return item.slot === 'top' || item.slot === 'bottom' || item.slot === 'shoes'
-  if (filter === 'jewel') return item.slot === 'bracelet' || item.slot === 'necklace' || item.slot === 'ring'
+  if (filter === 'armor') return ['shoulder', 'top', 'bottom', 'belt', 'shoes'].includes(item.slot)
+  if (filter === 'jewel') return ['bracelet', 'necklace', 'ring', 'sub'].includes(item.slot)
   if (filter === 'set') return !!item.setId
   return true
 }
@@ -128,29 +128,37 @@ export function Town({ initialTab }: { initialTab: Tab }) {
           </div>
           <ul className="stat-grid">
             {statRows(stats.stats)
-              .filter((row) => row.key !== 'hp' && row.key !== 'mp')
+              .filter((row) => row.key !== 'hp' && row.key !== 'mp' && !(profile.classId === 'nen' && row.key === 'patk'))
               .map((row) => (
                 <li key={row.key}>{formatFinal(row.key, row.value)}</li>
               ))}
+            {profile.classId === 'nen' && (
+              <>
+                <li>魔法攻击 {Math.round(magicPower(stats.stats))}</li>
+                <li>释放速度 +{Math.round(nenCastSpeed(stats.stats) * 100)}%（智力）</li>
+                <li>蓄力速度 +{Math.round(nenChargeSpeed(stats.stats) * 100)}%（智力）</li>
+              </>
+            )}
           </ul>
           <div className="set-block">
             <div>
-              <b style={{ color: RARITY_COLOR.infinite }}>无限套装 {stats.sets.infinity ?? 0}/7</b>
-              <p className={(stats.sets.infinity ?? 0) >= 7 ? 'on' : ''}>{INFINITY_DESC}</p>
+              <b style={{ color: RARITY_COLOR.infinite }}>无限·永恒 {stats.sets.infinity ?? 0}/7</b>
+              <p className={(stats.sets.infinity ?? 0) >= 3 ? 'on' : ''}>{INFINITY_DESC}</p>
             </div>
             <div>
               <b style={{ color: '#c99aff' }}>无限·虚空 {stats.sets.infinity_void ?? 0}/7</b>
-              <p className={(stats.sets.infinity_void ?? 0) >= 7 ? 'on' : ''}>{INFINITY_VOID_DESC}</p>
+              <p className={(stats.sets.infinity_void ?? 0) >= 3 ? 'on' : ''}>{INFINITY_VOID_DESC}</p>
             </div>
             {SETS.filter((set) => set.classId === profile.classId).map((set) => {
               const n = stats.sets[set.id] ?? 0
               return (
                 <div key={set.id}>
                   <b>
-                    {set.name} {n}/3
+                    {set.epic ? '史诗套 · ' : ''}{set.name} {n}/{set.pieces.length}
                   </b>
                   <p className={n >= 2 ? 'on' : ''}>{set.two}</p>
                   <p className={n >= 3 ? 'on' : ''}>{set.three}</p>
+                  {set.five && <p className={n >= 5 ? 'on' : ''}>{set.five}</p>}
                 </div>
               )
             })}
@@ -319,19 +327,23 @@ function ItemDetail({
             )
           })}
       </ul>
+      {profile.classId === 'nen' && (mine.intel !== 0 || mine.str !== 0) && (
+        <p className="meta">女气功魔法路线：智力提升魔法攻击/释放速度/蓄力速度；力量无收益。</p>
+      )}
       {item.special && <p className="special">{MYTHIC_SPECIAL_DESC[item.special] ?? affixById(item.special).desc}</p>}
       {item.rarity === 'mythic' && <p className="special">神话装备没有套装效果，单件特效即全部。</p>}
       {item.setId === 'infinity' && (
-        <div className="set-inline"><b style={{ color: RARITY_COLOR.infinite }}>无限套装</b><p>{INFINITY_DESC}</p></div>
+        <div className="set-inline"><b style={{ color: RARITY_COLOR.infinite }}>无限·永恒套装（毕业）</b><p>{INFINITY_DESC}</p></div>
       )}
       {item.setId === 'infinity_void' && (
-        <div className="set-inline"><b style={{ color: '#c99aff' }}>无限·虚空套装</b><p>{INFINITY_VOID_DESC}</p></div>
+        <div className="set-inline"><b style={{ color: '#c99aff' }}>无限·虚空套装（毕业）</b><p>{INFINITY_VOID_DESC}</p></div>
       )}
       {set && (
         <div className="set-inline">
-          <b>{set.name}</b>
+          <b>{set.epic ? '史诗套 · ' : ''}{set.name}（{profile.stats().sets[set.id] ?? 0}/{set.pieces.length}）</b>
           <p>{set.two}</p>
           <p>{set.three}</p>
+          {set.five && <p>{set.five}</p>}
         </div>
       )}
       <p className={delta > 0 ? 'stat-up' : delta < 0 ? 'stat-down' : ''}>
@@ -418,13 +430,17 @@ function SkillBook({ stats }: { stats: ReturnType<typeof profile.stats> }) {
           ))}
         </section>
       )}
-      <p className="meta dmg-note">伤害数值为当前面板估算（面板攻击 × 总系数 × 技能等级/关联 × 技能攻击力与套装静态倍率），多段技能为全部打满的总伤；未计暴击、敌人防御、临时增益与被动叠层。</p>
+      <p className="meta dmg-note">
+        {profile.classId === 'nen'
+          ? '女气功魔法路线：百分比技能 = 魔法攻击（物理攻击×0.75 + 智力×0.95）× 系数；固伤技能 = 等级固伤基准 × 系数，不吃魔法攻击。智力另加释放/蓄力速度。伤害为当前面板估算，未计暴击、敌人防御、临时增益与被动叠层。'
+          : '伤害数值为当前面板估算（面板攻击 × 总系数 × 技能等级/关联 × 技能攻击力与套装静态倍率），多段技能为全部打满的总伤；未计暴击、敌人防御、临时增益与被动叠层。'}
+      </p>
       {job.skillIds.map((id) => {
         const sk = SKILLS[id]
         if (!sk) return null
         const lv = profile.skillLevel(id)
-        const cur = estimateSkillDamage(profile.classId, stats, levels, id)
-        const next = lv < SKILL_LV_MAX ? estimateSkillDamage(profile.classId, stats, { ...levels, [id]: lv + 1 }, id) : null
+        const cur = estimateSkillDamage(profile.classId, stats, levels, id, profile.level)
+        const next = lv < SKILL_LV_MAX ? estimateSkillDamage(profile.classId, stats, { ...levels, [id]: lv + 1 }, id, profile.level) : null
         const extra: string[] = []
         if (id === 'nroar' || id === 'nwave') {
           const full = 1.8 * (1 + NEN_MASTERY.fullChargeDmg * passiveScale(profile.level))
@@ -454,6 +470,7 @@ function SkillBook({ stats }: { stats: ReturnType<typeof profile.stats> }) {
               <p className="meta">
                 {ELEMENT_LABEL[sk.element]} · 魔力 {sk.mp} · 冷却 {sk.cd}s
                 {sk.heavy ? ` · ${profile.classId === 'launcher' ? '重火器' : profile.classId === 'nen' ? '念气' : profile.classId === 'priest' ? '圣光重击' : '重击'}` : ''}
+                {profile.classId === 'nen' && nenDamageType(id) ? ` · ${nenDamageType(id) === 'fixed' ? '固伤' : '百分比'}` : ''}
                 {sk.cast === 'buff' && sk.coeff <= 0 ? ' · 增益' : ''}
               </p>
               {cur.max > 0 && (
@@ -579,13 +596,13 @@ function Forge({
                 {item.rarity === 'mythic' ? '神话特效不可洗练' : `洗练词条（${reroll.cubes} 结晶）`}
               </button>
             </div>
-            {item.special && <p className="special">{MYTHIC_SPECIAL_DESC[item.special] ?? affixById(item.special).desc}</p>}
+      {item.special && <p className="special">{MYTHIC_SPECIAL_DESC[item.special] ?? affixById(item.special).desc}</p>}
       {item.rarity === 'mythic' && <p className="special">神话装备没有套装效果，单件特效即全部。</p>}
       {item.setId === 'infinity' && (
-        <div className="set-inline"><b style={{ color: RARITY_COLOR.infinite }}>无限套装</b><p>{INFINITY_DESC}</p></div>
+        <div className="set-inline"><b style={{ color: RARITY_COLOR.infinite }}>无限·永恒套装（毕业）</b><p>{INFINITY_DESC}</p></div>
       )}
       {item.setId === 'infinity_void' && (
-        <div className="set-inline"><b style={{ color: '#c99aff' }}>无限·虚空套装</b><p>{INFINITY_VOID_DESC}</p></div>
+        <div className="set-inline"><b style={{ color: '#c99aff' }}>无限·虚空套装（毕业）</b><p>{INFINITY_VOID_DESC}</p></div>
       )}
             {!item.special && <p className="meta">稀有及以上可以洗出特殊词条。</p>}
             {msg && <p className="notice-line">{msg}</p>}
@@ -682,10 +699,33 @@ function CraftBoard({ onCrafted }: { onCrafted: (uid: string) => void }) {
           </div>
         </article>
       ))}
-      <h3 className="craft-head" style={{ color: RARITY_COLOR.infinite }}>无限装备制造（7 件全齐激活套装）</h3>
+      {SETS.filter((set) => set.epic && set.classId === profile.classId).map((set) => (
+        <div key={set.id}>
+          <h3 className="craft-head" style={{ color: RARITY_COLOR.epic }}>史诗防具套「{set.name}」制造（5 件防具，掉落为主、制造补齐）</h3>
+          <p className="meta">{set.two} {set.three} {set.five}</p>
+          {set.pieces.map((piece) => (
+            <article key={piece.name} className="craft-row">
+              <PixIcon id={`item.set-${piece.setId.replace(/_/g, '-')}-${piece.slot}`} size={40} />
+              <div>
+                <header>
+                  <b style={{ color: RARITY_COLOR.epic }}>{piece.name}</b>
+                  <span>{SLOT_LABEL[piece.slot]}{owned(piece.name) ? ' · 已拥有' : ''}</span>
+                  <button type="button" className="primary" disabled={!profile.canCraftEpic()}
+                    onClick={() => { clickSound(); const it = profile.craftEpic(piece); if (it) { audio.epic(); onCrafted(it.uid) } }}>
+                    制造
+                  </button>
+                </header>
+                <p className="flavor">{piece.flavor}</p>
+                <CostLine cost={profile.epicCraftCost()} />
+              </div>
+            </article>
+          ))}
+        </div>
+      ))}
+      <h3 className="craft-head" style={{ color: RARITY_COLOR.infinite }}>无限·永恒制造（毕业套装，3/5/7 件阶梯激活，7 件「永恒回响」）</h3>
       <p className="meta">{INFINITY_DESC}</p>
       {INFINITY_PIECES.map((piece) => infinityRow(piece, INFINITY_DESC))}
-      <h3 className="craft-head" style={{ color: '#c99aff' }}>无限·虚空制造（第二套，7 件全齐激活）</h3>
+      <h3 className="craft-head" style={{ color: '#c99aff' }}>无限·虚空制造（毕业套装，3/5/7 件阶梯激活，7 件「虚空领域」）</h3>
       <p className="meta">{INFINITY_VOID_DESC}</p>
       {INFINITY_VOID_PIECES.map((piece) => infinityRow(piece, INFINITY_VOID_DESC))}
     </div>

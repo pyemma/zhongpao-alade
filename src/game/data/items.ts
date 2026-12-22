@@ -12,7 +12,8 @@ export const RARITY_MUL: Record<Rarity, number> = {
   unique: 1.85,
   epic: 2.3,
   mythic: 3.1,
-  infinite: 2.7,
+  // 无限是毕业品级：单件基础属性全面高于神话（此前 2.7 反而低于神话 3.1）。
+  infinite: 3.9,
 }
 
 const PREFIX: Record<Rarity, string[]> = {
@@ -34,16 +35,20 @@ const WEAPON_NOUN: Record<string, string[]> = {
 }
 const NOUN: Record<EquipSlot, string[]> = {
   weapon: WEAPON_NOUN.launcher,
+  shoulder: ['护肩', '肩甲', '披肩'],
   top: ['风衣', '胸甲', '外套', '战袍'],
   bottom: ['长裤', '护腿', '战裙'],
+  belt: ['腰带', '束带', '战带'],
   shoes: ['战靴', '推进靴', '铁靴'],
   bracelet: ['手镯', '护腕', '臂环'],
   necklace: ['项链', '吊坠', '项圈'],
   ring: ['戒指', '指环', '徽戒'],
+  sub: ['增幅器', '核心装置', '辅助手套'],
 }
 
 const STAT_POOL: { stat: StatKey; min: number; max: number }[] = [
   { stat: 'str', min: 6, max: 16 },
+  { stat: 'intel', min: 6, max: 16 },
   { stat: 'patk', min: 8, max: 22 },
   { stat: 'critRate', min: 0.015, max: 0.04 },
   { stat: 'critDmg', min: 0.05, max: 0.14 },
@@ -56,7 +61,7 @@ const STAT_POOL: { stat: StatKey; min: number; max: number }[] = [
   { stat: 'defense', min: 4, max: 12 },
 ]
 
-const GROW = new Set<StatKey>(['str', 'patk', 'hp', 'mp', 'defense'])
+const GROW = new Set<StatKey>(['str', 'intel', 'patk', 'hp', 'mp', 'defense'])
 
 export function rollRarity(rng: () => number, luck: number): Rarity {
   const tables: number[][] = [
@@ -84,19 +89,39 @@ function baseFor(slot: EquipSlot, rarity: Rarity, level: number, classId?: strin
   const L = 0.7 + level * 0.055
   switch (slot) {
     case 'weapon':
+      // 女气功走魔法路线：武器给智力而非力量（patk 按 0.75 折算进魔法攻击）。
       return classId === 'priest'
         ? { patk: Math.round(26 * m * L), intel: Math.round(14 * m * L) }
-        : { patk: Math.round(30 * m * L), str: Math.round(8 * m * L) }
+        : classId === 'nen'
+          ? { patk: Math.round(26 * m * L), intel: Math.round(16 * m * L) }
+          : { patk: Math.round(30 * m * L), str: Math.round(8 * m * L) }
+    case 'shoulder':
+      return classId === 'nen' || classId === 'priest'
+        ? { hp: Math.round(48 * m * L), defense: Math.round(6 * m * L), intel: Math.round(7 * m) }
+        : { hp: Math.round(48 * m * L), defense: Math.round(6 * m * L), str: Math.round(5 * m) }
+    case 'belt':
+      return classId === 'nen' || classId === 'priest'
+        ? { hp: Math.round(40 * m * L), defense: Math.round(5 * m * L), intel: Math.round(7 * m), mp: Math.round(18 * m * L) }
+        : { hp: Math.round(40 * m * L), defense: Math.round(5 * m * L), str: Math.round(6 * m), critRate: Math.round(0.008 * m * 1000) / 1000 }
+    case 'sub':
+      // 辅助装备（DNF 左槽）：纯攻击向，不带防御。
+      return classId === 'nen' || classId === 'priest'
+        ? { patk: Math.round(10 * m * L), intel: Math.round(12 * m), skillAtk: Math.round(0.02 * m * 1000) / 1000 }
+        : { patk: Math.round(14 * m * L), str: Math.round(8 * m), skillAtk: Math.round(0.02 * m * 1000) / 1000 }
     case 'top':
-      return { hp: Math.round(72 * m * L), defense: Math.round(8 * m * L), str: Math.round(4 * m) }
+      return classId === 'nen'
+        ? { hp: Math.round(72 * m * L), defense: Math.round(8 * m * L), intel: Math.round(6 * m) }
+        : { hp: Math.round(72 * m * L), defense: Math.round(8 * m * L), str: Math.round(4 * m) }
     case 'bottom':
       return { hp: Math.round(56 * m * L), defense: Math.round(6 * m * L) }
     case 'shoes':
-      return { moveSpeed: Math.round((0.035 + 0.012 * m) * 1000) / 1000, str: Math.round(5 * m), defense: Math.round(4 * m) }
+      return { moveSpeed: Math.round((0.035 + 0.012 * m) * 1000) / 1000, ...(classId === 'nen' ? { intel: Math.round(7 * m) } : { str: Math.round(5 * m) }), defense: Math.round(4 * m) }
     case 'bracelet':
       return { patk: Math.round(12 * m * L), critRate: Math.round(0.012 * m * 1000) / 1000 }
     case 'necklace':
-      return { skillAtk: Math.round(0.028 * m * 1000) / 1000, mp: Math.round(32 * m * L), str: Math.round(4 * m) }
+      return classId === 'nen'
+        ? { skillAtk: Math.round(0.028 * m * 1000) / 1000, mp: Math.round(32 * m * L), intel: Math.round(6 * m) }
+        : { skillAtk: Math.round(0.028 * m * 1000) / 1000, mp: Math.round(32 * m * L), str: Math.round(4 * m) }
     case 'ring':
       return {
         critRate: Math.round(0.014 * m * 1000) / 1000,
@@ -106,8 +131,8 @@ function baseFor(slot: EquipSlot, rarity: Rarity, level: number, classId?: strin
   }
 }
 
-function rollAffixes(rng: () => number, rarity: Rarity, level: number): AffixLine[] {
-  const count = { common: 1, advanced: 2, rare: 2, unique: 3, epic: 3, mythic: 4, infinite: 3 }[rarity]
+function rollAffixes(rng: () => number, rarity: Rarity, level: number, classId?: string): AffixLine[] {
+  const count = { common: 1, advanced: 2, rare: 2, unique: 3, epic: 3, mythic: 4, infinite: 5 }[rarity]
   const mul = (0.75 + level * 0.03) * (0.85 + RARITY_MUL[rarity] * 0.18)
   const used = new Set<StatKey>()
   const lines: AffixLine[] = []
@@ -115,7 +140,16 @@ function rollAffixes(rng: () => number, rarity: Rarity, level: number): AffixLin
   for (let i = 0; i < count; i++) {
     const choices = pool.filter((p) => !used.has(p.stat))
     if (!choices.length) break
-    const row = pick(rng, choices)
+    // 女气功掉落词条偏向智力（力量对她无收益，权重压低但不绝迹）。
+    let row = pick(rng, choices)
+    if (classId === 'nen') {
+      const weighted: typeof choices = []
+      for (const c of choices) {
+        const w = c.stat === 'intel' ? 4 : c.stat === 'str' ? 1 : 2
+        for (let k = 0; k < w; k++) weighted.push(c)
+      }
+      row = pick(rng, weighted)
+    }
     used.add(row.stat)
     const t = rng()
     let value = row.min + (row.max - row.min) * t
@@ -187,7 +221,7 @@ export function createRandomItem(opts: {
   if (opts.boss && rng() < (opts.luck === 2 ? 0.38 : opts.luck === 1 ? 0.16 : 0.07)) rarity = 'epic'
   if (opts.boss && rng() < (opts.luck === 2 ? 0.05 : opts.luck === 1 ? 0.02 : 0.008)) rarity = 'mythic'
   if (opts.boss && rng() < (opts.luck === 2 ? 0.025 : opts.luck === 1 ? 0.008 : 0.003)) rarity = 'infinite'
-  const slots: EquipSlot[] = ['weapon', 'top', 'bottom', 'shoes', 'bracelet', 'necklace', 'ring']
+  const slots: EquipSlot[] = ['weapon', 'shoulder', 'top', 'bottom', 'belt', 'shoes', 'bracelet', 'necklace', 'ring', 'sub']
   const slot = opts.slot ?? pick(rng, slots)
   if (rarity === 'mythic') {
     const mythicPool = MYTHICS.filter((m) => m.slot !== 'weapon' || m.classId === owner)
@@ -208,7 +242,7 @@ export function createRandomItem(opts: {
     return craftItem({
       name: def.name, slot: def.slot, rarity, level: opts.level, classId: def.slot === 'weapon' ? owner : undefined,
       base: baseFor(def.slot, rarity, opts.level, owner),
-      affixes: rollAffixes(rng, rarity, opts.level),
+      affixes: rollAffixes(rng, rarity, opts.level, owner),
       special: def.special, flavor: def.flavor, icon: def.icon,
     })
   }
@@ -222,20 +256,29 @@ export function createRandomItem(opts: {
       name: def.name, slot: def.slot, rarity, level: opts.level, setId: voidSet ? INFINITY_VOID_SET_ID : INFINITY_SET_ID,
       classId: def.slot === 'weapon' ? owner : undefined,
       base: baseFor(def.slot, rarity, opts.level, owner),
-      affixes: rollAffixes(rng, rarity, opts.level),
+      affixes: rollAffixes(rng, rarity, opts.level, owner),
       special: rollSpecial(rng, rarity),
-      flavor: voidSet ? '虚空在甲胄里低语，集齐七件它才会回答。' : '集齐全部七件，无限之力才会苏醒。', icon: def.icon,
+      flavor: voidSet ? '毕业装备：单件属性冠绝全品级，虚空在甲胄里低语，集齐七件它才会回答。' : '毕业装备：单件属性冠绝全品级，集齐七件激活「永恒回响」。', icon: def.icon,
     })
   }
   const dropClass = rng() < 0.85 ? owner : pick(rng, classes)
+  // DNF 式史诗防具套：只在史诗品级掉落（深渊/Boss 史诗率最高，是主要来源），
+  // 史诗防具位 55% 出本职业史诗套件；普通套装件维持原有概率。
+  if (rarity === 'epic' && rng() < 0.55) {
+    const epicPieces = allPieces().filter((p) => p.slot === slot && p.rarity === 'epic'
+      && SETS.find((x) => x.id === p.setId)?.epic
+      && (p.classId ?? SETS.find((x) => x.id === p.setId)?.classId) === dropClass)
+    if (epicPieces.length) return fromPiece(pick(rng, epicPieces), opts.level, rng, rarity)
+  }
   if (rarity !== 'common' && rng() < 0.3) {
-    const pieces = allPieces().filter((p) => p.slot === slot && (p.classId ?? SETS.find((x) => x.id === p.setId)?.classId) === dropClass)
+    const pieces = allPieces().filter((p) => p.slot === slot && !SETS.find((x) => x.id === p.setId)?.epic && (p.classId ?? SETS.find((x) => x.id === p.setId)?.classId) === dropClass)
     if (pieces.length) return fromPiece(pick(rng, pieces), opts.level, rng, rarity)
   }
   const noun = slot === 'weapon' ? pick(rng, WEAPON_NOUN[dropClass]) : pick(rng, NOUN[slot])
   const EPIC_NAME: Record<EquipSlot, string> = {
     weapon: { launcher: '史诗·裁决重炮', berserker: '史诗·裁决巨剑', priest: '史诗·裁决战锤', nen: '史诗·裁决臂铠' }[dropClass] ?? '史诗·裁决之器', top: '史诗·荣耀战衣', bottom: '史诗·铁壁护腿', shoes: '史诗·疾风之翼',
     bracelet: '史诗·血玉手镯', necklace: '史诗·深海之心', ring: '史诗·翡翠君王',
+    shoulder: '史诗·苍穹护肩', belt: '史诗·星环腰带', sub: '史诗·增幅核心',
   }
   const name = rarity === 'epic' ? EPIC_NAME[slot] : `${pick(rng, PREFIX[rarity])}·${noun}`
   const icon = slot === 'weapon' && dropClass !== 'launcher'
@@ -248,7 +291,7 @@ export function createRandomItem(opts: {
     rarity,
     level: opts.level,
     base: baseFor(slot, rarity, opts.level, dropClass),
-    affixes: rollAffixes(rng, rarity, opts.level),
+    affixes: rollAffixes(rng, rarity, opts.level, owner),
     special: rollSpecial(rng, rarity),
     icon,
   })
@@ -260,12 +303,12 @@ export function createMythicItem(def: MythicDef, level: number, classId: string,
     name: def.name, slot: def.slot, rarity: 'mythic', level,
     classId: def.slot === 'weapon' ? (def.classId ?? classId) : undefined,
     base: baseFor(def.slot, 'mythic', level, classId),
-    affixes: rollAffixes(rng, 'mythic', level),
+    affixes: rollAffixes(rng, 'mythic', level, classId),
     special: def.special, flavor: def.flavor, icon: def.icon,
   })
 }
 
-/** 制造无限装备：与掉落同规格（baseFor + 3 词缀 + 随机特效）。 */
+/** 制造无限装备：与掉落同规格（baseFor 毕业倍率 + 5 词缀 + 随机特效）。 */
 export function createInfinityItem(
   piece: { slot: EquipSlot; name: string; icon: string; setId?: string },
   level: number, classId: string, rng: () => number = Math.random,
@@ -275,10 +318,15 @@ export function createInfinityItem(
     name: piece.name, slot: piece.slot, rarity: 'infinite', level, setId: voidSet ? INFINITY_VOID_SET_ID : INFINITY_SET_ID,
     classId: piece.slot === 'weapon' ? classId : undefined,
     base: baseFor(piece.slot, 'infinite', level, classId),
-    affixes: rollAffixes(rng, 'infinite', level),
+    affixes: rollAffixes(rng, 'infinite', level, classId),
     special: rollSpecial(rng, 'infinite'),
-    flavor: voidSet ? '虚空在甲胄里低语，集齐七件它才会回答。' : '集齐全部七件，无限之力才会苏醒。', icon: piece.icon,
+    flavor: voidSet ? '毕业装备：单件属性冠绝全品级，虚空在甲胄里低语，集齐七件它才会回答。' : '毕业装备：单件属性冠绝全品级，集齐七件激活「永恒回响」。', icon: piece.icon,
   })
+}
+
+/** 制造史诗套件：与掉落同规格。 */
+export function createEpicSetItem(piece: SetPiece, level: number, rng: () => number = Math.random): Item {
+  return fromPiece(piece, level, rng, 'epic')
 }
 
 function fromPiece(piece: SetPiece, level: number, rng: () => number, rarity: Rarity): Item {
@@ -299,7 +347,7 @@ function fromPiece(piece: SetPiece, level: number, rng: () => number, rarity: Ra
     affixes: rollAffixes(rng, useRarity, level).slice(0, 2),
     special: piece.special,
     flavor: piece.flavor,
-    icon: `set-${piece.setId}-${piece.slot}`,
+    icon: `set-${piece.setId.replace(/_/g, '-')}-${piece.slot}`,
   })
 }
 
@@ -360,7 +408,7 @@ export function displayName(item: Item): string {
 /** Icon for any item, including old saves crafted before icons existed. */
 export function iconFor(item: Item): string {
   // Set pieces have per-piece icons; override old saves that stored the set emblem.
-  if (item.setId && item.setId !== INFINITY_SET_ID && item.setId !== INFINITY_VOID_SET_ID) return `set-${item.setId}-${item.slot}`
+  if (item.setId && item.setId !== INFINITY_SET_ID && item.setId !== INFINITY_VOID_SET_ID) return `set-${item.setId.replace(/_/g, '-')}-${item.slot}`
   // Old-save weapons stored the launcher icon regardless of class.
   if (item.slot === 'weapon' && item.classId && item.classId !== 'launcher'
     && (item.icon === 'base-weapon' || item.icon === 'epic-weapon' || !item.icon)) {

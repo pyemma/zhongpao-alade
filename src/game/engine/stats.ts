@@ -32,7 +32,20 @@ export interface Mods {
   bladeCrit: number
   infinity: boolean
   infinityVoid: boolean
+  infinityCount: number
+  infinityVoidCount: number
+  /** 永恒套全部伤害倍率（5 件 1.15 / 7 件 1.3）。 */
+  infinityDmg: number
+  /** 虚空套全部伤害倍率（5 件 1.08 / 7 件 1.15）。 */
+  voidDmg: number
   affixes: Set<SpecialId>
+  /** DNF 式史诗防具套件数与阶梯（每职业一套 5 件）。 */
+  epicNen: number
+  epicLauncher: number
+  epicPriest: number
+  epicBerserker: number
+  /** 史诗套 5 件全部伤害倍率（1.1），与无限套倍率叠乘但强度在其下。 */
+  epicDmg: number
 }
 
 export interface Computed {
@@ -77,21 +90,26 @@ export function modsFrom(equip: Record<EquipSlot, Item | null>, sets: Record<str
   const judgment = sets.judgment ?? 0
   const tigerstance = sets.tigerstance ?? 0
   const lightorbit = sets.lightorbit ?? 0
+  const epicNen = sets.epic_nen ?? 0
+  const epicLauncher = sets.epic_launcher ?? 0
+  const epicPriest = sets.epic_priest ?? 0
+  const epicBerserker = sets.epic_berserker ?? 0
+  const epicFive = epicNen >= 5 || epicLauncher >= 5 || epicPriest >= 5 || epicBerserker >= 5
   return {
     gatlingMul: steel >= 2 ? SET_NUM.steelGatling : 1,
-    heavySkill: steel >= 3 ? SET_NUM.steelHeavy : 0,
+    heavySkill: (steel >= 3 ? SET_NUM.steelHeavy : 0) + (epicLauncher >= 3 ? 0.12 : 0),
     shockBonus: quantum >= 2 ? SET_NUM.quantumShock : 0,
     quantumCd: quantum >= 3 ? SET_NUM.quantumCd : 1,
     quantumRadius: quantum >= 3 ? SET_NUM.quantumRadius : 1,
     burnMul: molten >= 2 ? SET_NUM.moltenBurn : 1,
     flameFreeMove: molten >= 3,
     burnSpread: molten >= 3,
-    bloodMul: bloodrage >= 2 ? SET_NUM.bloodMul : 1,
-    bloodDrain: bloodrage >= 3 ? SET_NUM.bloodDrain : 0,
-    frenzyDur: frenzyheart >= 2 ? SET_NUM.frenzyDur : 1,
+    bloodMul: (bloodrage >= 2 ? SET_NUM.bloodMul : 1) * (epicBerserker >= 3 ? 1.12 : 1),
+    bloodDrain: (bloodrage >= 3 ? SET_NUM.bloodDrain : 0) + (epicBerserker >= 3 ? 0.02 : 0),
+    frenzyDur: (frenzyheart >= 2 ? SET_NUM.frenzyDur : 1) * (epicBerserker >= 5 ? 1.2 : 1),
     dualBasicMul: frenzyheart >= 3 ? 1.15 : 1,
-    healMul: holyguard >= 2 ? SET_NUM.healMul : 1,
-    guardMul: holyguard >= 3 ? 1.5 : 1,
+    healMul: (holyguard >= 2 ? SET_NUM.healMul : 1) * (epicPriest >= 3 ? 1.2 : 1),
+    guardMul: (holyguard >= 3 ? 1.5 : 1) * (epicPriest >= 3 ? 1.3 : 1),
     holyMul: judgment >= 2 ? SET_NUM.holyMul : 1,
     judgmentPillar: judgment >= 3,
     tigerMul: tigerstance >= 2 ? SET_NUM.tigerMul : 1,
@@ -103,7 +121,16 @@ export function modsFrom(equip: Record<EquipSlot, Item | null>, sets: Record<str
     bladeCrit: lightorbit >= 3 ? 0.08 : 0,
     infinity: (sets.infinity ?? 0) >= 7,
     infinityVoid: (sets.infinity_void ?? 0) >= 7,
+    infinityCount: sets.infinity ?? 0,
+    infinityVoidCount: sets.infinity_void ?? 0,
+    infinityDmg: (sets.infinity ?? 0) >= 7 ? 1.3 : (sets.infinity ?? 0) >= 5 ? 1.15 : 1,
+    voidDmg: (sets.infinity_void ?? 0) >= 7 ? 1.15 : (sets.infinity_void ?? 0) >= 5 ? 1.08 : 1,
     affixes,
+    epicNen,
+    epicLauncher,
+    epicPriest,
+    epicBerserker,
+    epicDmg: epicFive ? 1.1 : 1,
   }
 }
 
@@ -135,11 +162,25 @@ export function computeStats(classId: string, level: number, equip: Record<Equip
   }
   const sets0 = countSets(equip)
   const specials = new Set(Object.values(equip).map((it) => it?.special).filter(Boolean))
-  if ((sets0.infinity ?? 0) >= 7) {
-    ;(['str', 'intel', 'patk', 'hp', 'mp', 'defense'] as const).forEach((k) => { s[k] *= 1.2 })
-    s.skillAtk += 0.35
+  // 无限毕业套装阶梯：3/5/7 件逐步给足属性，凑套过程有反馈；7 件再激活规则特效（game.ts）。
+  const infN = sets0.infinity ?? 0
+  if (infN >= 3) {
+    const allMul = infN >= 7 ? 1.22 : infN >= 5 ? 1.14 : 1.08
+    ;(['str', 'intel', 'patk', 'hp', 'mp', 'defense'] as const).forEach((k) => { s[k] *= allMul })
+    s.skillAtk += infN >= 7 ? 0.38 : infN >= 5 ? 0.22 : 0.12
   }
-  if ((sets0.infinity_void ?? 0) >= 7) { s.cdr += 0.25; s.skillAtk += 0.25 }
+  const voidN = sets0.infinity_void ?? 0
+  if (voidN >= 3) {
+    s.cdr += voidN >= 7 ? 0.25 : voidN >= 5 ? 0.18 : 0.1
+    s.skillAtk += voidN >= 7 ? 0.28 : voidN >= 5 ? 0.18 : 0.1
+    if (voidN >= 5) s.moveSpeed += 0.08
+  }
+  // 史诗防具套 2 件：主属性 +30、技能攻击力 +5%（按穿戴套装所属职业给力/智）。
+  const epicTwo: [string, 'str' | 'intel'][] = [['epic_nen', 'intel'], ['epic_launcher', 'str'], ['epic_priest', 'intel'], ['epic_berserker', 'str']]
+  for (const [id, main] of epicTwo) {
+    if ((sets0[id] ?? 0) >= 2) { s[main] += 30; s.skillAtk += 0.05 }
+  }
+  if ((sets0.epic_launcher ?? 0) >= 3) s.cdr += 0.1
   if (specials.has('mythic_meteor')) s.skillAtk += 0.15
   if (specials.has('mythic_timewarp')) s.cdr += 0.12
   if (specials.has('mythic_immortal')) s.hp *= 1.15
@@ -156,11 +197,52 @@ export function computeStats(classId: string, level: number, equip: Record<Equip
   s.moveSpeed = clamp(s.moveSpeed, -0.25, 0.5)
   s.skillAtk = Math.max(0, s.skillAtk)
   const sets = countSets(equip)
-  return { stats: s, mods: modsFrom(equip, sets), sets, power: powerOf(s) }
+  const mods = modsFrom(equip, sets)
+  const setPower = Math.round(((mods.infinityDmg - 1) + (mods.voidDmg - 1) + (mods.epicDmg - 1)) * 900 + (mods.infinity ? 160 : 0) + (mods.infinityVoid ? 160 : 0) + (mods.epicDmg > 1 ? 80 : 0))
+  return { stats: s, mods, sets, power: (classId === 'nen' ? powerOf(s) + Math.round((magicPower(s) - attackPower(s)) * 2.4) : powerOf(s)) + setPower }
 }
 
 export function attackPower(stats: StatBlock): number {
   return stats.patk + stats.str * 0.35
+}
+
+/**
+ * 女气功师魔法攻击：武器攻击力按 0.75 折算 + 智力 ×0.95。
+ * 力量对她无收益；智力同时提供释放速度与蓄力速度（见下）。
+ * 校准：Lv.10 常规装备下与改版前 attackPower 基本持平，堆智力后明显超越。
+ */
+export function magicPower(stats: StatBlock): number {
+  return stats.patk * 0.75 + stats.intel * 0.95
+}
+
+/** 智力→释放速度：每 10 点智力 +1%，上限 +35%（与三花每朵 +8% 叠加）。 */
+export function nenCastSpeed(stats: StatBlock): number {
+  return Math.min(0.35, stats.intel * 0.001)
+}
+
+/** 智力→蓄力速度：每 10 点智力 +1.2%，上限 +40%（与气功精通/蓄能核心叠加）。 */
+export function nenChargeSpeed(stats: StatBlock): number {
+  return Math.min(0.4, stats.intel * 0.0012)
+}
+
+/**
+ * 女气功固伤技能（DNF 式）：伤害 = 固伤基准(角色等级) × 系数，
+ * 不吃魔法攻击面板，但吃技能攻击力%/增伤/暴击等倍率。
+ * 其余女气功伤害技能为百分比：魔法攻击 × 系数。
+ */
+export const NEN_FIXED_SKILLS = new Set(['nlotus', 'nsky', 'nwave', 'norbit'])
+
+/** 固伤基准随角色等级成长（二次曲线，后期不掉队）：Lv.10≈193、Lv.20≈392、Lv.30≈647。 */
+export function nenFixedRef(level: number): number {
+  const L = Math.max(1, level)
+  return 50 + 11.5 * L + 0.28 * L * L
+}
+
+/** 女气功技能伤害类型标签；非伤害技能返回 null。 */
+export function nenDamageType(skillId: string): 'fixed' | 'percent' | null {
+  if (NEN_FIXED_SKILLS.has(skillId)) return 'fixed'
+  if (['nbasic', 'ntiger', 'nroar'].includes(skillId)) return 'percent'
+  return null
 }
 
 /** Priest damage. Intelligence only feeds the priest; launcher still uses attackPower. */
@@ -204,7 +286,7 @@ const BASIC_SKILLS = new Set(['basic', 'hbasic', 'bbasic', 'nbasic', 'ntiger'])
 
 /**
  * 技能书伤害估算：复刻 hurtEnemy 的静态公式部分——
- * 面板攻击（圣职 priestPower / 其他 attackPower）× 总系数 × 技能等级与协同倍率
+ * 面板攻击（圣职 priestPower / 女气功百分比技能 magicPower、固伤技能 nenFixedRef(等级) / 其他 attackPower）× 总系数 × 技能等级与协同倍率
  * × 无限套/霸主神话静态倍率 ×（非普攻）技能攻击力与套装静态倍率。
  * 不含暴击、敌人防御、破招、临时 buff 与被动叠层，UI 需注明。
  * levels 可传升级后的假想等级表，用于显示「下一级」数值。
@@ -214,6 +296,7 @@ export function estimateSkillDamage(
   computed: Computed,
   levels: Record<string, number>,
   skillId: string,
+  charLevel = 1,
 ): { min: number; max: number; hits: number } {
   const def = SKILLS[skillId]
   const range = skillCoeffRange(skillId)
@@ -221,9 +304,16 @@ export function estimateSkillDamage(
   const s = computed.stats
   const mods = computed.mods
   const basic = BASIC_SKILLS.has(skillId)
-  let mul = (classId === 'priest' ? priestPower(s) : attackPower(s))
+  let mul =
+    classId === 'priest'
+      ? priestPower(s)
+      : classId === 'nen'
+        ? NEN_FIXED_SKILLS.has(skillId)
+          ? nenFixedRef(charLevel)
+          : magicPower(s)
+        : attackPower(s)
   mul *= skillDamageMul(classId, getClass(classId).skillIds, levels, skillId === 'ntiger' ? 'nbasic' : skillId)
-  if (mods.infinity) mul *= 1.3
+  mul *= mods.infinityDmg * mods.voidDmg * mods.epicDmg
   if (mods.affixes.has('mythic_overlord')) mul *= 1.25
   if (!basic) {
     mul *= 1 + s.skillAtk + (def.heavy ? mods.heavySkill : 0)

@@ -46,7 +46,7 @@ import type {
 import { updateEnemyAI, type AiCtx } from './ai'
 import { Input, binds, labelFor } from './input'
 import { renderGame } from './render'
-import { attackPower, priestPower, type Computed } from './stats'
+import { attackPower, magicPower, nenCastSpeed, nenChargeSpeed, nenFixedRef, NEN_FIXED_SKILLS, priestPower, type Computed } from './stats'
 
 export interface RewardInfo {
   rank: string
@@ -216,9 +216,14 @@ export class Game implements AiCtx {
     tide: 0, tideT: 0, fury: 0, furyIcd: 0, furyT: 0,
   }
   /** 神话特效内部冷却（秒），防高频/递归触发。 */
-  mythicCd = { overlord: 0, executioner: 0, immortalShield: 0, immortalRevive: 0, tempest: 0, meteor: 0, timewarp: 0, crimson: 0, voidRift: 0 }
+  mythicCd = { overlord: 0, executioner: 0, immortalShield: 0, immortalRevive: 0, tempest: 0, meteor: 0, timewarp: 0, crimson: 0, voidRift: 0, epicLauncher: 0, epicPriest: 0, epicBerserker: 0 }
   /** 风暴神话留下的旋风残影切割区。 */
   tempestZones: { x: number; z: number; t: number; tick: number; amount: number }[] = []
+  /** 无限·永恒 7/7「永恒回响」连锁层数（跨房间不清零，进地下城/死亡重置）。 */
+  eternalChain = 0
+  private eternalIcd: Record<string, number> = {}
+  /** 无限·虚空 7/7「虚空领域」：吸附+切割+易伤的持续领域（同时最多一个）。 */
+  voidZones: { x: number; z: number; t: number; tick: number; amount: number }[] = []
   /** 深渊裂缝：none 未出现 / available 可进入 / inside 裂缝房内 / done 已结束 */
   riftState: 'none' | 'available' | 'inside' | 'done' = 'none'
   riftRoom = -1
@@ -356,8 +361,11 @@ export class Game implements AiCtx {
     this.nenCharge = null
     this.nenFlowers = 0
     this.passive = { heat: 0, heatT: 0, heatIcd: 0, ammoIcd: 0, suppressId: -1, suppress: 0, suppressT: 0, aegisIcd: 0, pietyIcd: 0, tide: 0, tideT: 0, fury: 0, furyIcd: 0, furyT: 0 }
-    this.mythicCd = { overlord: 0, executioner: 0, immortalShield: 0, immortalRevive: 0, tempest: 0, meteor: 0, timewarp: 0, crimson: 0, voidRift: 0 }
+    this.mythicCd = { overlord: 0, executioner: 0, immortalShield: 0, immortalRevive: 0, tempest: 0, meteor: 0, timewarp: 0, crimson: 0, voidRift: 0, epicLauncher: 0, epicPriest: 0, epicBerserker: 0 }
     this.tempestZones = []
+    this.eternalChain = 0
+    this.eternalIcd = {}
+    this.voidZones = []
     this.action = null
     this.paused = false
     this.victoryStarted = false
@@ -547,6 +555,8 @@ export class Game implements AiCtx {
   private passiveChips(): GameSnap['passives'] {
     const out: GameSnap['passives'] = []
     if (this.isNen()) out.push({ id: 'sanhua', label: '三花聚顶', stacks: this.nenFlowers, max: SANHUA.maxFlowers, color: '#ffb7d5' })
+    if (this.computed.mods.infinity) out.push({ id: 'eternal', label: '永恒连锁', stacks: this.eternalChain, max: 10, color: '#7dffd4' })
+    if (this.voidZones.length) out.push({ id: 'void-domain', label: '虚空领域', stacks: 1, max: 1, color: '#c99aff' })
     if (profile.classId === 'launcher') {
       if (this.passive.heat > 0) out.push({ id: 'heat', label: '热能', stacks: this.passive.heat, max: HEAVY_MASTERY.maxStacks, color: '#ffb15a' })
       if (this.passive.suppress > 0) out.push({ id: 'suppress', label: '压制', stacks: this.passive.suppress, max: SUPPRESSION.maxStacks, color: '#ffd36a' })
@@ -727,7 +737,7 @@ export class Game implements AiCtx {
     if (p.hp <= 0) {
       p.hp = 0
       p.dead = true
-      this.bladeT = 0; this.windT = 0; this.orbitT = 0; this.tigerT = 0; this.nenCharge = null; this.nenFlowers = 0
+      this.bladeT = 0; this.windT = 0; this.orbitT = 0; this.tigerT = 0; this.nenCharge = null; this.nenFlowers = 0; this.eternalChain = 0; this.eternalIcd = {}; this.voidZones = []
       this.passive = { heat: 0, heatT: 0, heatIcd: 0, ammoIcd: 0, suppressId: -1, suppress: 0, suppressT: 0, aegisIcd: 0, pietyIcd: 0, tide: 0, tideT: 0, fury: 0, furyIcd: 0, furyT: 0 }
       this.phase = 'dead'
       this.action = null
@@ -979,6 +989,29 @@ export class Game implements AiCtx {
         }
       }
       this.tempestZones = this.tempestZones.filter((zn) => zn.t > 0)
+    }
+    for (const id of Object.keys(this.eternalIcd)) if (this.eternalIcd[id] > 0) this.eternalIcd[id] -= dt
+    if (this.voidZones.length) {
+      for (const zn of this.voidZones) {
+        zn.t -= dt
+        zn.tick -= dt
+        if (Math.random() < 0.35) this.stamp('nen-vortex', zn.x, zn.z, 90, 0.35, 1.35, true, 1)
+        if (Math.random() < 0.22) this.stamp('ring', zn.x, zn.z, 40, 0.4, 1.7, true, 1)
+        // 吸附：把周围敌人吸向领域中心（Boss 抗性最高，精英次之）。
+        for (const o of this.actors) {
+          if (o.dead || o.team !== 'enemy') continue
+          const d = dist2(o.x, o.z, zn.x, zn.z)
+          if (d > 300 || d < 36) continue
+          const pull = (o.boss ? 26 : o.elite ? 78 : 165) * dt
+          o.x = clamp(o.x + ((zn.x - o.x) / d) * pull, 56, ROOM_W - 56)
+          o.z = clamp(o.z + ((zn.z - o.z) / d) * pull * 0.7, ROOM_Z0 + 10, ROOM_Z1 - 10)
+        }
+        if (zn.tick <= 0 && zn.t > 0) {
+          zn.tick = 0.5
+          this.explode(zn.x, zn.z, 185, { flat: Math.max(1, Math.round(zn.amount)), element: 'elec', skillId: 'infinity_void', proc: false, noCrit: true, knock: 40, launch: 90, hitstun: 0.18, hitstop: 0, shake: 0.08 })
+        }
+      }
+      this.voidZones = this.voidZones.filter((zn) => zn.t > 0)
     }
     if (this.cdrText > 0) this.cdrText -= dt
     if (this.landT > 0) this.landT -= dt
@@ -1619,8 +1652,8 @@ export class Game implements AiCtx {
     if (a.kind === 'charge' && this.nenCharge) {
       // 女气功蓄力：站定霸体，念气汇聚；三档 0.4/0.9/1.5s，满蓄自动释放。
       const nc = this.nenCharge
-      // 气功精通：蓄力速度提升（档位阈值不变，更快到达）。
-      nc.t += dt * (1 + NEN_MASTERY.chargeSpeed * this.pScale()) * (this.computed.mods.affixes.has('charge_boost') ? AFFIX_NUM.chargeSpeed : 1)
+      // 气功精通 + 智力：蓄力速度提升（档位阈值不变，更快到达）。
+      nc.t += dt * (1 + NEN_MASTERY.chargeSpeed * this.pScale() + nenChargeSpeed(this.computed.stats) + (this.computed.mods.epicNen >= 3 ? 0.25 : 0)) * (this.computed.mods.affixes.has('charge_boost') ? AFFIX_NUM.chargeSpeed : 1)
       a.t = nc.t
       const p = this.player
       const tier = nc.t >= 1.5 ? 3 : nc.t >= 0.9 ? 2 : nc.t >= 0.4 ? 1 : 0
@@ -1664,8 +1697,8 @@ export class Game implements AiCtx {
       if (a.t >= cap + 0.28) this.releaseCharge()
       return
     }
-    // 三花聚顶：每朵花提升女气功技能释放速度（动作计时加速）。
-    a.t += dt * (this.isNen() && a.skillId.startsWith('n') && a.skillId !== 'nbasic' ? 1 + this.nenFlowers * SANHUA.castSpeedPerFlower : 1)
+    // 释放速度：三花每朵 +8%，智力每 10 点 +1%（上限 +35%），叠加加速技能动作计时。
+    a.t += dt * (this.isNen() && a.skillId.startsWith('n') && a.skillId !== 'nbasic' ? 1 + this.nenFlowers * SANHUA.castSpeedPerFlower + nenCastSpeed(this.computed.stats) : 1)
     if (a.kind === 'basic' && a.skillId === 'hbasic') { this.tickHolyBasic(a); return }
     if (a.kind === 'basic' && a.skillId === 'bbasic') { this.tickBloodBasic(a); return }
     if (a.kind === 'basic' && a.skillId === 'nbasic') { this.tickNenBasic(a); return }
@@ -2649,9 +2682,21 @@ export class Game implements AiCtx {
     if (spec.flat) {
       amount = Math.max(1, Math.round(spec.flat))
     } else {
-      let dmg = (this.isPriest() ? priestPower(s, this.honorT > 0) : attackPower(s)) * (spec.coeff ?? 1)
+      // 女气功魔法路线：百分比技能吃魔法攻击，固伤技能吃等级固伤基准（均再乘下方增伤倍率）。
+      const basePower = this.isPriest()
+        ? priestPower(s, this.honorT > 0)
+        : this.isNen()
+          ? NEN_FIXED_SKILLS.has(spec.skillId)
+            ? nenFixedRef(profile.level)
+            : magicPower(s)
+          : attackPower(s)
+      let dmg = basePower * (spec.coeff ?? 1)
       if (spec.skillId) dmg *= skillDamageMul(profile.classId, getClass(profile.classId).skillIds, profile.skillLevels[profile.classId] ?? {}, spec.skillId)
-      if (mods.infinity) dmg *= 1.3
+      dmg *= mods.infinityDmg * mods.voidDmg * mods.epicDmg
+      // 无限·永恒「永恒回响」：连锁每层全部伤害 +3%。
+      if (mods.infinity) dmg *= 1 + this.eternalChain * 0.03
+      // 无限·虚空「虚空领域」：领域内敌人受到的伤害 +15%（领域自身切割为 flat，不重复吃）。
+      if (this.voidZones.some((zn) => dist2(e.x, e.z, zn.x, zn.z) < 200)) dmg *= 1.15
       if (mods.affixes.has('mythic_overlord')) dmg *= 1.25
       // 神话·血怒：生命越低伤害越高（最多 +45%）。
       if (mods.affixes.has('mythic_crimson')) dmg *= 1 + (1 - this.player.hp / Math.max(1, this.player.maxHp)) * 0.45
@@ -2687,6 +2732,9 @@ export class Game implements AiCtx {
       }
       if (this.auraT > 0 && spec.basic) dmg *= 1 + HOLY.aura.basic
       if (this.isNen() && this.bladeT > 0) dmg *= 1 + NEN.blade.power
+      // 史诗套 3 件核心技能强化：女气功光之兵刃/风之气息、圣职荣誉祝福期间增伤。
+      if (this.isNen() && mods.epicNen >= 3 && (this.bladeT > 0 || this.windT > 0)) dmg *= 1.08
+      if (this.isPriest() && mods.epicPriest >= 3 && this.honorT > 0) dmg *= 1.08
       if (this.isBerserker() && !spec.basic) dmg *= mods.bloodMul
       if (this.isBerserker() && spec.basic && this.furyT > 0) dmg *= mods.dualBasicMul
       if (this.isPriest() && ['hstrike', 'hpillar', 'hcross'].includes(spec.skillId)) dmg *= mods.holyMul
@@ -2790,12 +2838,57 @@ export class Game implements AiCtx {
         this.player.hp = Math.min(this.player.maxHp, this.player.hp + amount * 0.04)
         this.explode(e.x, e.z, 140, { flat: Math.max(1, Math.round(amount * 0.4)), element: 'phys', skillId: 'mythic_crimson', proc: false, noCrit: true, knock: 160, launch: 300, hitstun: 0.35, hitstop: 0.04, shake: 0.35 })
       }
-      if (mods.infinityVoid && this.mythicCd.voidRift <= 0 && e.hp > 0) {
-        // 无限·虚空 7/7：技能命中撕开虚空裂口追加伤害。
-        this.mythicCd.voidRift = 1.6
-        this.stamp('nen-vortex', e.x, e.z, 80, 0.45, 1.25, true, 1)
-        this.floatText(e.x, e.z, e.y + e.height + 34, '虚空裂口', '#c99aff', 15)
-        this.explode(e.x, e.z, 150, { flat: Math.max(1, Math.round(amount * 0.45)), element: 'elec', skillId: 'infinity_void', proc: false, noCrit: true, knock: 120, launch: 260, hitstun: 0.3, hitstop: 0.03, shake: 0.3 })
+    }
+    // 史诗防具套 5 件触发（DNF 式条件形态，proc:false 防递归，强度低于神话/无限）。
+    if (spec.proc !== false && !spec.basic && e.hp > 0) {
+      if (profile.classId === 'launcher' && spec.heavy && mods.epicLauncher >= 5 && this.mythicCd.epicLauncher <= 0) {
+        this.mythicCd.epicLauncher = 4
+        this.stamp('bolt', e.x, e.z, 120, 0.45, 1.0, true, 1)
+        this.floatText(e.x, e.z, e.y + e.height + 34, '惊雷导弹', '#ffb15a', 16)
+        this.explode(e.x, e.z, 150, { flat: Math.max(1, Math.round(amount * 0.45)), element: 'fire', skillId: 'epic_launcher', proc: false, noCrit: true, knock: 180, launch: 340, hitstun: 0.4, hitstop: 0.04, shake: 0.4 })
+      }
+      if (this.isPriest() && mods.epicPriest >= 5 && this.mythicCd.epicPriest <= 0) {
+        this.mythicCd.epicPriest = 3
+        this.stamp('nen-pillar', e.x, e.z, e.y + 130, 0.55, 1.3, true, 1)
+        this.floatText(e.x, e.z, e.y + e.height + 34, '裁决光柱', '#fff3bf', 16)
+        this.shield = Math.max(this.shield, Math.round(this.player.maxHp * 0.06))
+        this.hurtEnemy(e, { flat: Math.max(1, Math.round(amount * 0.5)), element: 'light', skillId: 'epic_priest', proc: false, noCrit: true, knock: 100, launch: 220, hitstun: 0.35, hitstop: 0.04, shake: 0.35 })
+      }
+      if (this.isBerserker() && mods.epicBerserker >= 5 && this.player.hp < this.player.maxHp * 0.5 && this.mythicCd.epicBerserker <= 0) {
+        this.mythicCd.epicBerserker = 3
+        this.stamp('blood-cross-v', e.x, e.z, e.y + 70, 0.45, 1.1, true, 1)
+        this.floatText(e.x, e.z, e.y + e.height + 34, '血怒血爆', '#ff4d6a', 16)
+        this.player.hp = Math.min(this.player.maxHp, this.player.hp + amount * 0.03)
+        this.explode(e.x, e.z, 140, { flat: Math.max(1, Math.round(amount * 0.45)), element: 'phys', skillId: 'epic_berserker', proc: false, noCrit: true, knock: 160, launch: 300, hitstun: 0.35, hitstop: 0.04, shake: 0.35 })
+      }
+    }
+    // 无限套装特效（套装规则型，与神话单件触发区分）：击杀命中也触发，不因目标死亡而哑火。
+    if (spec.proc !== false && !spec.basic) {
+      if (mods.infinityVoid && this.mythicCd.voidRift <= 0) {
+        // 无限·虚空 7/7「虚空领域」：撕开持续 3 秒的领域，吸附+切割+易伤（套装规则，非单件触发）。
+        this.mythicCd.voidRift = 4
+        this.voidZones = [{ x: e.x, z: e.z, t: 3, tick: 0.01, amount: amount * 0.22 }]
+        this.stamp('nen-vortex', e.x, e.z, 90, 0.6, 1.9, true, 1)
+        this.stamp('ring', e.x, e.z, 40, 0.55, 2.1, true, 1)
+        this.floatText(e.x, e.z, e.y + e.height + 34, '虚空领域', '#c99aff', 18)
+      }
+      if (mods.infinity && spec.skillId && (this.eternalIcd[spec.skillId] ?? 0) <= 0) {
+        // 无限·永恒 7/7「永恒回响」：技能命中积攒连锁（每技能 1.5 秒内冷，防多段刷满），跨房间不清零；
+        // 满 10 层触发回响：重置全部技能冷却 + 回复 50% 魔力，连锁回落至 5 层（不清零）。
+        this.eternalIcd[spec.skillId] = 1.5
+        this.eternalChain = Math.min(10, this.eternalChain + 1)
+        if (this.eternalChain >= 10) {
+          this.eternalChain = 5
+          for (const id of Object.keys(this.cooldowns)) this.cooldowns[id] = 0
+          this.player.mp = Math.min(this.player.maxMp, this.player.mp + this.player.maxMp * 0.5)
+          this.floatText(this.player.x, this.player.z, this.player.y + 96, '永恒回响 · 冷却重置', '#7dffd4', 19)
+          this.stamp('nen-pillar', this.player.x, this.player.z, this.player.y + 150, 0.7, 1.8, true, 1)
+          this.stamp('ring', this.player.x, this.player.z, this.player.y + 40, 0.6, 1.9, true, 1)
+          this.flash = Math.max(this.flash, 0.35)
+          audio.explosion(true)
+        } else if (this.eternalChain % 5 === 0) {
+          this.floatText(this.player.x, this.player.z, this.player.y + 88, `永恒连锁 ${this.eternalChain} 层`, '#7dffd4', 15)
+        }
       }
     }
     // 职业被动触发（proc:false 的追加伤害不重复触发）。
@@ -3487,9 +3580,42 @@ export class Game implements AiCtx {
     scale: number,
     additive: boolean,
     facing: 1 | -1,
+    spin = 0,
   ): void {
-    this.spriteFx.push({ clip, x, z, y, life, max: life, scale, facing, additive, spin: 0 })
+    this.spriteFx.push({ clip, x, z, y, life, max: life, scale, facing, additive, spin })
     if (this.spriteFx.length > 64) this.spriteFx.splice(0, this.spriteFx.length - 64)
+  }
+
+  /** 金色念气电弧：从中心向外锯齿放射（觉醒技能用）。 */
+  private nenArcs(x: number, z: number, y: number, r: number, n: number): void {
+    for (let i = 0; i < n; i++) {
+      const ang = rand(0, Math.PI * 2)
+      const pts: { x: number; z: number; y: number }[] = []
+      const segs = 5
+      for (let j = 0; j <= segs; j++) {
+        const t = j / segs
+        pts.push({
+          x: x + Math.cos(ang) * r * t + rand(-16, 16),
+          z: z + rand(-10, 10),
+          y: y + Math.sin(ang) * r * 0.55 * t + rand(-18, 18),
+        })
+      }
+      this.arcs.push({ points: pts, life: 0.22, max: 0.22 })
+    }
+    if (this.arcs.length > 40) this.arcs.splice(0, this.arcs.length - 40)
+  }
+
+  /** 螺旋粒子：绕中心旋转上升（龙卷/双龙盘旋感），数量有界。 */
+  private spiralFx(x: number, z: number, r: number, n: number, up: number, colors: string[]): void {
+    for (let i = 0; i < n; i++) {
+      const ang = rand(0, Math.PI * 2)
+      const rr = r * rand(0.35, 1)
+      this.fx({
+        x: x + Math.cos(ang) * rr, z: z + Math.sin(ang) * 30, y: rand(4, 60),
+        vx: -Math.sin(ang) * rand(220, 420), vz: Math.cos(ang) * 60, vy: up * rand(0.7, 1.3),
+        color: colors[i % colors.length], life: rand(0.45, 0.85), size: 4,
+      })
+    }
   }
 
   private brass(x: number, z: number, y: number, facing: number): void {
@@ -4405,6 +4531,13 @@ export class Game implements AiCtx {
     if (tier >= 3) {
       // 气功精通：满蓄伤害额外提升；三花聚顶：满蓄释放凝聚一朵花。
       dmg *= 1 + NEN_MASTERY.fullChargeDmg * this.pScale()
+      if (this.computed.mods.epicNen >= 5) {
+        // 百花凌光 5 件：满蓄释放展开念气罩护盾。
+        const p = this.player
+        this.shield = Math.max(this.shield, Math.round(p.maxHp * 0.12))
+        this.floatText(p.x, p.z, p.y + 96, '念气罩', '#b6ffd8', 17)
+        this.stamp('ring', p.x, p.z, p.y + 50, 0.6, 1.6, true, 1)
+      }
       if (this.nenFlowers < SANHUA.maxFlowers) {
         this.nenFlowers++
         const p = this.player
@@ -4455,23 +4588,40 @@ export class Game implements AiCtx {
     const dur = id === 'nroar' ? 0.66 : id === 'nwave' ? 1.85 : id === 'nsky' ? 2.1 : id === 'nlotus' ? 1.6 : 0.42
     let chargeDmg = charge?.dmg ?? 1
     let chargeRange = charge?.range ?? 1
+    let skyFlowers = 0
     if (id === 'nsky' && this.nenFlowers > 0) {
       // 三花聚顶：二觉自动消耗全部花朵，每朵大幅增伤并扩大范围。
       const flowers = this.nenFlowers
+      skyFlowers = flowers
       this.nenFlowers = 0
-      chargeDmg *= 1 + flowers * SANHUA.skyDmgPerFlower
+      chargeDmg *= 1 + flowers * (SANHUA.skyDmgPerFlower + (this.computed.mods.epicNen >= 5 ? 0.1 : 0))
       chargeRange *= 1 + flowers * SANHUA.skyRangePerFlower
       this.floatText(p.x, p.z, p.y + 122, `三花齐放 ✿×${flowers} 二觉伤害 +${Math.round(flowers * SANHUA.skyDmgPerFlower * 100)}%`, '#ffb7d5', 19)
-      this.stamp('nen-petals', p.x, p.z, p.y + 100, 0.9, 1.9, true, p.facing)
-      this.stamp('nen-pillar', p.x, p.z, p.y + 190, 0.9, 2.4, true, p.facing)
+      // 三花齐放：花瓣规模随花数盛大
+      for (let i = 0; i < flowers; i++) {
+        const off = (i - (flowers - 1) / 2) * 150
+        this.stamp('nen-petals', p.x + off, p.z, p.y + 110, 1.1, 1.8 + flowers * 0.4, true, p.facing, i * 0.7)
+      }
+      this.stamp('nen-pillar', p.x, p.z, p.y + 210, 1, 2.3 + flowers * 0.35, true, p.facing)
+      this.spiralFx(p.x, p.z, 240, 18 + flowers * 14, 340, ['#ffb7d5', '#ffd36a', '#ffffff'])
       this.flash = Math.max(this.flash, 0.5)
       audio.explosion(true)
     }
-    this.action = { kind: 'recoil', skillId: id, t: 0, dur, step: 0, fired: false, queue: false, cancelable: false, allowJump: false, allowMove: false, superArmor: true, shot: 0, chargeDmg, chargeRange }
+    this.action = { kind: 'recoil', skillId: id, t: 0, dur, step: 0, fired: false, queue: false, cancelable: false, allowJump: false, allowMove: false, superArmor: true, shot: 0, chargeDmg, chargeRange, flowers: skyFlowers }
     if ((charge?.dmg ?? 1) > 1) this.floatText(p.x, p.z, p.y + 104, `蓄力 ×${charge!.dmg}`, '#ffd36a', 16)
     if (id === 'nwave') this.floatText(p.x, p.z, p.y + 84, '聚念气功波', '#ffd36a', 18)
-    if (id === 'nsky') { this.floatText(p.x, p.z, p.y + 92, '念帝旋天破', '#ffd36a', 19); p.vy = Math.max(p.vy, 620) }
-    if (id === 'nlotus') this.floatText(p.x, p.z, p.y + 92, '念印幻流破', '#ffd36a', 19)
+    if (id === 'nsky') {
+      this.floatText(p.x, p.z, p.y + 92, '念帝旋天破', '#ffd36a', 19)
+      p.vy = Math.max(p.vy, 620)
+      this.booms.push({ x: p.x, z: p.z, r: NEN.sky.radius * chargeRange, life: 1.9, max: 1.9, color: '#ffd36a', style: 'tornado' })
+      this.booms.push({ x: p.x, z: p.z, r: NEN.sky.radius * chargeRange, life: 1.9, max: 1.9, color: '#ffd36a', style: 'seal' })
+    }
+    if (id === 'nlotus') {
+      this.floatText(p.x, p.z, p.y + 92, '念印幻流破', '#ffd36a', 19)
+      this.booms.push({ x: p.x, z: p.z, r: NEN.lotus.radius * chargeRange, life: 1.75, max: 1.75, color: '#ffd36a', style: 'seal' })
+      this.stamp('nen-petals', p.x, p.z, p.y + 60, 0.9, 2, true, p.facing)
+      this.nenArcs(p.x, p.z, p.y + 90, 260, 6)
+    }
   }
 
   private tickNenSkill(a: ActionState, dt: number): void {
@@ -4480,9 +4630,11 @@ export class Game implements AiCtx {
     const cDmg = a.chargeDmg ?? 1
     const cRange = a.chargeRange ?? 1
     if (id === 'nlotus') {
-      // 念印幻流破：金莲在脚下绽放，花瓣冲击波层层扩散，最后一爆收尾。
+      // 念印幻流破（DNF三觉双龙）：青龙/炎龙盘旋焚毁周围，蓄势后天地开辟终结一击。
       const ticks = 6
-      while (a.shot < ticks && a.t >= 0.25 + a.shot * 0.18) {
+      // 前5段紧凑盘旋，末段前留蓄势停顿
+      const tickAt = (shot: number) => (shot < ticks - 1 ? 0.22 + shot * 0.16 : 1.22)
+      while (a.shot < ticks && a.t >= tickAt(a.shot)) {
         const last = a.shot === ticks - 1
         const radius = (last ? NEN.lotus.radius : 130 + a.shot * 42) * cRange
         this.explode(p.x, p.z, radius, {
@@ -4491,59 +4643,77 @@ export class Game implements AiCtx {
           knock: last ? 420 : 180, launch: last ? 680 : 260, hitstun: 0.7,
           hitstop: last ? 0.18 : 0.05, shake: last ? 1.3 : 0.55,
         })
-        this.stamp('nen-lotus', p.x, p.z, p.y + 70, 0.65, (0.9 + a.shot * 0.55) * cRange, true, p.facing)
-        const orbAng = a.shot * 1.15
-        this.stamp('nen-dhead', p.x + Math.cos(orbAng) * radius * 0.75, p.z + Math.sin(orbAng) * 30, p.y + 110 + Math.sin(orbAng * 2) * 46, 0.5, 1.15, true, Math.cos(orbAng) >= 0 ? 1 : -1)
-        this.stamp('nen-dhead', p.x - Math.cos(orbAng) * radius * 0.75, p.z - Math.sin(orbAng) * 30, p.y + 110 - Math.sin(orbAng * 2) * 46, 0.5, 1.15, true, Math.cos(orbAng) >= 0 ? -1 : 1)
-        this.stamp('nen-petals', p.x, p.z, p.y + 56, 0.6, 0.8 + a.shot * 0.5, true, p.facing)
+        // 双龙头对位盘旋，越盘越大越亮
+        const orbAng = a.shot * 1.25
+        const dScale = 1.5 + a.shot * 0.22
+        this.stamp('nen-dhead', p.x + Math.cos(orbAng) * radius * 0.8, p.z + Math.sin(orbAng) * 34, p.y + 130 + Math.sin(orbAng * 2) * 60, 0.55, dScale, true, Math.cos(orbAng) >= 0 ? 1 : -1)
+        this.stamp('nen-dhead', p.x - Math.cos(orbAng) * radius * 0.8, p.z - Math.sin(orbAng) * 34, p.y + 130 - Math.sin(orbAng * 2) * 60, 0.55, dScale, true, Math.cos(orbAng) >= 0 ? -1 : 1)
+        this.stamp('nen-lotus', p.x, p.z, p.y + 70, 0.65, (0.9 + a.shot * 0.42) * cRange, true, p.facing, a.shot * 0.5)
+        this.stamp('nen-petals', p.x, p.z, p.y + 56, 0.65, 0.85 + a.shot * 0.4, true, p.facing, -a.shot * 0.6)
+        this.nenArcs(p.x, p.z, p.y + 100, radius * 0.95, last ? 10 : 4)
+        this.spiralFx(p.x, p.z, radius, last ? 40 : 16, last ? 460 : 300, ['#ffd36a', '#9be7ff', '#ffb7d5', '#ffffff'])
         if (last) {
-          this.stamp('nen-pillar', p.x, p.z, p.y + 190, 0.9, 2.6, true, p.facing)
-          this.stamp('nen-vortex', p.x, p.z, p.y + 120, 0.9, 2.8, true, p.facing)
+          // 天地开辟：巨型光柱 + 双龙俯冲 + 白闪震屏
+          this.stamp('nen-pillar', p.x, p.z, p.y + 230, 0.8, 2.6, true, p.facing)
+          this.stamp('nen-vortex', p.x, p.z, p.y + 140, 0.8, 2.3, true, p.facing, 0.8)
+          this.stamp('nen-dhead', p.x + 260, p.z, p.y + 260, 0.8, 2.1, true, -1)
+          this.stamp('nen-dhead', p.x - 260, p.z, p.y + 260, 0.8, 2.1, true, 1)
+          this.booms.push({ x: p.x, z: p.z, r: radius, life: 0.7, max: 0.7, color: '#ffe9a8' })
           for (let i = 0; i < 42; i++) {
             const ang = rand(0, Math.PI * 2)
-            this.fx({ x: p.x + Math.cos(ang) * rand(30, 320), z: p.z + rand(-46, 46), y: p.y + rand(10, 260), vx: Math.cos(ang) * rand(160, 560), vy: rand(60, 380), color: i % 3 ? '#ffd36a' : '#ffffff', life: rand(0.4, 0.9), size: 4 })
+            this.fx({ x: p.x + Math.cos(ang) * rand(30, 340), z: p.z + rand(-46, 46), y: p.y + rand(10, 300), vx: Math.cos(ang) * rand(160, 560), vy: rand(60, 380), color: i % 3 ? '#ffd36a' : '#ffffff', life: rand(0.4, 0.9), size: 4 })
           }
         }
         this.stamp('nen-roar', p.x, p.z, p.y + 60, 0.5, (radius * 2) / 320, true, p.facing)
-        for (let i = 0; i < 10; i++) {
-          const ang = (i / 10) * Math.PI * 2 + a.shot * 0.5
-          this.fx({ x: p.x + Math.cos(ang) * radius * 0.7, z: p.z + Math.sin(ang) * 26, y: p.y + 40 + Math.abs(Math.sin(ang)) * 90, vx: Math.cos(ang) * 260, vy: 190, color: i % 2 ? '#ffd36a' : '#fff0b8', life: 0.5, size: 4 })
-        }
-        if (a.shot === 0 || last) { this.flash = Math.max(this.flash, last ? 0.6 : 0.3); audio.explosion(true) }
+        if (a.shot === 0 || last) { this.flash = Math.max(this.flash, last ? 0.75 : 0.3); audio.explosion(true) }
         a.shot++
       }
+      // 蓄势段（末段前）：法阵收束、粒子向中心汇聚
+      if (a.shot === ticks - 1 && a.t > 0.95 && Math.random() < 0.9) {
+        const ang = rand(0, Math.PI * 2)
+        this.fx({ x: p.x + Math.cos(ang) * rand(180, 320), z: p.z + rand(-36, 36), y: rand(10, 200), vx: -Math.cos(ang) * 380, vy: 120, color: Math.random() > 0.4 ? '#ffd36a' : '#9be7ff', life: 0.32, size: 4 })
+      }
     } else if (id === 'nsky') {
-      // Leap, gather a giant nen sphere overhead, then detonate it.
+      // 念帝旋天破（DNF二觉）：跃起聚焦念气，巨型念气球/龙卷引爆席卷全屏并感电。
+      const flowers = a.flowers ?? 0
       if (a.t < NEN.sky.charge) {
         p.vy = Math.max(p.vy, 240)
-        if (Math.random() < 0.95) {
+        // 念气向头顶巨球汇聚 + 螺旋上升
+        for (let i = 0; i < 2; i++) {
           const ang = rand(0, Math.PI * 2)
-          this.fx({ x: p.x + Math.cos(ang) * rand(70, 170), z: p.z + rand(-30, 30), y: p.y + 150 + Math.sin(ang) * rand(40, 110), vx: -Math.cos(ang) * 230, vy: -Math.sin(ang) * 180, color: Math.random() > 0.3 ? '#ffd36a' : '#fff6d0', life: 0.36, size: 3 })
+          this.fx({ x: p.x + Math.cos(ang) * rand(90, 230), z: p.z + rand(-34, 34), y: p.y + 170 + Math.sin(ang) * rand(50, 130), vx: -Math.cos(ang) * 300, vy: -Math.sin(ang) * 220, color: Math.random() > 0.3 ? '#ffd36a' : '#fff6d0', life: 0.36, size: 4 })
         }
-        if (Math.random() < 0.7) this.stamp('nen-bigorb', p.x, p.z, p.y + 158, 0.22, 0.35 + (a.t / NEN.sky.charge) * 1.5, true, p.facing)
+        this.spiralFx(p.x, p.z, 200 + flowers * 40, 3 + flowers * 2, 380, ['#ffd36a', '#ffb7d5', '#ffffff'])
+        if (Math.random() < 0.85) this.stamp('nen-bigorb', p.x, p.z, p.y + 185, 0.22, 0.5 + (a.t / NEN.sky.charge) * (1.55 + flowers * 0.3), true, p.facing)
+        if (Math.random() < 0.4) this.stamp('nen-vortex', p.x, p.z, p.y + 120, 0.4, 1.6 + (a.t / NEN.sky.charge) * 1.4, true, p.facing, a.t * 3)
+        if (Math.random() < 0.3) this.nenArcs(p.x, p.z, p.y + 180, 190, 2)
       } else {
         const ticks = 5
         const boomT = a.t - NEN.sky.charge
         while (a.shot < ticks && boomT >= a.shot * 0.16) {
           const first = a.shot === 0
+          const last = a.shot === ticks - 1
           this.explode(p.x, p.z, NEN.sky.radius * cRange, {
             coeff: (NEN.sky.coeff * cDmg / ticks) * this.computed.mods.nenHeavyMul, element: 'light', skillId: id, heavy: true,
             knock: 380, launch: 640, hitstun: 0.8, hitstop: first ? 0.16 : 0.05, shake: first ? 1.2 : 0.7,
           })
           this.stamp('nen-roar', p.x, p.z, p.y + 90, 0.7, (NEN.sky.radius * cRange * 2) / 320, true, p.facing)
-          this.stamp('nen-lion', p.x, p.z, p.y + 110, 0.55, 1.7, true, p.facing)
-          this.stamp('nen-vortex', p.x, p.z, p.y + 130, 0.65, 1.6 + a.shot * 0.5, true, p.facing)
-          this.stamp('nen-petals', p.x, p.z, p.y + 70, 0.6, 1.2 + a.shot * 0.45, true, p.facing)
-          if (a.shot === ticks - 1) {
-            this.stamp('nen-pillar', p.x, p.z, p.y + 200, 0.9, 2.8, true, p.facing)
-            this.stamp('nen-dhead', p.x + 190, p.z, p.y + 170, 0.7, 1.5, true, 1)
-            this.stamp('nen-dhead', p.x - 190, p.z, p.y + 170, 0.7, 1.5, true, -1)
+          this.stamp('nen-vortex', p.x, p.z, p.y + 150, 0.7, 1.9 + a.shot * 0.42 + flowers * 0.25, true, p.facing, a.shot * 0.9)
+          this.stamp('nen-petals', p.x, p.z, p.y + 80, 0.7, 1.3 + a.shot * 0.38 + flowers * 0.4, true, p.facing, -a.shot * 0.7)
+          this.nenArcs(p.x, p.z, p.y + 160, NEN.sky.radius * cRange * 0.95, first || last ? 8 : 4)
+          this.spiralFx(p.x, p.z, NEN.sky.radius * cRange, 22 + flowers * 8, 520, ['#ffd36a', '#ffe9a8', '#ffb7d5', '#ffffff'])
+          if (last) {
+            this.stamp('nen-pillar', p.x, p.z, p.y + 240, 1, 2.9 + flowers * 0.35, true, p.facing)
+            this.stamp('nen-dhead', p.x + 240, p.z, p.y + 220, 0.8, 1.9, true, -1)
+            this.stamp('nen-dhead', p.x - 240, p.z, p.y + 220, 0.8, 1.9, true, 1)
+            this.booms.push({ x: p.x, z: p.z, r: NEN.sky.radius * cRange, life: 0.7, max: 0.7, color: '#ffe9a8' })
+            this.flash = Math.max(this.flash, 0.7)
             for (let i = 0; i < 36; i++) {
               const ang = rand(0, Math.PI * 2)
-              this.fx({ x: p.x + Math.cos(ang) * rand(30, 300), z: p.z + rand(-42, 42), y: p.y + rand(10, 280), vx: Math.cos(ang) * rand(140, 500), vy: rand(80, 420), color: i % 3 ? '#ffe9a8' : '#ffffff', life: rand(0.4, 0.9), size: 4 })
+              this.fx({ x: p.x + Math.cos(ang) * rand(30, 320), z: p.z + rand(-42, 42), y: p.y + rand(10, 320), vx: Math.cos(ang) * rand(140, 500), vy: rand(80, 420), color: i % 3 ? '#ffe9a8' : '#ffffff', life: rand(0.4, 0.9), size: 4 })
             }
           }
-          if (first) { this.flash = Math.max(this.flash, 0.55); audio.explosion(true) }
+          if (first) { this.flash = Math.max(this.flash, 0.65); audio.explosion(true) }
           a.shot++
         }
       }
