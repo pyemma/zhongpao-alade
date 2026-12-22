@@ -3,7 +3,7 @@ import { getClass } from './data/classes'
 import { createAntonGreed, createAntonWeapon, createEpicSetItem, createInfinityItem, createMythicItem, craftItem, dismantleYield, type DismantleYield } from './data/items'
 import type { SetPiece } from './data/sets'
 import { computeStats, type Computed } from './engine/stats'
-import { ANTON_GREED_COST, ANTON_WEAPON_COST, infinityCraftCost, mythicCraftCost, POINTS_PER_LEVEL, SKILL_LV_MAX, type AntonWeaponDef, type CraftCost, type MythicDef } from './data/progression'
+import { ANTON_GREED_COST, ANTON_WEAPON_COST, LEVEL_MILESTONES, infinityCraftCost, milestonePoints, mythicCraftCost, POINTS_PER_LEVEL, SKILL_LV_MAX, type AntonWeaponDef, type CraftCost, type MythicDef } from './data/progression'
 import type { EquipSlot, Item, Rarity } from './types'
 import { SLOT_ORDER } from './types'
 
@@ -132,7 +132,10 @@ export class Profile {
   }
 
   expMax(): number {
-    return Math.round(70 * Math.pow(this.level, 1.35))
+    // 经验曲线压平：旧 70*level^1.35（Lv20→21 需 3995，20→25 约 15 局熔火困难）
+    // 改为 55*level^1.22（Lv20→21 约 2126，20→25 约 8 局）。
+    // 旧存档 exp 若超过新上限，下次 gainExp 的 while 循环会正常连升，不溢出。
+    return Math.round(55 * Math.pow(this.level, 1.22))
   }
 
   newGame(): void {
@@ -545,6 +548,7 @@ export class Profile {
   }
 
   gainExp(n: number): boolean {
+    const before = this.level
     this.exp += Math.round(n)
     let up = false
     while (this.exp >= this.expMax()) {
@@ -552,14 +556,21 @@ export class Profile {
       this.level += 1
       up = true
     }
-    if (up) this.notice = `升级！获得 ${POINTS_PER_LEVEL} 点技能点，去技能页加点。`
+    if (up) {
+      const gained = (this.level - before) * POINTS_PER_LEVEL + (milestonePoints(this.level) - milestonePoints(before))
+      const crossed = LEVEL_MILESTONES.filter((m) => before < m.level && this.level >= m.level)
+      const milestoneNote = crossed
+        .map((m) => `达成 Lv.${m.level} 里程碑：技能点 +${m.points}${m.dmg > 0 ? `、全部伤害 +${Math.round(m.dmg * 100)}%` : ''}`)
+        .join('；')
+      this.notice = `升级到 Lv.${this.level}！获得 ${gained} 点技能点，去技能页加点。${milestoneNote ? ` ${milestoneNote}。` : ''}`
+    }
     this.touch()
     return up
   }
 
-  /** Total points earned from levels; spent points are subtracted per class. */
+  /** Total points earned from levels (+ level milestones); spent points are subtracted per class. */
   skillPointsTotal(): number {
-    return Math.max(0, (this.level - 1) * POINTS_PER_LEVEL)
+    return Math.max(0, (this.level - 1) * POINTS_PER_LEVEL + milestonePoints(this.level))
   }
   skillPointsSpent(classId = this.classId): number {
     return Object.values(this.skillLevels[classId] ?? {}).reduce((a, b) => a + b, 0)

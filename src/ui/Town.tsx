@@ -3,7 +3,7 @@ import { audio } from '../game/audio/Synth'
 import { CLASSES } from '../game/data/classes'
 import { AFFIXES, AFFIX_NUM, affixById } from '../game/data/affixes'
 import { SETS } from '../game/data/sets'
-import { ANTON_GREED_COST, ANTON_GREED_DESC, ANTON_GREED_PIECES, ANTON_MAGIC_DESC, ANTON_WEAPON_COST, ANTON_WEAPONS, INFINITY_DESC, INFINITY_PIECES, INFINITY_VOID_DESC, INFINITY_VOID_PIECES, MYTHIC_SPECIAL_DESC, MYTHICS, SKILL_LV_DMG, SKILL_LV_MAX, SYNERGY_PER_LV, infinityCraftCost, mythicCraftCost, synergiesFor, type CraftCost } from '../game/data/progression'
+import { ANTON_GREED_COST, ANTON_GREED_DESC, ANTON_GREED_PIECES, ANTON_MAGIC_DESC, ANTON_WEAPON_COST, ANTON_WEAPONS, INFINITY_DESC, INFINITY_PIECES, INFINITY_VOID_DESC, INFINITY_VOID_PIECES, LEVEL_MILESTONES, MYTHIC_SPECIAL_DESC, MYTHICS, SKILL_LV_DMG, SKILL_LV_MAX, SYNERGY_PER_LV, infinityCraftCost, milestoneDmg, milestonePoints, mythicCraftCost, nextMilestone, synergiesFor, type CraftCost } from '../game/data/progression'
 import { displayName, dismantleYield, enhanceCost, iconFor, itemStats, rerollCost, randomSpecial } from '../game/data/items'
 import { DUNGEONS } from '../game/data/dungeons'
 import { BLOOD, ELEMENT_LABEL, HOLY, SKILLS } from '../game/data/skills'
@@ -76,7 +76,7 @@ export function Town({ initialTab }: { initialTab: Tab }) {
         <div className="resources">
           <span>Lv.{profile.level}</span>
           <span className="exp">
-            <i style={{ width: `${(profile.exp / profile.expMax()) * 100}%` }} />
+            <i style={{ width: `${Math.min(100, (profile.exp / profile.expMax()) * 100)}%` }} />
           </span>
           <span>金币 {profile.gold}</span>
           <span>强化石 {profile.stones}</span>
@@ -142,6 +142,24 @@ export function Town({ initialTab }: { initialTab: Tab }) {
             )}
           </ul>
           <div className="set-block">
+            <div>
+              <b style={{ color: '#ffd56a' }}>等级里程碑（Lv.{profile.level}）</b>
+              <p className="on">等级成长：基础属性 ×{Math.pow(1.02, profile.level - 1).toFixed(2)}（每级复利 +2%，装备不乘）</p>
+              {LEVEL_MILESTONES.map((m) => {
+                const reached = profile.level >= m.level
+                return (
+                  <p key={m.level} className={reached ? 'on' : ''}>
+                    {reached ? '✓' : '○'} Lv.{m.level}：技能点 +{m.points}{m.dmg > 0 ? `、全部伤害 +${Math.round(m.dmg * 100)}%` : ''}
+                  </p>
+                )
+              })}
+              <p className="on">
+                当前累计：里程碑技能点 +{milestonePoints(profile.level)}、全部伤害 +{Math.round(milestoneDmg(profile.level) * 100)}%
+                {nextMilestone(profile.level)
+                  ? `；下一档 Lv.${nextMilestone(profile.level)!.level}（技能点 +${nextMilestone(profile.level)!.points}${nextMilestone(profile.level)!.dmg > 0 ? `、全部伤害再 +${Math.round(nextMilestone(profile.level)!.dmg * 100)}%` : ''}）`
+                  : '；里程碑已全部达成'}
+              </p>
+            </div>
             <div>
               <b style={{ color: RARITY_COLOR.infinite }}>无限·永恒 {stats.sets.infinity ?? 0}/7</b>
               <p className={(stats.sets.infinity ?? 0) >= 3 ? 'on' : ''}>{INFINITY_DESC}</p>
@@ -456,7 +474,7 @@ function SkillBook({ stats }: { stats: ReturnType<typeof profile.stats> }) {
     <div className="skill-book">
       <div className="skill-points">
         <b>技能点：{left}</b>
-        <span>（每升 1 级 +2 点；技能每级伤害 +{Math.round(SKILL_LV_DMG * 100)}%，上限 {SKILL_LV_MAX} 级；关联技能每级给目标 +{Math.round(SYNERGY_PER_LV * 100)}%）</span>
+        <span>（每升 1 级 +2 点，等级里程碑另赠 +{milestonePoints(profile.level)} 点{nextMilestone(profile.level) ? `，下一档 Lv.${nextMilestone(profile.level)!.level} 再 +${nextMilestone(profile.level)!.points} 点` : ''}；技能每级伤害 +{Math.round(SKILL_LV_DMG * 100)}%，上限 {SKILL_LV_MAX} 级；关联技能每级给目标 +{Math.round(SYNERGY_PER_LV * 100)}%）</span>
         <button type="button" onClick={() => { clickSound(); profile.resetSkills() }}>重置加点</button>
       </div>
       {passives.length > 0 && (

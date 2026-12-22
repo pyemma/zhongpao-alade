@@ -2015,6 +2015,10 @@ export class Game implements AiCtx {
     for (const e of this.actors) {
       if (e.contactCd > 0) e.contactCd -= dt
       if (e.flash > 0) e.flash -= dt
+      if ((e.stunGuardT ?? 0) > 0) e.stunGuardT = (e.stunGuardT ?? 0) - dt
+      if ((e.stunChainT ?? 0) > 0) e.stunChainT = (e.stunChainT ?? 0) - dt
+      // 脱离僵直、落地且宽限过期后连击计数清零，下一次连击重新递减。
+      if (e.hitstun <= 0 && e.y <= 1 && (e.stunGuardT ?? 0) <= 0 && (e.stunChainT ?? 0) <= 0) e.stunChain = 0
       if (e.shock > 0) e.shock -= dt
       if (e.burn > 0 && !e.dead) {
         e.burn -= dt
@@ -2829,8 +2833,10 @@ export class Game implements AiCtx {
 
   private spawnEnemy(id: string, x: number, z: number): void {
     const def = getEnemy(id)
-    // 怪物加强：普通血量 +40%、精英 +60%、Boss +80%（再乘难度），攻击 +8%。
-    const tierHp = def.boss ? 1.8 : def.elite ? 1.6 : 1.4
+    // 怪物血量（再乘难度）：普通 ×2.2、精英 ×2.5、Boss ×2.6——配合等级成长曲线，
+    // 普通怪多吃 1-2 个技能、Boss 战明显变长。安图恩机制怪 ×2.35 略低，
+    // 保证破防窗口（吞噬魔 12s/玛特伽 6s/心脏 10s）内单窗口能打出可观进度。
+    const tierHp = def.id.startsWith('anton_') ? 2.35 : def.boss ? 2.6 : def.elite ? 2.5 : 2.2
     const hpMul = (this.diff?.hp ?? 1) * tierHp * (def.boss ? 1 : 1 + this.roomIndex * 0.08)
     const atkMul = (this.diff?.atk ?? 1) * 1.08
     const actor: Actor = {
@@ -3018,7 +3024,9 @@ export class Game implements AiCtx {
       if (spec.skillId) dmg *= skillDamageMul(profile.classId, getClass(profile.classId).skillIds, profile.skillLevels[profile.classId] ?? {}, spec.skillId)
       // 风之气息→龙虎拳关联：龙虎拳命中以 nbasic 结算，单独补上（此前为死关联）。
       if (this.isNen() && spec.skillId === 'nbasic' && this.tigerT > 0) dmg *= 1 + (profile.skillLevels[profile.classId]?.nwind ?? 0) * 0.03
-      dmg *= mods.infinityDmg * mods.voidDmg * mods.epicDmg * mods.antonDmg
+      // 中央乘区：套装全部伤害 + 等级里程碑全部伤害（覆盖普攻/念力环绕等全部 coeff 命中；
+      // skillAtk 在下方只覆盖非普攻。proc 追加为 amount 百分比，已间接继承里程碑，不重复乘）。
+      dmg *= mods.infinityDmg * mods.voidDmg * mods.epicDmg * mods.antonDmg * mods.levelDmg
       // 荒古魔能释放期间技能伤害再 +20%。
       if (this.magicReleaseT > 0 && !spec.basic) dmg *= 1.2
       // 安图恩机制护盾/虚弱窗口：护盾中几乎免伤，破防窗口增伤。
@@ -3299,19 +3307,46 @@ export class Game implements AiCtx {
         }
       }
     }
-    const sa = !spec.pierceSa && (e.superArmor || e.saTimer > 0) && e.broken <= 0
-    if (!sa) {
-      e.hitstun = Math.max(e.hitstun, spec.hitstun ?? 0.16)
+    // 受击僵直：普通怪被命中短暂僵直并打断攻击前摇（连击压制）；
+    // 精英僵直大幅缩短且不打断前摇；Boss/机制怪与真霸体（冲锋/喷火/傀儡等）免疫。
+    // 防无限连：僵直/浮空期间连续受击使僵直递减，计数达上限触发短暂霸体脱离。
+    const trueSa = !spec.pierceSa && (e.superArmor || e.saTimer > 0) && e.broken <= 0
+    const bossArmor = e.boss && e.broken <= 0
+    const guard = (e.stunGuardT ?? 0) > 0 && e.broken <= 0
+    if (!trueSa && !bossArmor && !guard) {
+      let stun = Math.max(spec.hitstun ?? 0, spec.basic ? 0.3 : spec.heavy ? 0.38 : 0.32)
+      if (e.elite) stun *= 0.35
+      const chain = e.hitstun > 0 || e.y > 8 || (e.stunChainT ?? 0) > 0 ? (e.stunChain ?? 0) : 0
+      stun *= Math.pow(0.82, chain)
+      e.stunChain = chain + 1
+      e.stunChainT = 0.4
       const dir = Math.sign(e.x - this.player.x || this.player.facing)
-      e.vx += dir * (spec.knock ?? 0)
-      if ((spec.launch ?? 0) > 0) e.vy = Math.max(e.vy, e.y > 10 ? (spec.launch ?? 0) * 0.62 : spec.launch ?? 0)
-      else if (spec.basic && e.y > 8) {
+      const knockMul = e.elite ? 0.4 : 1
+      e.vx += dir * (spec.knock ?? 0) * knockMul
+      if ((spec.launch ?? 0) > 0) e.vy = Math.max(e.vy, (e.y > 10 ? (spec.launch ?? 0) * 0.62 : spec.launch ?? 0) * knockMul)
+      else if (spec.basic && e.y > 8 && !e.elite) {
         e.vy = Math.max(e.vy, 240)
-        e.hitstun = Math.max(e.hitstun, 0.28)
+        stun = Math.max(stun, 0.28 * Math.pow(0.82, chain))
       }
-      e.telegraph = 0
+      e.hitstun = Math.max(e.hitstun, stun)
+      if (!e.elite) {
+        // 打断前摇：取消未出手的攻击/自爆引信/突进蓄力，回到追击状态。
+        if (e.attackT > 0 && !e.swung) e.attackT = 0
+        e.swung = false
+        if (e.mode === 'windup') e.mode = 'chase'
+        e.fuse = false
+        e.telegraph = 0
+      }
+      // 霸体脱离：连击计数达上限，本次僵直结束后短暂霸体并击退拉开距离。
+      const chainCap = e.elite ? 12 : 9
+      if (e.stunChain >= chainCap) {
+        e.stunChain = 0
+        e.stunGuardT = e.hitstun + (e.elite ? 0.8 : 1.2)
+        e.vx += dir * 260
+        this.floatText(e.x, e.z, e.y + e.height + 24, '霸体脱离', '#ffd35a', 13)
+      }
     }
-    e.flash = 0.07
+    e.flash = 0.09
     this.impactSparks(e, spec.element, !!(crit || counter), spec.skillId)
     this.addHitstop(spec.hitstop ?? 0)
     this.addShake(spec.shake ?? 0)

@@ -816,8 +816,11 @@ function drawActor(ctx: CanvasRenderingContext2D, a: Actor, cam: number, time: n
   shadow(ctx, p.sx, p.gy, a.radius * p.depth)
   let outline: string | undefined
   if (a.superArmor && a.broken <= 0) outline = Math.floor(time * 10) % 2 === 0 ? '#ffd35a' : '#ff4d4d'
+  if ((a.stunGuardT ?? 0) > 0 && a.broken <= 0) outline = '#ffd35a'
   if (a.broken > 0) outline = '#9ad7ff'
   if (a.flash > 0) outline = '#ffffff'
+  // 僵直抖动：受击硬直期间小幅横向抖动，配合闪白/hurt 姿势做打击反馈。
+  const jitter = a.hitstun > 0.03 && !a.dead ? Math.sin(time * 90 + a.id * 7) * 1.6 : 0
   const moving = Math.abs(a.vx) + Math.abs(a.vz) > 12
   let pose: EnemyPose = moving ? 'move' : 'idle'
   if (a.dead) pose = 'down'
@@ -827,7 +830,7 @@ function drawActor(ctx: CanvasRenderingContext2D, a: Actor, cam: number, time: n
   else if (a.attackT > 0) pose = a.swung || a.attackT < 0.16 ? 'strike' : 'windup'
   else if (a.telegraph > 0 && !moving) pose = 'windup'
   const sprite = enemyFrame(a.sprite, time, a.id, pose)
-  blitKey(ctx, sprite, p.sx, p.sy, scale, a.facing < 0, outline, a.tint)
+  blitKey(ctx, sprite, p.sx + jitter, p.sy, scale, a.facing < 0, outline, a.tint)
   if (!a.dead) {
     const w = a.boss ? 64 : 36
     const pct = clamp(a.hp / a.maxHp, 0, 1)

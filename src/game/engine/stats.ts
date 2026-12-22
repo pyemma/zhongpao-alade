@@ -1,6 +1,6 @@
 import { clamp } from '../consts'
 import { getClass } from '../data/classes'
-import { SYNERGY_PER_LV, skillDamageMul } from '../data/progression'
+import { SYNERGY_PER_LV, milestoneDmg, skillDamageMul } from '../data/progression'
 import { BLOOD, HOLY, NEN, SKILLS, TUNE } from '../data/skills'
 import { itemStats } from '../data/items'
 import { SET_NUM } from '../data/sets'
@@ -49,6 +49,13 @@ export interface Mods {
   /** 安图恩贪食套件数与全部伤害倍率（3 件 1.12 / 5 件 1.22）。 */
   antonCount: number
   antonDmg: number
+  /**
+   * 等级里程碑全部伤害倍率（Lv20 1.05 / Lv25 1.10 / Lv30 1.15）。
+   * 走中央乘区而非 skillAtk：skillAtk 只覆盖非普攻技能，里程碑要覆盖
+   * 普攻与念力环绕等全部 coeff 命中；proc 追加伤害按 amount 百分比结算，
+   * 已间接继承，不重复乘。
+   */
+  levelDmg: number
 }
 
 export interface Computed {
@@ -68,6 +75,16 @@ export function classStats(classId: string, level: number): StatBlock {
   s.str += def.growth.str * L
   s.intel += (def.growth.intel ?? 0) * L
   s.defense += def.growth.defense * L
+  // 成长曲线百分比化：线性成长之上再乘复利 1.02^(level-1)（四职业统一），
+  // 让升级收益随等级放大而非被装备面板稀释（Lv20 ≈×1.46、Lv25 ≈×1.61、Lv30 ≈×1.78，
+  // 仅作用于角色基础属性，装备属性不乘）。
+  const compound = Math.pow(1.02, L)
+  s.hp *= compound
+  s.mp *= compound
+  s.patk *= compound
+  s.str *= compound
+  s.intel *= compound
+  s.defense *= compound
   return s
 }
 
@@ -79,7 +96,7 @@ export function countSets(equip: Record<EquipSlot, Item | null>): Record<string,
   return m
 }
 
-export function modsFrom(equip: Record<EquipSlot, Item | null>, sets: Record<string, number>): Mods {
+export function modsFrom(equip: Record<EquipSlot, Item | null>, sets: Record<string, number>, level = 1): Mods {
   const affixes = new Set<SpecialId>()
   for (const it of Object.values(equip)) {
     if (it?.special) affixes.add(it.special)
@@ -136,6 +153,7 @@ export function modsFrom(equip: Record<EquipSlot, Item | null>, sets: Record<str
     epicDmg: epicFive ? 1.1 : 1,
     antonCount: sets.anton_greed ?? 0,
     antonDmg: (sets.anton_greed ?? 0) >= 5 ? 1.22 : (sets.anton_greed ?? 0) >= 3 ? 1.12 : 1,
+    levelDmg: 1 + milestoneDmg(level),
   }
 }
 
@@ -214,8 +232,8 @@ export function computeStats(classId: string, level: number, equip: Record<Equip
   s.moveSpeed = clamp(s.moveSpeed, -0.25, 0.5)
   s.skillAtk = Math.max(0, s.skillAtk)
   const sets = countSets(equip)
-  const mods = modsFrom(equip, sets)
-  const setPower = Math.round(((mods.infinityDmg - 1) + (mods.voidDmg - 1) + (mods.epicDmg - 1) + (mods.antonDmg - 1)) * 900 + (mods.infinity ? 160 : 0) + (mods.infinityVoid ? 160 : 0) + (mods.epicDmg > 1 ? 80 : 0) + (mods.antonCount >= 5 ? 160 : 0) + (specials.has('anton_magic') ? 200 : 0))
+  const mods = modsFrom(equip, sets, level)
+  const setPower = Math.round(((mods.infinityDmg - 1) + (mods.voidDmg - 1) + (mods.epicDmg - 1) + (mods.antonDmg - 1) + (mods.levelDmg - 1)) * 900 + (mods.infinity ? 160 : 0) + (mods.infinityVoid ? 160 : 0) + (mods.epicDmg > 1 ? 80 : 0) + (mods.antonCount >= 5 ? 160 : 0) + (specials.has('anton_magic') ? 200 : 0))
   return { stats: s, mods, sets, power: (classId === 'nen' ? powerOf(s) + Math.round((magicPower(s) - attackPower(s)) * 1.9) : powerOf(s)) + setPower }
 }
 
@@ -351,7 +369,7 @@ export function estimateSkillDamage(
   mul *= skillDamageMul(classId, getClass(classId).skillIds, levels, skillId === 'ntiger' ? 'nbasic' : skillId)
   // 风之气息→龙虎拳关联：龙虎拳命中以 nbasic 结算，估算与实战都需单独补上。
   if (skillId === 'ntiger') mul *= 1 + (levels.nwind ?? 0) * SYNERGY_PER_LV
-  mul *= mods.infinityDmg * mods.voidDmg * mods.epicDmg * mods.antonDmg
+  mul *= mods.infinityDmg * mods.voidDmg * mods.epicDmg * mods.antonDmg * mods.levelDmg
   if (mods.affixes.has('mythic_overlord')) mul *= 1.25
   if (!basic) {
     mul *= 1 + s.skillAtk + (def.heavy ? mods.heavySkill : 0)

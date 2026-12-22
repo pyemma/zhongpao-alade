@@ -101,6 +101,10 @@ function pick<T>(rng: () => number, arr: T[]): T {
 function baseFor(slot: EquipSlot, rarity: Rarity, level: number, classId?: string): Partial<StatBlock> {
   const m = RARITY_MUL[rarity]
   const L = 0.7 + level * 0.055
+  // 主属性（力量/智力）等级缩放：Lv10=1.0 不变、Lv25=1.3、Lv30=1.4。
+  // 此前主属性只乘品级倍率，高等级新掉落与低等级存货主属性无差别。
+  // 仅新掉落/新制造生效；旧存档装备 base 已固化，不受影响。
+  const mainMul = 0.8 + level * 0.02
   const magic = classId === 'nen' || classId === 'priest'
   const main: StatKey = magic ? 'intel' : 'str'
   const pct = (v: number) => Math.round(v * m * 1000) / 1000
@@ -108,31 +112,31 @@ function baseFor(slot: EquipSlot, rarity: Rarity, level: number, classId?: strin
     case 'weapon':
       // 女气功走魔法路线：武器给智力而非力量（patk 按 0.75 折算进魔法攻击）。
       return classId === 'priest'
-        ? { patk: Math.round(34 * m * L), intel: Math.round(22 * m), critRate: pct(0.009), critDmg: pct(0.02) }
+        ? { patk: Math.round(34 * m * L), intel: Math.round(22 * m * mainMul), critRate: pct(0.009), critDmg: pct(0.02) }
         : classId === 'nen'
-          ? { patk: Math.round(36 * m * L), intel: Math.round(26 * m), critRate: pct(0.009), critDmg: pct(0.02) }
-          : { patk: Math.round(40 * m * L), str: Math.round(16 * m), critRate: pct(0.009), critDmg: pct(0.02) }
+          ? { patk: Math.round(36 * m * L), intel: Math.round(26 * m * mainMul), critRate: pct(0.009), critDmg: pct(0.02) }
+          : { patk: Math.round(40 * m * L), str: Math.round(16 * m * mainMul), critRate: pct(0.009), critDmg: pct(0.02) }
     case 'shoulder':
-      return { hp: Math.round(48 * m * L), defense: Math.round(6 * m * L), [main]: Math.round(12 * m) }
+      return { hp: Math.round(48 * m * L), defense: Math.round(6 * m * L), [main]: Math.round(12 * m * mainMul) }
     case 'top':
-      return { hp: Math.round(72 * m * L), defense: Math.round(8 * m * L), [main]: Math.round(11 * m) }
+      return { hp: Math.round(72 * m * L), defense: Math.round(8 * m * L), [main]: Math.round(11 * m * mainMul) }
     case 'bottom':
-      return { hp: Math.round(56 * m * L), defense: Math.round(6 * m * L), [main]: Math.round(9 * m) }
+      return { hp: Math.round(56 * m * L), defense: Math.round(6 * m * L), [main]: Math.round(9 * m * mainMul) }
     case 'belt':
-      return { hp: Math.round(40 * m * L), defense: Math.round(5 * m * L), [main]: Math.round(11 * m), mp: Math.round(18 * m * L) }
+      return { hp: Math.round(40 * m * L), defense: Math.round(5 * m * L), [main]: Math.round(11 * m * mainMul), mp: Math.round(18 * m * L) }
     case 'shoes':
-      return { moveSpeed: Math.round((0.035 + 0.012 * m) * 1000) / 1000, [main]: Math.round(10 * m), defense: Math.round(4 * m * L) }
+      return { moveSpeed: Math.round((0.035 + 0.012 * m) * 1000) / 1000, [main]: Math.round(10 * m * mainMul), defense: Math.round(4 * m * L) }
     case 'bracelet':
-      return { patk: Math.round(14 * m * L), [main]: Math.round(10 * m), critRate: pct(0.008), hp: Math.round(24 * m * L) }
+      return { patk: Math.round(14 * m * L), [main]: Math.round(10 * m * mainMul), critRate: pct(0.008), hp: Math.round(24 * m * L) }
     case 'necklace':
-      return { [main]: Math.round(15 * m), mp: Math.round(32 * m * L), hp: Math.round(30 * m * L) }
+      return { [main]: Math.round(15 * m * mainMul), mp: Math.round(32 * m * L), hp: Math.round(30 * m * L) }
     case 'ring':
-      return { critRate: pct(0.014), critDmg: pct(0.05), [main]: Math.round(8 * m) }
+      return { critRate: pct(0.014), critDmg: pct(0.05), [main]: Math.round(8 * m * mainMul) }
     case 'sub':
       // 辅助装备（DNF 左槽）：纯攻击向，不带防御；特殊增益只来自贪食套阶梯等特效。
       return magic
-        ? { patk: Math.round(16 * m * L), intel: Math.round(18 * m), critRate: pct(0.006) }
-        : { patk: Math.round(20 * m * L), str: Math.round(14 * m), critRate: pct(0.006) }
+        ? { patk: Math.round(16 * m * L), intel: Math.round(18 * m * mainMul), critRate: pct(0.006) }
+        : { patk: Math.round(20 * m * L), str: Math.round(14 * m * mainMul), critRate: pct(0.006) }
   }
 }
 
