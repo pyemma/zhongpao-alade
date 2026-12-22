@@ -200,7 +200,7 @@ export const SKILLS: Record<string, SkillDef> = {
     cd: HOLY.strike.cd,
     cast: 'instant',
     element: 'light',
-    heavy: false,
+    heavy: true,
     coeff: HOLY.strike.coeff,
   },
   hcross: {
@@ -211,7 +211,7 @@ export const SKILLS: Record<string, SkillDef> = {
     cd: HOLY.cross.cd,
     cast: 'instant',
     element: 'light',
-    heavy: false,
+    heavy: true,
     coeff: HOLY.cross.coeff,
   },
   horb: {
@@ -222,7 +222,7 @@ export const SKILLS: Record<string, SkillDef> = {
     cd: HOLY.orb.cd,
     cast: 'instant',
     element: 'light',
-    heavy: false,
+    heavy: true,
     coeff: HOLY.orb.coeff,
   },
   hpillar: {
@@ -233,7 +233,7 @@ export const SKILLS: Record<string, SkillDef> = {
     cd: HOLY.pillar.cd,
     cast: 'instant',
     element: 'light',
-    heavy: false,
+    heavy: true,
     coeff: HOLY.pillar.coeff,
   },
   hbless: {

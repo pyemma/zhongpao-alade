@@ -58,12 +58,12 @@ export const AFFIXES: AffixDef[] = [
   {
     id: 'charge_boost',
     name: '蓄能核心',
-    desc: `蓄力技能（蓄电激光炮、压缩量子炮）蓄力速度 +${Math.round((AFFIX_NUM.chargeSpeed - 1) * 100)}%，范围 +${Math.round((AFFIX_NUM.chargeRange - 1) * 100)}%。`,
+    desc: `蓄力技能蓄力速度 +${Math.round((AFFIX_NUM.chargeSpeed - 1) * 100)}%，范围 +${Math.round((AFFIX_NUM.chargeRange - 1) * 100)}%。`,
   },
   {
     id: 'micro_missiles',
     name: '微型导弹',
-    desc: `释放重火器技能时，额外发射 ${AFFIX_NUM.missiles} 枚追踪微型导弹。`,
+    desc: `释放重型技能时，额外发射 ${AFFIX_NUM.missiles} 枚追踪微型导弹。`,
   },
   {
     id: 'kill_heal',
@@ -103,7 +103,7 @@ export const AFFIXES: AffixDef[] = [
   {
     id: 'overcharge',
     name: '潜能超载',
-    desc: `潜能爆发期间，重火器技能伤害额外 +${Math.round(AFFIX_NUM.overcharge * 100)}%。`,
+    desc: `开启自身核心增益（潜能爆发 / 光之兵刃 / 荣誉祝福 / 暴走等）期间，重型技能伤害额外 +${Math.round(AFFIX_NUM.overcharge * 100)}%。`,
   },
 ]
 

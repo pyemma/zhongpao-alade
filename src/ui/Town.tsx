@@ -453,7 +453,7 @@ function SkillBook({ stats }: { stats: ReturnType<typeof profile.stats> }) {
               <p>{sk.detail}</p>
               <p className="meta">
                 {ELEMENT_LABEL[sk.element]} · 魔力 {sk.mp} · 冷却 {sk.cd}s
-                {sk.heavy ? ' · 重火器' : ''}
+                {sk.heavy ? ` · ${profile.classId === 'launcher' ? '重火器' : profile.classId === 'nen' ? '念气' : profile.classId === 'priest' ? '圣光重击' : '重击'}` : ''}
                 {sk.cast === 'buff' && sk.coeff <= 0 ? ' · 增益' : ''}
               </p>
               {cur.max > 0 && (
