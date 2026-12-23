@@ -76,7 +76,7 @@ function drawAntonMechHud(ctx: CanvasRenderingContext2D, g: Game, cam: number): 
     : ''
   if (phaseText) label(cam + VIEW_W / 2, 155, 205, phaseText, '#ff9a5a', 16)
   const phaseDur =
-    g.antonPhase === 'broken' ? (g.antonMech === 'energy' || g.antonMech === 'hatch' ? 8 : g.antonMech === 'matega' ? 10 : 12)
+    g.antonPhase === 'broken' ? (g.antonMech === 'energy' ? 8 : g.antonMech === 'hatch' ? 9 : g.antonMech === 'matega' ? 10 : 12)
     : g.antonMech === 'gate' && g.antonPhase === 'creepBroken' ? 14
     : g.antonMech === 'heart' ? (g.antonPhase === 'weak' ? 10 : 9)
     : 0

@@ -2155,7 +2155,15 @@ export class Game implements AiCtx {
         e.burnTick -= dt
         if (e.burnTick <= 0) {
           e.burnTick = 0.5
-          const dmg = Math.max(1, Math.round(e.burnDps * 0.5))
+          // 燃烧跳伤同样吃安图恩护盾/虚弱与玛特伽锁血钳制：
+          // 此前直扣 hp，可穿透护盾并把玛特伽烧穿锁血线。
+          let raw = e.burnDps * 0.5
+          if (this.antonShield.has(e.id)) raw *= 0.12
+          const burnVuln = this.antonVuln.get(e.id)
+          if (burnVuln) raw *= burnVuln
+          let dmg = Math.max(1, Math.round(raw))
+          const burnFloor = this.mategaFloor(e)
+          if (burnFloor > 0 && e.hp - dmg < burnFloor) dmg = Math.max(0, e.hp - burnFloor)
           e.hp -= dmg
           if (this.session) this.session.dmgDealt += dmg
           this.floatText(e.x, e.z, e.y + e.height, `${dmg}`, '#ff8a3a', 11)
@@ -2221,7 +2229,8 @@ export class Game implements AiCtx {
   }
 
   private separate(): void {
-    const list = this.actors.filter((e) => !e.dead)
+    // 机制球/水晶/传送柱是场景物：不能被怪群挤离光阵与标注位置。
+    const list = this.actors.filter((e) => !e.dead && e.defId !== 'anton_orb' && e.defId !== 'anton_pillar')
     for (let i = 0; i < list.length; i++) {
       for (let j = i + 1; j < list.length; j++) {
         const a = list[i]
@@ -2721,7 +2730,7 @@ export class Game implements AiCtx {
       this.say('火焰之克瑞夫无敌读条中！打碎左右光阵的封印水晶点亮双阵他才破防（无需搬运，僵尸只是干扰）；克拉特在后方守门')
     } else if (mech === 'energy') {
       const boss = byDef('anton_egale')
-      if (boss) this.antonShield.add(boss.id)
+      if (boss) { this.antonShield.add(boss.id); this.antonData.egaleMax0 = boss.maxHp }
       this.antonPhase = 'pillars'
       this.antonMechT = 60
       this.antonSubT = 8
@@ -2790,6 +2799,18 @@ export class Game implements AiCtx {
     }
   }
 
+  /**
+   * 玛特伽锁血下限：打字/精英阶段钳在当前段（75/50/25%），
+   * 破防窗口只能打到下一段（段-25%），属性阶段无钳制。
+   * 此前破防期无钳制，毕业装一个窗口可直接击杀跳过后续打字循环。
+   */
+  private mategaFloor(e: Actor): number {
+    if (e.defId !== 'anton_matega') return 0
+    if (this.antonPhase === 'shield' || this.antonPhase === 'elite') return Math.round(e.maxHp * this.antonLock)
+    if (this.antonPhase === 'broken') return Math.round(e.maxHp * Math.max(0, this.antonLock - 0.25))
+    return 0
+  }
+
   /** 机制惩罚真伤：按最大生命百分比结算（防御不减免，无敌帧可躲）。 */
   private antonPunish(pct: number, fromX: number, label: string): void {
     const p = this.player
@@ -2807,10 +2828,18 @@ export class Game implements AiCtx {
     if (this.dungeonId !== 'anton') return
     const mech = this.route[this.roomIndex]?.mech
     if (!mech) return
-    if (!this.actors.some((a) => a.team === 'enemy' && !a.dead && a.defId !== 'anton_orb')) {
+    if (!this.actors.some((a) => a.team === 'enemy' && !a.dead && a.defId !== 'anton_orb' && a.id !== (this.antonData.cloneId ?? -1))) {
+      // 清房残留清理：机制球/水晶/分身/光阵字阵/残留红圈不能留在传送门阶段
+      // 继续显示或伤人（分身此前在克拉特死后仍存活且被当作克拉特本体驱动凝视/牢笼）。
+      this.actors = this.actors.filter((a) => a.defId !== 'anton_orb' && a.id !== (this.antonData.cloneId ?? -1))
       this.antonSafe = null
       this.antonOrbs = []
+      this.antonCircles = []
       this.antonWord = ''
+      this.antonSub = ''
+      this.antonShield.clear()
+      this.antonVuln.clear()
+      this.warnings = []
       return
     }
     const p = this.player
@@ -2818,7 +2847,9 @@ export class Game implements AiCtx {
     const byId = (id: number) => this.actors.find((a) => a.id === id && !a.dead)
     if (this.antonMechT > 0) this.antonMechT -= dt
     if (this.antonSubT > 0) this.antonSubT -= dt
-    this.antonOrbs = this.antonOrbs.filter((o) => byId(o.id))
+    // 血球条目必须保留到爆炸结算：震颤靠「已打碎的血球」判定安全角落，
+    // 此前这里先把死球条目滤掉，broken 恒为空，打碎躲角落也照样吃 50% 真伤。
+    this.antonOrbs = this.antonOrbs.filter((o) => byId(o.id) || o.kind === 'blood')
     const warnAt = (x: number, z: number, rx: number, rz: number, delay: number, color: string, onFire: () => void) =>
       this.warn({ x, z, rx, rz, delay, followPlayer: false, followId: 0, color, onFire })
     const skillHit = (boss: Actor, coeff: number, x: number, z: number, r: number) => {
@@ -2989,7 +3020,8 @@ export class Game implements AiCtx {
       }
     } else if (mech === 'gate') {
       const creep = byDef('anton_creef')
-      const krat = byDef('anton_krat')
+      // 分身与本体同 defId：本体死后 byDef 会把分身当克拉特继续驱动凝视/牢笼，必须排除。
+      const krat = this.actors.find((a) => a.defId === 'anton_krat' && !a.dead && a.id !== (this.antonData.cloneId ?? -1))
       if (this.antonPhase === 'zombies' && creep) {
         const lit = this.antonCircles.filter((c) => c.word === 'lit').length
         if (lit >= 2) {
@@ -3014,7 +3046,9 @@ export class Game implements AiCtx {
           const fx = creep.x + creep.facing * 240
           warnAt(fx, creep.z, 270, 70, 0.8, '#ff7a3a', () => skillHit(creep, 2.4, fx, creep.z, 280))
         }
-      } else if (this.antonPhase === 'creepBroken') {
+      } else if (this.antonPhase === 'creepBroken' || (this.antonPhase === 'zombies' && !creep)) {
+        // 克瑞夫在读条期被强杀（护盾期 12% 伤害毕业装可打穿）也要进克拉特阶段，
+        // 此前阶段卡在 zombies、克拉特永久护盾，机制软锁。
         if (!creep) {
           this.antonPhase = 'krat'; this.antonSubT = 7
           if (krat) {
@@ -3085,7 +3119,9 @@ export class Game implements AiCtx {
       const boss = byDef('anton_egale')
       if (!boss) return
       const pillars = this.actors.filter((a) => a.defId === 'anton_pillar' && !a.dead)
-      if (pillars.length && this.antonMechT <= 0) {
+      // 爆发计时只在 pillars 阶段结算：broken 窗口的 antonMechT 是破防倒计时，
+      // 此前窗口结束帧先触发能量爆发真伤、再把窗口拖成 60 秒虚弱。
+      if (pillars.length && this.antonPhase === 'pillars' && this.antonMechT <= 0) {
         this.antonMechT = 60
         this.flash = Math.max(this.flash, 0.6); this.addShake(0.8); audio.explosion(true)
         this.antonPunish(0.4, boss.x, '能量爆发！')
@@ -3102,7 +3138,10 @@ export class Game implements AiCtx {
           boss.x = clamp(boss.x, 150, ROOM_W - 150)
           this.antonSub = ''
           if (!this.antonData.chargeHit) {
+            // 撞墙破防窗口必须真的去盾（此前柱子还在时护盾不摘，窗口只有 0.12×1.35）。
+            this.antonData.pillarT = this.antonMechT
             this.antonPhase = 'broken'; this.antonMechT = 8
+            this.antonShield.delete(boss.id)
             this.antonVuln.set(boss.id, 1.35)
             boss.broken = Math.max(boss.broken, 3)
             this.floatText(boss.x, boss.z, boss.y + boss.height + 30, '撞墙眩晕·破防！', '#ffe14a', 21)
@@ -3114,7 +3153,10 @@ export class Game implements AiCtx {
       } else if (this.antonPhase === 'broken' && this.antonMechT <= 0) {
         this.antonPhase = pillars.length ? 'pillars' : 'free'
         this.antonVuln.delete(boss.id)
-        if (pillars.length) this.antonShield.add(boss.id)
+        if (pillars.length) {
+          this.antonShield.add(boss.id)
+          this.antonMechT = this.antonData.pillarT ?? 60
+        }
       } else if (this.antonSubT <= 0 && boss.broken <= 0) {
         const cycle = (this.antonCount = (this.antonCount + 1) % 3)
         this.antonSubT = 9
@@ -3213,7 +3255,8 @@ export class Game implements AiCtx {
           this.antonWord = words[(words.indexOf(this.antonWord) + 1) % 4]
         }
         const circle = this.antonCircles.find((c) => !c.word && dist2(p.x, p.z, c.x, c.z) < 120)
-        if (circle && this.antonWord) {
+        // 精英/属性阶段不再接受放字：否则残留字印可在属性阶段再召唤精英、阶段回退。
+        if (circle && this.antonWord && this.antonPhase !== 'elite' && this.antonPhase !== 'phase2') {
           circle.word = this.antonWord
           this.floatText(circle.x, circle.z, 110, `放入「${circle.word}」`, '#ffe14a', 19)
           this.antonWord = ''
@@ -3512,7 +3555,9 @@ export class Game implements AiCtx {
       contactCd: 0,
     }
     // 精英随机强化词缀：疾风/吸血/护盾/爆裂（难度越高越常见）。
-    if (def.elite && !def.boss && Math.random() < 0.5 + this.aggression * 0.18) {
+    // 安图恩机制精英不吃随机词缀：吸血克瑞夫/护盾传送柱会让机制计时随机变难，
+    // 玛特伽召唤精英还会把词缀藏在改名之后（实测 60 只机制精英 54 只带词缀）。
+    if (def.elite && !def.boss && !def.id.startsWith('anton_') && Math.random() < 0.5 + this.aggression * 0.18) {
       const affixes = [
         { id: 'swift', label: '疾风' },
         { id: 'vampiric', label: '吸血' },
@@ -3719,14 +3764,12 @@ export class Game implements AiCtx {
       if (e.broken > 0) dmg *= 1.5
       amount = Math.max(1, Math.round(dmg))
     }
-    // 玛特伽锁血段：打字/精英阶段不能打穿锁血线，必须杀精英破防逐段解除。
-    if (e.defId === 'anton_matega' && (this.antonPhase === 'shield' || this.antonPhase === 'elite')) {
-      const floor = Math.round(e.maxHp * this.antonLock)
-      if (e.hp - amount < floor) amount = Math.max(0, e.hp - floor)
-    }
+    // 玛特伽锁血段：逐段解除，破防窗口也只能打到下一段下限。
+    const lockFloor = this.mategaFloor(e)
+    if (lockFloor > 0 && e.hp - amount < lockFloor) amount = Math.max(0, e.hp - lockFloor)
     e.hp -= amount
     if (this.session) this.session.dmgDealt += amount
-    // 玛特伽反伤罩：护盾期强行攻击反伤（0.5 秒内冷，单次上限 8% 最大生命真伤）。
+    // 玛特伽反伤罩：护盾期强行攻击反伤（0.5 秒内冷，单次上限 10% 最大生命真伤）。
     if (e.defId === 'anton_matega' && this.antonShield.has(e.id) && amount > 0 && this.time - (this.antonData.reflectAt ?? -9) > 0.5) {
       this.antonData.reflectAt = this.time
       this.floatText(this.player.x, this.player.z, this.player.y + 84, '反伤罩！', '#7ee7ff', 15)
@@ -4099,13 +4142,17 @@ export class Game implements AiCtx {
       } else if (e.defId === 'anton_pillar' && this.antonMech === 'energy') {
         const boss = this.actors.find((a) => a.defId === 'anton_egale' && !a.dead)
         if (boss) {
-          const cut = Math.round(boss.maxHp * 0.13)
+          // 每根按原始血量 -13%（三根共 -39%，剩 61% 与文案一致；
+          // 此前按当前 maxHp 复利削减，实际剩 65.9%）。
+          const cut = Math.round((this.antonData.egaleMax0 ?? boss.maxHp) * 0.13)
           boss.maxHp -= cut
           boss.hp = Math.max(1, boss.hp - cut)
           this.floatText(boss.x, boss.z, boss.y + boss.height + 24, '传送柱破坏·厄伽勒血量 -13%', '#ffe14a', 17)
           if (!this.actors.some((a) => a.defId === 'anton_pillar' && !a.dead && a.id !== e.id)) {
             this.antonShield.delete(boss.id)
-            this.antonPhase = 'free'
+            // broken 窗口中拆完最后一根不要覆盖阶段：否则虚弱永不清除（+35% 永久）。
+            // 窗口结束分支会因柱子已空转入 free 并清虚弱。
+            if (this.antonPhase === 'pillars') this.antonPhase = 'free'
             this.say('传送柱全碎！厄伽勒能量护盾解除（血量只剩约 61%）')
           }
         }
