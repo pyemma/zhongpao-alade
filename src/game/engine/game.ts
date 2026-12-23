@@ -46,7 +46,7 @@ import type {
 import { updateEnemyAI, type AiCtx } from './ai'
 import { Input, binds, labelFor } from './input'
 import { renderGame } from './render'
-import { attackPower, nenCastSpeed, nenChargeSpeed, nenHybridBase, priestPower, type Computed } from './stats'
+import { attackPower, elemFactor, nenCastSpeed, nenChargeSpeed, nenHybridBase, priestPower, type Computed } from './stats'
 
 export interface RewardInfo {
   rank: string
@@ -2771,7 +2771,7 @@ export class Game implements AiCtx {
       const orb = this.actors[this.actors.length - 1]
       orb.name = `${d.label}属性球`
       orb.tint = d.color
-      orb.hp = orb.maxHp = 26000
+      orb.hp = orb.maxHp = 36400
       orb.y = 40
       this.antonOrbs.push({ x: d.x, z: d.z, label: d.label, color: d.color, kind: 'element', id: orb.id })
     }
@@ -2793,7 +2793,7 @@ export class Game implements AiCtx {
       const crystal = this.actors[this.actors.length - 1]
       crystal.name = `${c.label}封印水晶`
       crystal.tint = '#ffe14a'
-      crystal.hp = crystal.maxHp = 36000
+      crystal.hp = crystal.maxHp = 50400
       crystal.y = 40
       this.antonOrbs.push({ x: c.x, z: c.z, label: c.label, color: '#ffe14a', kind: 'crystal', id: crystal.id })
     }
@@ -2935,7 +2935,7 @@ export class Game implements AiCtx {
         } else if (!red) {
           this.spawnEnemy('anton_orb', boss.x + boss.facing * 150, boss.z)
           const actor = this.actors[this.actors.length - 1]
-          actor.name = '红球'; actor.tint = '#ff3a3a'; actor.hp = actor.maxHp = 18000; actor.y = 40
+          actor.name = '红球'; actor.tint = '#ff3a3a'; actor.hp = actor.maxHp = 25200; actor.y = 40
           this.antonOrbs.push({ x: actor.x, z: actor.z, label: '红球', color: '#ff5a3a', kind: 'red', id: actor.id })
           this.antonData.redT = 6
           this.say('吞噬魔吐出红球！6 秒内打爆它，否则黑雾爆炸')
@@ -2976,7 +2976,7 @@ export class Game implements AiCtx {
             for (const [x, z] of [[260, 80], [260, 240], [1840, 80], [1840, 240]] as const) {
               this.spawnEnemy('anton_orb', x, z)
               const actor = this.actors[this.actors.length - 1]
-              actor.name = '血球'; actor.tint = '#ff3a5a'; actor.hp = actor.maxHp = 20000; actor.y = 40
+              actor.name = '血球'; actor.tint = '#ff3a5a'; actor.hp = actor.maxHp = 28000; actor.y = 40
               this.antonOrbs.push({ x, z, label: '血球', color: '#ff5a7a', kind: 'blood', id: actor.id })
             }
             this.say('四颗血球！打碎一颗并躲进那个角落，其余爆炸')
@@ -3077,7 +3077,7 @@ export class Game implements AiCtx {
           this.antonData.cageDone = 1
           this.spawnEnemy('anton_orb', p.x, p.z)
           const actor = this.actors[this.actors.length - 1]
-          actor.name = '闪电能量球'; actor.tint = '#7ee7ff'; actor.hp = actor.maxHp = 16000; actor.y = 50
+          actor.name = '闪电能量球'; actor.tint = '#7ee7ff'; actor.hp = actor.maxHp = 22400; actor.y = 50
           this.antonOrbs.push({ x: p.x, z: p.z, label: '能量球', color: '#7ee7ff', kind: 'cage', id: actor.id })
           this.say('闪电牢笼！能量球飞向克拉特，打碎它防他回血')
           audio.warn()
@@ -3491,7 +3491,12 @@ export class Game implements AiCtx {
     // 怪物血量（再乘难度）：用户 2026-12-21 要求全体 ×10——普通 ×22、精英 ×25、
     // Boss ×26（原 ×2.2/2.5/2.6 的十倍）；安图恩机制怪 ×12.5（挑战性重做上调）。
     const tierHp = def.id.startsWith('anton_') ? 12.5 : def.boss ? 26 : def.elite ? 25 : 22
-    const hpMul = (this.diff?.hp ?? 1) * tierHp * (def.boss ? 1 : 1 + this.roomIndex * 0.08)
+    // 装备四池上线同步抬怪血（2026-12-23）：毕业总增益 ×1.8–2.2，
+    // 普通副本按难度 +30%/+40%/+50%（低难度玩家四池未成型，抬幅克制）；
+    // 安图恩机制怪 +35% 单独校准——破防窗口击杀时间略快于改版前但锁血/阶段
+    // 机制仍强制走流程，不会被一窗打穿，也不会变成打不完。
+    const poolHp = this.dungeonId === 'anton' ? 1.35 : [1.3, 1.4, 1.5][Math.max(0, Math.min(2, this.aggression))]
+    const hpMul = (this.diff?.hp ?? 1) * tierHp * poolHp * (def.boss ? 1 : 1 + this.roomIndex * 0.08)
     // 安图恩伤害大幅提升（2026-12-22 用户反馈不痛不痒）：原 atkMul 仅 ×2.27，
     // 毕业装（约6200血/410防）被精英普攻只掉约1%。机制精英/Boss 改 ×12
     // （普攻约9%血、AI技能1.25-1.65倍约12-15%、机制技能2.2-3倍约22-30%），
@@ -3688,6 +3693,9 @@ export class Game implements AiCtx {
       // 中央乘区：套装全部伤害 + 等级里程碑全部伤害（覆盖普攻/念力环绕等全部 coeff 命中；
       // skillAtk 在下方只覆盖非普攻。proc 追加为 amount 百分比，已间接继承里程碑，不重复乘）。
       dmg *= mods.infinityDmg * mods.voidDmg * mods.epicDmg * mods.antonDmg * mods.levelDmg
+      // 装备四池：黄字（伤害增加，加算池）与属强（递减曲线）异类乘算；
+      // 爆伤在下方暴击倍率里（1.5+critDmg），白字在主伤害结算后独立跳字。
+      dmg *= (1 + s.dmgUp) * elemFactor(profile.classId, spec.element, s.elem)
       // 荒古魔能释放期间技能伤害再 +20%。
       if (this.magicReleaseT > 0 && !spec.basic) dmg *= 1.2
       // 安图恩机制护盾/虚弱窗口：护盾中几乎免伤，破防窗口增伤。
@@ -3769,6 +3777,23 @@ export class Game implements AiCtx {
     if (lockFloor > 0 && e.hp - amount < lockFloor) amount = Math.max(0, e.hp - lockFloor)
     e.hp -= amount
     if (this.session) this.session.dmgDealt += amount
+    // 白字（附加伤害）：每次 coeff 命中按主伤害百分比独立结算、单独跳白色小字。
+    // 双破双暴：白字可独立破招（×1.25）与独立暴击（固定 ×1.5，不吃爆伤池），
+    // 与主伤害的破招/暴击互不影响。proc 追加（flat）不再触发白字，防递归膨胀；
+    // 玛特伽锁血段同样钳制白字，不能靠白字烧穿锁血线。
+    if (!spec.flat && spec.proc !== false && s.addDmg > 0 && amount > 0 && e.hp > 0) {
+      let white = amount * s.addDmg
+      let whiteTag = ''
+      if (e.telegraph > 0 && !(e.superArmor && e.broken <= 0)) { white *= 1.25; whiteTag = '破招 ' }
+      if (!spec.noCrit && Math.random() < clamp(s.critRate, 0, 0.75)) { white *= 1.5; whiteTag += '暴击 ' }
+      if (lockFloor > 0) white = Math.min(white, Math.max(0, e.hp - lockFloor))
+      const whiteAmt = Math.round(white)
+      if (whiteAmt > 0) {
+        e.hp -= whiteAmt
+        if (this.session) this.session.dmgDealt += whiteAmt
+        this.floatText(e.x + rand(10, 26), e.z, e.y + e.height - 6, `${whiteTag}${whiteAmt}`, '#ffffff', whiteTag ? 13 : 11)
+      }
+    }
     // 玛特伽反伤罩：护盾期强行攻击反伤（0.5 秒内冷，单次上限 10% 最大生命真伤）。
     if (e.defId === 'anton_matega' && this.antonShield.has(e.id) && amount > 0 && this.time - (this.antonData.reflectAt ?? -9) > 0.5) {
       this.antonData.reflectAt = this.time

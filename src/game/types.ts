@@ -13,6 +13,9 @@ export type StatKey =
   | 'moveSpeed'
   | 'cdr'
   | 'skillAtk'
+  | 'addDmg'
+  | 'dmgUp'
+  | 'elem'
   | 'hp'
   | 'mp'
   | 'defense'
@@ -53,6 +56,12 @@ export interface StatBlock {
   moveSpeed: number
   cdr: number
   skillAtk: number
+  /** 附加伤害（白字）：命中后按主伤害百分比独立跳小字，同类加算。 */
+  addDmg: number
+  /** 伤害增加（黄字）：并入主伤害的加算池，与白字/爆伤/属强异类乘算。 */
+  dmgUp: number
+  /** 属性强化（属强，点数）：收益递减，增益 = elem/(220+elem)。 */
+  elem: number
   hp: number
   mp: number
   defense: number
@@ -457,17 +466,20 @@ export const STAT_LABEL: Record<StatKey, string> = {
   intel: '智力',
   patk: '物理攻击',
   critRate: '暴击率',
-  critDmg: '暴击伤害',
+  critDmg: '暴击伤害增加',
   atkSpeed: '攻击速度',
   moveSpeed: '移动速度',
   cdr: '冷却缩减',
   skillAtk: '技能攻击力',
+  addDmg: '附加伤害',
+  dmgUp: '伤害增加',
+  elem: '属性强化',
   hp: '生命值',
   mp: '魔力值',
   defense: '防御',
 }
 
-export const PCT_STATS: StatKey[] = ['critRate', 'critDmg', 'atkSpeed', 'moveSpeed', 'cdr', 'skillAtk']
+export const PCT_STATS: StatKey[] = ['critRate', 'critDmg', 'atkSpeed', 'moveSpeed', 'cdr', 'skillAtk', 'addDmg', 'dmgUp']
 
 export const SLOT_ORDER: EquipSlot[] = ['weapon', 'shoulder', 'top', 'bottom', 'belt', 'shoes', 'bracelet', 'necklace', 'ring', 'sub']
 
@@ -482,6 +494,9 @@ export function emptyStats(): StatBlock {
     moveSpeed: 0,
     cdr: 0,
     skillAtk: 0,
+    addDmg: 0,
+    dmgUp: 0,
+    elem: 0,
     hp: 0,
     mp: 0,
     defense: 0,

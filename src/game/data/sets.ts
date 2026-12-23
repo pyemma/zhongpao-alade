@@ -228,9 +228,9 @@ export const SETS: SetDef[] = [
   // 「核心技能强化 + 条件触发形态」模式（光之兵刃强化、重火器改良、祝福强化、低血爆发），文案原创。
   {
     id: 'epic_nen', classId: 'nen', name: '百花凌光', epic: true,
-    two: '2件套：智力 +30，技能攻击力 +5%。',
+    two: '2件套：智力 +30，技能攻击力 +5%，伤害增加 +3%（黄字）。',
     three: '3件套：光之兵刃/风之气息开启时伤害额外 +8%，蓄力速度 +25%（更快蓄满攒三花）。',
-    five: '5件套：全部伤害 +10%。满蓄释放时展开「念气罩」护盾（12% 生命），二觉消耗三花时每朵额外 +10% 伤害。',
+    five: '5件套：全部伤害 +10%，附加伤害 +4%（白字）。满蓄释放时展开「念气罩」护盾（12% 生命），二觉消耗三花时每朵额外 +10% 伤害。',
     pieces: [
       { setId: 'epic_nen', classId: 'nen', slot: 'shoulder', name: '百花凌光·念气护肩', rarity: 'epic', flavor: '护肩上的念纹会在蓄力时一朵朵亮起。', base: { hp: 150, defense: 16, intel: 26 }, special: 'charge_boost' },
       { setId: 'epic_nen', classId: 'nen', slot: 'top', name: '百花凌光·白金念袍', rarity: 'epic', flavor: '袍面绣着百花，念气过处花开。', base: { hp: 260, defense: 26, intel: 44 }, special: 'holy_shield' },
@@ -241,9 +241,9 @@ export const SETS: SetDef[] = [
   },
   {
     id: 'epic_launcher', classId: 'launcher', name: '惊雷重火', epic: true,
-    two: '2件套：力量 +30，技能攻击力 +5%。',
+    two: '2件套：力量 +30，技能攻击力 +5%，伤害增加 +3%（黄字）。',
     three: '3件套：重火器技能攻击力 +12%，重火器冷却 -10%。',
-    five: '5件套：全部伤害 +10%。重火器命中时召唤追踪导弹追加爆炸（45% 伤害，4 秒内冷）。',
+    five: '5件套：全部伤害 +10%，附加伤害 +4%（白字）。重火器命中时召唤追踪导弹追加爆炸（45% 伤害，4 秒内冷）。',
     pieces: [
       { setId: 'epic_launcher', classId: 'launcher', slot: 'shoulder', name: '惊雷重火·弹链肩甲', rarity: 'epic', flavor: '肩甲上缠着一整条备用弹链。', base: { hp: 170, defense: 20, str: 26 }, special: 'micro_missiles' },
       { setId: 'epic_launcher', classId: 'launcher', slot: 'top', name: '惊雷重火·天界军装', rarity: 'epic', flavor: '天界军工的最高规格，防弹只是附带。', base: { hp: 280, defense: 30, str: 44 }, special: 'low_hp_sa' },
@@ -254,9 +254,9 @@ export const SETS: SetDef[] = [
   },
   {
     id: 'epic_priest', classId: 'priest', name: '圣光裁决', epic: true,
-    two: '2件套：智力 +30，技能攻击力 +5%。',
+    two: '2件套：智力 +30，技能攻击力 +5%，伤害增加 +3%（黄字）。',
     three: '3件套：治疗量 +20%，守护徽章护盾量 +30%，荣誉祝福期间伤害 +8%。',
-    five: '5件套：全部伤害 +10%。圣光技能命中时降下裁决光柱追加伤害并获得护盾（3 秒内冷）。',
+    five: '5件套：全部伤害 +10%，附加伤害 +4%（白字）。圣光技能命中时降下裁决光柱追加伤害并获得护盾（3 秒内冷）。',
     pieces: [
       { setId: 'epic_priest', classId: 'priest', slot: 'shoulder', name: '圣光裁决·白银肩甲', rarity: 'epic', flavor: '肩甲上的十字会在祈祷时发热。', base: { hp: 180, defense: 22, intel: 26 }, special: 'holy_shield' },
       { setId: 'epic_priest', classId: 'priest', slot: 'top', name: '圣光裁决·圣光胸甲', rarity: 'epic', flavor: '胸口的光核是整套铠甲的心脏。', base: { hp: 300, defense: 32, intel: 44 }, special: 'thorns' },
@@ -267,9 +267,9 @@ export const SETS: SetDef[] = [
   },
   {
     id: 'epic_berserker', classId: 'berserker', name: '血怒誓约', epic: true,
-    two: '2件套：力量 +30，技能攻击力 +5%。',
+    two: '2件套：力量 +30，技能攻击力 +5%，伤害增加 +3%（黄字）。',
     three: '3件套：血气技能伤害 +12%，攻击命中吸血 +2%。',
-    five: '5件套：全部伤害 +10%。生命低于 50% 时技能命中引发血爆追加伤害并吸血（3 秒内冷），暴走/狂暴之力持续 +20%。',
+    five: '5件套：全部伤害 +10%，附加伤害 +4%（白字）。生命低于 50% 时技能命中引发血爆追加伤害并吸血（3 秒内冷），暴走/狂暴之力持续 +20%。',
     pieces: [
       { setId: 'epic_berserker', classId: 'berserker', slot: 'shoulder', name: '血怒誓约·鬼神肩甲', rarity: 'epic', flavor: '肩甲上的鬼面会随怒气睁眼。', base: { hp: 180, defense: 18, str: 28 }, special: 'blood_drain' },
       { setId: 'epic_berserker', classId: 'berserker', slot: 'top', name: '血怒誓约·敞怀血甲', rarity: 'epic', flavor: '甲胄敞着怀，伤口就是誓约的签名。', base: { hp: 290, defense: 26, str: 46 }, special: 'low_hp_sa' },
