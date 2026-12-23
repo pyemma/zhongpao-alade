@@ -11,6 +11,8 @@ import { SLOT_ORDER } from './types'
 export interface Settings {
   volume: number
   muted: boolean
+  musicVolume: number
+  musicMuted: boolean
   wasd: boolean
   autoPickup: boolean
   shake: boolean
@@ -49,7 +51,7 @@ function emptyEquip(): Record<EquipSlot, Item | null> {
 }
 
 function defaultSettings(): Settings {
-  return { volume: 0.7, muted: false, wasd: false, autoPickup: false, shake: true }
+  return { volume: 0.7, muted: false, musicVolume: 0.55, musicMuted: false, wasd: false, autoPickup: false, shake: true }
 }
 
 export class Profile {
