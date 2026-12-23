@@ -236,8 +236,17 @@ export class Game implements AiCtx {
   antonPhase = ''
   antonShield = new Set<number>()
   antonVuln = new Map<number, number>()
-  antonOrbs: { x: number; z: number }[] = []
+  antonOrbs: { x: number; z: number; label: string; color: string; kind: string; id: number }[] = []
   antonSafe: { x: number; z: number; r: number } | null = null
+  /** 原版机制子状态：子阶段/子计时/循环计数/玛特伽字/锁血段/杂项数据/光阵字阵龟壳圈 */
+  antonSub = ''
+  antonSubT = 0
+  antonCount = 0
+  antonWord = ''
+  antonWordT = 0
+  antonLock = 0.75
+  antonData: Record<string, number> = {}
+  antonCircles: { x: number; z: number; word: string; label: string }[] = []
   /** 荒古武器魔能：0-100 充能，充满自动释放 12 秒。 */
   magicEnergy = 0
   magicReleaseT = 0
@@ -388,6 +397,9 @@ export class Game implements AiCtx {
     this.antonVuln = new Map()
     this.antonOrbs = []
     this.antonSafe = null
+    this.antonSub = ''; this.antonSubT = 0; this.antonCount = 0
+    this.antonWord = ''; this.antonWordT = 0; this.antonLock = 0.75
+    this.antonData = {}; this.antonCircles = []
     this.magicEnergy = 0
     this.magicReleaseT = 0
     this.magicIcd = 0
@@ -417,7 +429,7 @@ export class Game implements AiCtx {
     this.enterRoom(0)
     this.say(
       dungeon.id === 'anton'
-        ? '安图恩攻坚战：七个机制房，3 枚复活币。黑雾之源先吃四角属性球破吞噬魔护甲！'
+        ? '安图恩攻坚战：七个机制房，3 枚复活币。黑雾之源打碎三颗属性球，留一颗给吞噬魔吃破防！'
         : this.isPriest()
         ? '先开天籁之音、荣誉祝福和守护徽章，再用圣光十字、圣光球和正义审判清场。'
         : this.isBerserker()
@@ -702,12 +714,12 @@ export class Game implements AiCtx {
     }
   }
 
-  hurtPlayer(amount: number, fromX: number): void {
+  hurtPlayer(amount: number, fromX: number, trueDamage = false): void {
     const p = this.player
     // 通关结算已触发后不再受伤：残留红圈/机制爆炸不能把胜利打成死亡屏。
     if (!p || p.dead || p.invuln > 0 || this.phase !== 'dungeon' || this.victoryStarted) return
     const defense = this.computed.stats.defense + (this.blessT > 0 ? HOLY.bless.defense : 0)
-    let dmg = amount * (100 / (100 + defense))
+    let dmg = trueDamage ? amount : amount * (100 / (100 + defense))
     if (this.computed.mods.affixes.has('low_hp_sa') && p.hp < p.maxHp * AFFIX_NUM.lowHp) dmg *= 1 - AFFIX_NUM.lowDr
     if (this.fortT > 0) dmg *= HOLY.fort.dr
     if (this.deathT > 0) dmg *= 0.55
@@ -2525,7 +2537,7 @@ export class Game implements AiCtx {
   private updateRoom(dt: number): void {
     if (this.phase !== 'dungeon' || this.player.dead) return
     this.updateAntonMech(dt)
-    const alive = this.actors.some((a) => a.team === 'enemy' && !a.dead)
+    const alive = this.actors.some((a) => a.team === 'enemy' && !a.dead && a.defId !== 'anton_orb' && a.id !== (this.antonData.cloneId ?? -1))
     if (this.riftState === 'inside') {
       this.riftT -= dt
       if (!alive) {
@@ -2662,11 +2674,19 @@ export class Game implements AiCtx {
     this.initAntonMech(room.mech)
   }
 
-  /** 安图恩机制房初始化：护盾目标/属性球/计时与预警文案。 */
+  /** 安图恩机制房初始化（按 86 版旧攻略原版机制单人化）。 */
   private initAntonMech(mech?: string): void {
     this.antonMechT = 0
     this.antonMech = this.dungeonId === 'anton' ? (mech ?? '') : ''
     this.antonPhase = ''
+    this.antonSub = ''
+    this.antonSubT = 0
+    this.antonCount = 0
+    this.antonWord = ''
+    this.antonWordT = 0
+    this.antonLock = 0.75
+    this.antonData = {}
+    this.antonCircles = []
     this.antonShield = new Set()
     this.antonVuln = new Map()
     this.antonOrbs = []
@@ -2676,198 +2696,653 @@ export class Game implements AiCtx {
     if (mech === 'devour') {
       const boss = byDef('anton_devour')
       if (boss) this.antonShield.add(boss.id)
-      this.antonOrbs = [
-        { x: 170, z: 66 }, { x: 170, z: 248 }, { x: 1780, z: 66 }, { x: 1780, z: 248 },
-      ]
-      this.say('吞噬魔超级护甲中！吃掉四角任意一颗属性球破防，窗口内全力输出')
+      this.antonPhase = 'orbs'
+      this.antonMechT = 16
+      this.antonSubT = 9
+      this.spawnAntonOrbs()
+      this.say('吞噬魔超级护甲！打碎三颗属性球，只留一颗让他吃掉破防（他会走向最近的球）')
     } else if (mech === 'tremor') {
-      this.antonMechT = 7
-      this.say('震颤的大地：黑球周期爆发，绿圈是安全区，提前站进去！')
-    } else if (mech === 'gate') {
-      const krat = byDef('anton_krat')
-      if (krat) this.antonShield.add(krat.id)
-      this.say('守门将克拉特护盾中！先击杀火焰之克瑞夫破盾')
-    } else if (mech === 'energy') {
-      this.antonMechT = 45
-      this.say('能量阻截战：45 秒内击碎全部能量传送柱，否则能量爆发！')
-    } else if (mech === 'hatch') {
+      this.antonPhase = 'fight'
       this.antonMechT = 9
-      this.say('孵化场：卵柱周期孵化熔火小鬼，优先击碎卵柱！')
+      this.antonSubT = 5
+      this.say('毁灭之塔伊奥利：闪光变白时背对他；血球出现打碎一颗躲进那个角落！')
+    } else if (mech === 'gate') {
+      const creep = byDef('anton_creef')
+      const krat = byDef('anton_krat')
+      if (creep) this.antonShield.add(creep.id)
+      if (krat) this.antonShield.add(krat.id)
+      this.antonPhase = 'zombies'
+      this.antonMechT = 34
+      this.antonCircles = [
+        { x: 420, z: 150, word: '', label: '左光阵' },
+        { x: 1680, z: 150, word: '', label: '右光阵' },
+      ]
+      this.spawnGateCrystals()
+      this.say('火焰之克瑞夫无敌读条中！打碎左右光阵的封印水晶点亮双阵他才破防（无需搬运，僵尸只是干扰）；克拉特在后方守门')
+    } else if (mech === 'energy') {
+      const boss = byDef('anton_egale')
+      if (boss) this.antonShield.add(boss.id)
+      this.antonPhase = 'pillars'
+      this.antonMechT = 60
+      this.antonSubT = 8
+      this.say('吞噬之厄伽勒被能量护盾保护！击碎传送柱削他的血（每根 -13%），小心他的抱摔与冲锋撞墙')
+    } else if (mech === 'hatch') {
+      const worm = byDef('anton_worm')
+      if (worm) this.antonShield.add(worm.id)
+      this.antonPhase = 'stalk'
+      this.antonMechT = 7
+      this.say('熔岩虫无敌！先杀熔岩巨龟留龟壳掩体（场景物，无需搬运），再站到龟壳后引他冲锋撞壳破防')
     } else if (mech === 'matega') {
       const boss = byDef('anton_matega')
       if (boss) this.antonShield.add(boss.id)
-      this.antonMechT = 8
       this.antonPhase = 'shield'
-      this.say('玛特伽罩子护盾中（几乎免伤）！等他出拳破罩的窗口再全力输出')
+      this.antonMechT = 6
+      this.antonCircles = [600, 1050, 1500].map((x) => ({ x, z: 150, word: '', label: '字阵' }))
+      this.say('玛特伽反伤罩！他出拳瞬间打中他得字印（金土血风轮换，字印在身上），站进三个字阵自动放入同字召精英，杀精英破防')
     } else if (mech === 'heart') {
       this.antonMechT = 10
       this.antonPhase = 'weak'
+      this.antonSubT = 6
       const boss = byDef('anton_heart')
       if (boss) this.antonVuln.set(boss.id, 1.3)
-      this.say('安图恩的心脏弱点暴露中！熔岩预警时躲开红圈')
+      this.say('安图恩的心脏弱点暴露中！熔岩甲壳期躲红圈与脉冲')
     }
   }
 
-  /** 安图恩机制驱动（updateRoom 每帧调用，单人可解：走位/时机/转火）。 */
+  /** 四角属性球（火冰光暗）：可攻击打碎，吞噬魔吃掉最后一颗破防。 */
+  private spawnAntonOrbs(): void {
+    const defs = [
+      { x: 220, z: 70, label: '火', color: '#ff7a3a' },
+      { x: 220, z: 240, label: '冰', color: '#7ee7ff' },
+      { x: 1880, z: 70, label: '光', color: '#ffe14a' },
+      { x: 1880, z: 240, label: '暗', color: '#c99aff' },
+    ]
+    for (const d of defs) {
+      this.spawnEnemy('anton_orb', d.x, d.z)
+      const orb = this.actors[this.actors.length - 1]
+      orb.name = `${d.label}属性球`
+      orb.tint = d.color
+      orb.hp = orb.maxHp = 26000
+      orb.y = 40
+      this.antonOrbs.push({ x: d.x, z: d.z, label: d.label, color: d.color, kind: 'element', id: orb.id })
+    }
+  }
+
+  /**
+   * 擎天光阵封印水晶（替代原版搬僵尸进光阵）：左右光阵各一颗，
+   * 用普通攻击/技能打碎即点亮对应光阵，无需搬运/抓取/投掷。
+   * 僵尸只作干扰清场，不再是点亮条件。
+   */
+  private spawnGateCrystals(): void {
+    // 先清掉上一轮残留水晶，避免重置时重复生成。
+    const stale = new Set(this.antonOrbs.filter((o) => o.kind === 'crystal').map((o) => o.id))
+    if (stale.size) this.actors = this.actors.filter((a) => !stale.has(a.id))
+    this.antonOrbs = this.antonOrbs.filter((o) => o.kind !== 'crystal')
+    for (const c of this.antonCircles) {
+      if (c.word === 'lit') continue
+      this.spawnEnemy('anton_orb', c.x, c.z)
+      const crystal = this.actors[this.actors.length - 1]
+      crystal.name = `${c.label}封印水晶`
+      crystal.tint = '#ffe14a'
+      crystal.hp = crystal.maxHp = 36000
+      crystal.y = 40
+      this.antonOrbs.push({ x: c.x, z: c.z, label: c.label, color: '#ffe14a', kind: 'crystal', id: crystal.id })
+    }
+  }
+
+  /** 机制惩罚真伤：按最大生命百分比结算（防御不减免，无敌帧可躲）。 */
+  private antonPunish(pct: number, fromX: number, label: string): void {
+    const p = this.player
+    this.floatText(p.x, p.z, p.y + 96, label, '#ff5a3a', 20)
+    this.hurtPlayer(Math.round(p.maxHp * pct), fromX, true)
+  }
+
+  /**
+   * 安图恩机制驱动（updateRoom 每帧调用）。按 86 版旧攻略原版机制单人化：
+   * 黑雾吃球 / 震颤闪光+血球+黑洞 / 擎天打碎光阵水晶+凝视+闪电牢笼 / 能量拆柱+骗抱+撞墙 /
+   * 孵化熔岩虫撞龟壳 / 火山打字金土血风+反伤罩+锁血段 / 心脏弱点窗口。
+   * 必须走机制：护盾期几乎免伤，惩罚真伤 35–50%，精英技能 atk×2.2–3。
+   */
   private updateAntonMech(dt: number): void {
     if (this.dungeonId !== 'anton') return
     const mech = this.route[this.roomIndex]?.mech
     if (!mech) return
-    // 房间已清完（传送门开启/通关结算中）：机制停转，清掉安全区与属性球，
-    // 否则震颤黑球会在清房后继续爆炸伤人甚至耗掉复活币。
-    if (!this.actors.some((a) => a.team === 'enemy' && !a.dead)) {
+    if (!this.actors.some((a) => a.team === 'enemy' && !a.dead && a.defId !== 'anton_orb')) {
       this.antonSafe = null
       this.antonOrbs = []
+      this.antonWord = ''
       return
     }
     const p = this.player
     const byDef = (id: string) => this.actors.find((a) => a.defId === id && !a.dead)
+    const byId = (id: number) => this.actors.find((a) => a.id === id && !a.dead)
     if (this.antonMechT > 0) this.antonMechT -= dt
+    if (this.antonSubT > 0) this.antonSubT -= dt
+    this.antonOrbs = this.antonOrbs.filter((o) => byId(o.id))
+    const warnAt = (x: number, z: number, rx: number, rz: number, delay: number, color: string, onFire: () => void) =>
+      this.warn({ x, z, rx, rz, delay, followPlayer: false, followId: 0, color, onFire })
+    const skillHit = (boss: Actor, coeff: number, x: number, z: number, r: number) => {
+      if (p.y < 60 && dist2(p.x, p.z, x, z) < r) this.hurtPlayer(Math.round(boss.atk * coeff), boss.x)
+    }
+
     if (mech === 'devour') {
       const boss = byDef('anton_devour')
       if (!boss) { this.antonOrbs = []; return }
-      if (this.antonShield.has(boss.id)) {
-        // 吃属性球破防：走近任意一颗。
-        const orb = this.antonOrbs.find((o) => dist2(o.x, o.z, p.x, p.z) < 78)
-        if (orb) {
-          this.antonShield.delete(boss.id)
-          this.antonVuln.set(boss.id, 1.25)
-          this.antonOrbs = []
-          this.antonMechT = 12
-          this.floatText(boss.x, boss.z, boss.y + boss.height + 30, '破防！', '#ffe14a', 22)
-          this.say('吞噬魔破防！12 秒输出窗口，伤害 +25%')
-          audio.break()
+      const orbs = this.antonOrbs.filter((o) => o.kind === 'element' && byId(o.id))
+      // 红球（原版：近身触发，限时不打爆黑雾蔓延全屏爆炸）
+      const red = this.antonOrbs.find((o) => o.kind === 'red')
+      if (red && !byId(red.id)) this.antonOrbs = this.antonOrbs.filter((o) => o !== red)
+      else if (red && (this.antonData.redT = (this.antonData.redT ?? 6) - dt) <= 0) {
+        const actor = byId(red.id)
+        if (actor) this.killEnemy(actor)
+        this.antonOrbs = this.antonOrbs.filter((o) => o !== red)
+        this.flash = Math.max(this.flash, 0.6); this.addShake(0.8); audio.explosion(true)
+        this.antonPunish(0.45, boss.x, '红球爆炸·黑雾蔓延！')
+      }
+      if (this.antonPhase === 'orbs') {
+        // 8 秒后吞噬魔走向最近的属性球准备吃球：玩家要先打碎其余三颗。
+        if (this.antonMechT <= 8 && orbs.length) {
+          const target = orbs.reduce((a, b) => (dist2(a.x, a.z, boss.x, boss.z) < dist2(b.x, b.z, boss.x, boss.z) ? a : b))
+          const d = dist2(target.x, target.z, boss.x, boss.z) || 1
+          boss.x += ((target.x - boss.x) / d) * 150 * dt
+          boss.z += ((target.z - boss.z) / d) * 150 * dt
+          boss.facing = target.x >= boss.x ? 1 : -1
+          if (d < 84) {
+            const actor = byId(target.id)
+            if (actor) this.killEnemy(actor)
+            this.antonOrbs = this.antonOrbs.filter((o) => o.id !== target.id)
+            if (orbs.length === 1) {
+              this.antonPhase = 'broken'
+              this.antonMechT = 12
+              this.antonShield.delete(boss.id)
+              this.antonVuln.set(boss.id, 1.35)
+              this.floatText(boss.x, boss.z, boss.y + boss.height + 30, `吃下${target.label}球·破防！`, '#ffe14a', 22)
+              this.say(`吞噬魔吃下${target.label}属性球，${target.label}抗 -1500！12 秒全力输出`)
+              audio.break()
+            } else {
+              boss.hp = Math.min(boss.maxHp, boss.hp + boss.maxHp * 0.04)
+              this.say(`吞噬魔吃错球回血了！先打碎三颗，只留一颗给他吃`)
+              for (const o of orbs) { const a = byId(o.id); if (a && o.id !== target.id) this.killEnemy(a) }
+              this.antonOrbs = this.antonOrbs.filter((o) => o.kind !== 'element')
+              this.spawnAntonOrbs()
+              this.antonMechT = 16
+            }
+          }
         }
-      } else if (this.antonMechT <= 0) {
+        if (!orbs.length && this.antonPhase === 'orbs') {
+          // 四颗全打碎：重新刷球并喷火惩罚拖延。
+          this.spawnAntonOrbs()
+          this.antonMechT = 16
+          this.say('属性球全碎了！留一颗给吞噬魔吃才能破防')
+        }
+      } else if (this.antonPhase === 'broken' && this.antonMechT <= 0) {
+        this.antonPhase = 'orbs'
+        this.antonMechT = 16
         this.antonShield.add(boss.id)
         this.antonVuln.delete(boss.id)
-        this.antonOrbs = [
-          { x: 170, z: 66 }, { x: 170, z: 248 }, { x: 1780, z: 66 }, { x: 1780, z: 248 },
-        ]
-        this.say('吞噬魔重新披上超级护甲，再吃一颗属性球！')
+        this.spawnAntonOrbs()
+        this.say('吞噬魔恢复超级护甲，再打碎三颗属性球！')
+      }
+      // 精英技能循环：喷火 / 旋风吸人 / 暴走火车 / 红球
+      if (this.antonSubT <= 0 && boss.broken <= 0) {
+        const cycle = (this.antonCount = (this.antonCount + 1) % 4)
+        this.antonSubT = 9
+        if (cycle === 0) {
+          const fx = boss.x + boss.facing * 230
+          this.floatText(boss.x, boss.z, boss.y + boss.height + 24, '喷火！', '#ff9a5a', 18)
+          warnAt(fx, boss.z, 250, 84, 0.85, '#ff7a3a', () => skillHit(boss, 2.6, fx, boss.z, 260))
+        } else if (cycle === 1) {
+          this.antonSub = 'vortex'; this.antonData.vortexT = 2.6
+          this.say('吞噬魔旋风吸人！跑开或站他背后，吸到中心扣半血')
+        } else if (cycle === 2) {
+          const dir = p.x >= boss.x ? 1 : -1
+          this.floatText(boss.x, boss.z, boss.y + boss.height + 24, '暴走火车！', '#ff9a5a', 18)
+          warnAt(boss.x + dir * 420, boss.z, 460, 62, 0.8, '#ff5a3a', () => {
+            boss.x = clamp(boss.x + dir * 620, 120, ROOM_W - 120)
+            skillHit(boss, 2.3, boss.x, boss.z, 190)
+          })
+        } else if (!red) {
+          this.spawnEnemy('anton_orb', boss.x + boss.facing * 150, boss.z)
+          const actor = this.actors[this.actors.length - 1]
+          actor.name = '红球'; actor.tint = '#ff3a3a'; actor.hp = actor.maxHp = 18000; actor.y = 40
+          this.antonOrbs.push({ x: actor.x, z: actor.z, label: '红球', color: '#ff5a3a', kind: 'red', id: actor.id })
+          this.antonData.redT = 6
+          this.say('吞噬魔吐出红球！6 秒内打爆它，否则黑雾爆炸')
+          audio.warn()
+        }
+      }
+      if (this.antonSub === 'vortex') {
+        const d = dist2(p.x, p.z, boss.x, boss.z) || 1
+        if (d < 620 && p.y < 70) { p.x += ((boss.x - p.x) / d) * 330 * dt; p.z += ((boss.z - p.z) / d) * 330 * dt }
+        if ((this.antonData.vortexT -= dt) <= 0) {
+          this.antonSub = ''
+          if (dist2(p.x, p.z, boss.x, boss.z) < 150) {
+            boss.hp = Math.min(boss.maxHp, boss.hp + boss.maxHp * 0.03)
+            this.antonPunish(0.35, boss.x, '被旋风吸住！')
+          }
+        }
       }
     } else if (mech === 'tremor') {
-      if (this.antonMechT <= 0 && !this.antonSafe) {
-        // 黑球爆发：全屏伤害，绿圈安全区（随机位置）。
-        this.antonSafe = { x: 420 + Math.random() * 1100, z: 90 + Math.random() * 140, r: 150 }
-        this.antonMechT = 3.2
-        this.antonPhase = 'safe'
-        this.say('黑球要爆了！快站进绿色安全区！')
-        audio.warn()
-      } else if (this.antonPhase === 'safe' && this.antonMechT <= 0) {
-        const safe = this.antonSafe
-        this.antonSafe = null
-        this.antonPhase = ''
-        this.antonMechT = 11
-        this.flash = Math.max(this.flash, 0.5)
-        this.addShake(0.7)
-        audio.explosion(true)
-        if (safe && dist2(safe.x, safe.z, p.x, p.z) > safe.r) {
-          this.floatText(p.x, p.z, p.y + 90, '黑球爆炸！', '#ff5a3a', 20)
-          this.hurtPlayer(Math.round(p.maxHp * 0.35), safe.x)
-        } else {
-          this.floatText(p.x, p.z, p.y + 90, '安全区躲避成功', '#8dff9a', 16)
+      const boss = byDef('anton_taioli')
+      if (!boss) return
+      const enrage = boss.hp < boss.maxHp * 0.3
+      if (this.antonPhase === 'fight') {
+        if (this.antonSubT <= 0) {
+          this.antonSubT = enrage ? 4.5 : 6.5
+          const fx = boss.x + boss.facing * 300
+          this.floatText(boss.x, boss.z, boss.y + boss.height + 24, '毁灭直拳！', '#ff9a5a', 17)
+          warnAt(fx, boss.z, 330, 56, 0.75, '#ff5a3a', () => skillHit(boss, 2.4, fx, boss.z, 340))
+          if (enrage) warnAt(p.x, p.z, 120, 70, 0.9, '#c99aff', () => skillHit(boss, 2.0, p.x, p.z, 130))
+        }
+        if (this.antonMechT <= 0) {
+          const cycle = (this.antonCount = (this.antonCount + 1) % 3)
+          if (cycle === 0) {
+            this.antonPhase = 'flash'; this.antonMechT = 2.2
+            this.say('塔伊奥利全身变亮！变到最白时背对他，否则眩晕')
+            audio.warn()
+          } else if (cycle === 1) {
+            this.antonPhase = 'blood'; this.antonMechT = 9
+            for (const [x, z] of [[260, 80], [260, 240], [1840, 80], [1840, 240]] as const) {
+              this.spawnEnemy('anton_orb', x, z)
+              const actor = this.actors[this.actors.length - 1]
+              actor.name = '血球'; actor.tint = '#ff3a5a'; actor.hp = actor.maxHp = 20000; actor.y = 40
+              this.antonOrbs.push({ x, z, label: '血球', color: '#ff5a7a', kind: 'blood', id: actor.id })
+            }
+            this.say('四颗血球！打碎一颗并躲进那个角落，其余爆炸')
+            audio.warn()
+          } else {
+            this.antonPhase = 'hole'; this.antonMechT = 3
+            this.say('超级黑暗禁域！黑洞吸人，跑出吸力范围')
+            audio.warn()
+          }
+        }
+      } else if (this.antonPhase === 'flash' && this.antonMechT <= 0) {
+        this.flash = Math.max(this.flash, 0.85)
+        const facingBoss = Math.sign(boss.x - p.x || 1) === p.facing
+        if (facingBoss && p.y < 80) {
+          p.hitstun = Math.max(p.hitstun, 1.1)
+          this.antonPunish(0.2, boss.x, '闪瞎眼·眩晕！')
+        } else this.floatText(p.x, p.z, p.y + 90, '背对躲闪成功', '#8dff9a', 16)
+        this.antonPhase = 'fight'; this.antonMechT = enrage ? 7 : 9
+      } else if (this.antonPhase === 'blood') {
+        const alive = this.antonOrbs.filter((o) => o.kind === 'blood' && byId(o.id))
+        if (this.antonMechT <= 0) {
+          const broken = this.antonOrbs.filter((o) => o.kind === 'blood' && !byId(o.id))
+          for (const o of alive) { const a = byId(o.id); if (a) this.killEnemy(a) }
+          this.flash = Math.max(this.flash, 0.6); this.addShake(0.8); audio.explosion(true)
+          if (!broken.length) {
+            boss.hp = Math.min(boss.maxHp, boss.hp + boss.maxHp * 0.05)
+            this.antonPunish(0.5, boss.x, '血球全屏爆炸！')
+          } else if (!broken.some((o) => dist2(p.x, p.z, o.x, o.z) < 300)) {
+            this.antonPunish(0.5, boss.x, '没躲进血球角落！')
+          } else this.floatText(p.x, p.z, p.y + 90, '血球角落安全', '#8dff9a', 16)
+          this.antonOrbs = this.antonOrbs.filter((o) => o.kind !== 'blood')
+          this.antonPhase = 'fight'; this.antonMechT = enrage ? 7 : 9
+        }
+      } else if (this.antonPhase === 'hole') {
+        const d = dist2(p.x, p.z, boss.x, boss.z) || 1
+        if (d < 700 && p.y < 70) { p.x += ((boss.x - p.x) / d) * 380 * dt; p.z += ((boss.z - p.z) / d) * 380 * dt }
+        if (this.antonMechT <= 0) {
+          if (dist2(p.x, p.z, boss.x, boss.z) < 170) this.antonPunish(0.4, boss.x, '被黑洞吞没！')
+          this.antonPhase = 'fight'; this.antonMechT = enrage ? 7 : 9
         }
       }
     } else if (mech === 'gate') {
+      const creep = byDef('anton_creef')
       const krat = byDef('anton_krat')
-      if (krat && this.antonShield.has(krat.id) && !byDef('anton_creef')) {
-        this.antonShield.delete(krat.id)
-        this.antonVuln.set(krat.id, 1.2)
-        this.floatText(krat.x, krat.z, krat.y + krat.height + 30, '守门将破盾！', '#ffe14a', 22)
-        this.say('克瑞夫已死，守门将克拉特护盾解除！')
-        audio.break()
+      if (this.antonPhase === 'zombies' && creep) {
+        const lit = this.antonCircles.filter((c) => c.word === 'lit').length
+        if (lit >= 2) {
+          this.antonPhase = 'creepBroken'; this.antonMechT = 14
+          this.antonShield.delete(creep.id)
+          this.antonVuln.set(creep.id, 1.35)
+          this.floatText(creep.x, creep.z, creep.y + creep.height + 30, '光阵点亮·克瑞夫破防！', '#ffe14a', 21)
+          this.say('两光阵都亮了！14 秒内击杀火焰之克瑞夫')
+          audio.break()
+        } else if (this.antonMechT <= 0) {
+          this.flash = Math.max(this.flash, 0.6); this.addShake(0.8); audio.explosion(true)
+          this.antonPunish(0.5, creep.x, '读条结束·火球降临！')
+          for (const c of this.antonCircles) c.word = ''
+          this.spawnGateCrystals()
+          this.antonMechT = 34
+          const zombies = this.actors.filter((a) => a.defId === 'anton_zombie' && !a.dead).length
+          for (let i = zombies; i < 6; i++) this.spawnEnemy('anton_zombie', 760 + i * 110, 90 + (i % 3) * 60)
+          this.say('光阵熄灭！重新打碎左右封印水晶点亮双阵')
+        }
+        if (this.antonSubT <= 0) {
+          this.antonSubT = 8
+          const fx = creep.x + creep.facing * 240
+          warnAt(fx, creep.z, 270, 70, 0.8, '#ff7a3a', () => skillHit(creep, 2.4, fx, creep.z, 280))
+        }
+      } else if (this.antonPhase === 'creepBroken') {
+        if (!creep) {
+          this.antonPhase = 'krat'; this.antonSubT = 7
+          if (krat) {
+            this.antonShield.delete(krat.id)
+            this.spawnEnemy('anton_krat', krat.x - 260, krat.z)
+            const clone = this.actors[this.actors.length - 1]
+            clone.name = '克拉特的分身'; clone.hp = clone.maxHp = Math.round(krat.maxHp * 0.3); clone.tint = '#9ad7ff'
+            this.antonShield.add(clone.id)
+            this.antonData.cloneId = clone.id
+          }
+          this.say('克瑞夫已死！守门将克拉特破盾，分身无敌干扰；睁眼凝视时保持移动')
+          audio.break()
+        } else if (this.antonMechT <= 0) {
+          this.antonPhase = 'zombies'; this.antonMechT = 34
+          this.antonShield.add(creep.id); this.antonVuln.delete(creep.id)
+          for (const c of this.antonCircles) c.word = ''
+          this.spawnGateCrystals()
+          const zombies = this.actors.filter((a) => a.defId === 'anton_zombie' && !a.dead).length
+          for (let i = zombies; i < 6; i++) this.spawnEnemy('anton_zombie', 760 + i * 110, 90 + (i % 3) * 60)
+          this.say('克瑞夫恢复无敌！重新打碎封印水晶点亮双阵')
+        }
+      } else if (this.antonPhase === 'krat' && krat) {
+        // 闪电牢笼：半血触发，能量球飞向克拉特，打碎防回血。
+        const cage = this.antonOrbs.find((o) => o.kind === 'cage')
+        if (!cage && !this.antonData.cageDone && krat.hp < krat.maxHp * 0.5) {
+          this.antonData.cageDone = 1
+          this.spawnEnemy('anton_orb', p.x, p.z)
+          const actor = this.actors[this.actors.length - 1]
+          actor.name = '闪电能量球'; actor.tint = '#7ee7ff'; actor.hp = actor.maxHp = 16000; actor.y = 50
+          this.antonOrbs.push({ x: p.x, z: p.z, label: '能量球', color: '#7ee7ff', kind: 'cage', id: actor.id })
+          this.say('闪电牢笼！能量球飞向克拉特，打碎它防他回血')
+          audio.warn()
+        }
+        if (cage) {
+          const actor = byId(cage.id)
+          if (!actor) this.antonOrbs = this.antonOrbs.filter((o) => o !== cage)
+          else {
+            const d = dist2(krat.x, krat.z, actor.x, actor.z) || 1
+            actor.x += ((krat.x - actor.x) / d) * 150 * dt
+            actor.z += ((krat.z - actor.z) / d) * 150 * dt
+            cage.x = actor.x; cage.z = actor.z
+            if (d < 90) {
+              this.killEnemy(actor)
+              this.antonOrbs = this.antonOrbs.filter((o) => o !== cage)
+              krat.hp = Math.min(krat.maxHp, krat.hp + krat.maxHp * 0.15)
+              this.floatText(krat.x, krat.z, krat.y + krat.height + 24, '吸收能量回血！', '#7ee7ff', 18)
+            }
+          }
+        }
+        // 地狱之眼凝视：保持移动，站桩持续掉血。
+        if (this.antonSub === 'gaze') {
+          const moved = dist2(p.x, p.z, this.antonData.gazeX ?? p.x, this.antonData.gazeZ ?? p.z)
+          if (moved > 70) { this.antonData.gazeX = p.x; this.antonData.gazeZ = p.z; this.antonData.stillT = 0 }
+          else if ((this.antonData.stillT = (this.antonData.stillT ?? 0) + dt) > 1.1) {
+            this.antonData.stillT = 0
+            this.antonPunish(0.18, krat.x, '被凝视灼伤！保持移动')
+          }
+          if ((this.antonData.gazeT -= dt) <= 0) { this.antonSub = ''; this.antonSubT = 9 }
+        } else if (this.antonSubT <= 0) {
+          this.antonSub = 'gaze'; this.antonData.gazeT = 4
+          this.antonData.gazeX = p.x; this.antonData.gazeZ = p.z; this.antonData.stillT = 0
+          this.floatText(krat.x, krat.z, krat.y + krat.height + 24, '守门将睁大了双眼！', '#c99aff', 18)
+          this.say('地狱之眼凝视中：持续移动，站桩掉血！')
+          audio.warn()
+        }
       }
     } else if (mech === 'energy') {
+      const boss = byDef('anton_egale')
+      if (!boss) return
       const pillars = this.actors.filter((a) => a.defId === 'anton_pillar' && !a.dead)
       if (pillars.length && this.antonMechT <= 0) {
-        this.antonMechT = 45
-        this.flash = Math.max(this.flash, 0.6)
-        this.addShake(0.8)
-        this.say('能量爆发！击碎传送柱才能阻止下一次爆发')
-        audio.explosion(true)
-        this.hurtPlayer(Math.round(p.maxHp * 0.3), p.x - 100)
+        this.antonMechT = 60
+        this.flash = Math.max(this.flash, 0.6); this.addShake(0.8); audio.explosion(true)
+        this.antonPunish(0.4, boss.x, '能量爆发！')
+      }
+      if (this.antonSub === 'charging') {
+        const dir = this.antonData.chargeDir ?? -1
+        boss.x += dir * 880 * dt
+        boss.facing = dir as 1 | -1
+        if (!this.antonData.chargeHit && Math.abs(p.z - boss.z) < 70 && Math.abs(p.x - boss.x) < 110 && p.y < 70) {
+          this.antonData.chargeHit = 1
+          this.hurtPlayer(Math.round(boss.atk * 2.8), boss.x)
+        }
+        if (boss.x <= 150 || boss.x >= ROOM_W - 150) {
+          boss.x = clamp(boss.x, 150, ROOM_W - 150)
+          this.antonSub = ''
+          if (!this.antonData.chargeHit) {
+            this.antonPhase = 'broken'; this.antonMechT = 8
+            this.antonVuln.set(boss.id, 1.35)
+            boss.broken = Math.max(boss.broken, 3)
+            this.floatText(boss.x, boss.z, boss.y + boss.height + 30, '撞墙眩晕·破防！', '#ffe14a', 21)
+            this.say('厄伽勒冲锋撞墙！8 秒输出窗口')
+            audio.break()
+          } else this.say('被厄伽勒撞飞了！下次横向躲开让他撞墙')
+          this.antonSubT = 8
+        }
+      } else if (this.antonPhase === 'broken' && this.antonMechT <= 0) {
+        this.antonPhase = pillars.length ? 'pillars' : 'free'
+        this.antonVuln.delete(boss.id)
+        if (pillars.length) this.antonShield.add(boss.id)
+      } else if (this.antonSubT <= 0 && boss.broken <= 0) {
+        const cycle = (this.antonCount = (this.antonCount + 1) % 3)
+        this.antonSubT = 9
+        if (cycle === 0) {
+          const gx = p.x, gz = p.z
+          this.floatText(boss.x, boss.z, boss.y + boss.height + 24, '厄伽勒伸手抱人！', '#ff9a5a', 17)
+          warnAt(gx, gz, 130, 76, 0.95, '#ff5a3a', () => {
+            if (dist2(p.x, p.z, gx, gz) < 140 && p.y < 70) this.antonPunish(0.45, boss.x, '被抱摔！')
+            else this.floatText(p.x, p.z, p.y + 90, '骗抱成功', '#8dff9a', 16)
+          })
+        } else if (cycle === 1) {
+          const dir = p.x >= boss.x ? 1 : -1
+          this.floatText(boss.x, boss.z, boss.y + boss.height + 24, '厄伽勒蓄力冲锋！', '#ff9a5a', 17)
+          warnAt(boss.x + dir * 500, boss.z, 540, 60, 0.9, '#ff5a3a', () => {
+            this.antonSub = 'charging'
+            this.antonData.chargeDir = dir
+            this.antonData.chargeHit = 0
+          })
+        } else if (boss.hp < boss.maxHp * 0.45) {
+          this.floatText(boss.x, boss.z, boss.y + boss.height + 24, '厄伽勒睁眼了！背对他', '#c99aff', 17)
+          this.antonData.eyeT = 1.6
+          this.antonSub = 'eye'
+          audio.warn()
+        } else {
+          const fx = boss.x + boss.facing * 220
+          warnAt(fx, boss.z, 240, 80, 0.8, '#ffb15a', () => skillHit(boss, 2.5, fx, boss.z, 250))
+        }
+      }
+      if (this.antonSub === 'eye' && (this.antonData.eyeT -= dt) <= 0) {
+        this.antonSub = ''
+        if (Math.sign(boss.x - p.x || 1) === p.facing && p.y < 80) {
+          boss.hp = Math.min(boss.maxHp, boss.hp + boss.maxHp * 0.08)
+          this.antonPunish(0.35, boss.x, '与厄伽勒对视！')
+        } else this.floatText(p.x, p.z, p.y + 90, '背对躲眼成功', '#8dff9a', 16)
       }
     } else if (mech === 'hatch') {
-      const eggs = this.actors.filter((a) => a.defId === 'anton_pillar' && !a.dead)
-      if (eggs.length && this.antonMechT <= 0) {
-        this.antonMechT = 9
-        // 孵化有上限：只清小鬼不清卵柱不能无限刷怪刷材料/刷性能。
-        let alive = this.actors.filter((a) => a.team === 'enemy' && !a.dead).length
-        for (const egg of eggs) {
-          if (alive >= 12) break
-          alive++
-          this.spawnEnemy('ember_imp', egg.x + rand(-90, 90), clamp(egg.z + rand(-40, 40), ROOM_Z0 + 16, ROOM_Z1 - 16))
-          this.floatText(egg.x, egg.z, egg.y + 90, '孵化！', '#ffb15a', 15)
+      const worm = byDef('anton_worm')
+      if (!worm) return
+      const turtle = byDef('anton_turtle')
+      const shell = this.antonCircles[0]
+      if (this.antonPhase === 'stalk') {
+        if (this.antonSubT <= 0) {
+          this.antonSubT = 7
+          warnAt(p.x, p.z, 130, 72, 0.9, '#8dff9a', () => skillHit(worm, 2.2, p.x, p.z, 140))
         }
-        this.say('卵柱孵化了熔火小鬼，优先击碎卵柱！')
+        if (this.antonMechT <= 0) {
+          this.antonPhase = 'chargeWarn'; this.antonMechT = 1.1
+          this.antonData.lockX = p.x; this.antonData.lockZ = p.z
+          this.say(turtle ? '熔岩虫锁定冲锋！先杀巨龟留壳' : '熔岩虫锁定冲锋！站到龟壳后引他撞壳')
+          audio.warn()
+        }
+      } else if (this.antonPhase === 'chargeWarn' && this.antonMechT <= 0) {
+        this.antonPhase = 'charging'; this.antonMechT = 2.2
+        this.antonData.chargeHit = 0
+      } else if (this.antonPhase === 'charging') {
+        const tx = this.antonData.lockX ?? p.x, tz = this.antonData.lockZ ?? p.z
+        const d = dist2(tx, tz, worm.x, worm.z) || 1
+        worm.x += ((tx - worm.x) / d) * 860 * dt
+        worm.z += ((tz - worm.z) / d) * 860 * dt
+        worm.facing = tx >= worm.x ? 1 : -1
+        if (!this.antonData.chargeHit && Math.abs(p.z - worm.z) < 76 && Math.abs(p.x - worm.x) < 120 && p.y < 70) {
+          this.antonData.chargeHit = 1
+          this.hurtPlayer(Math.round(worm.atk * 3), worm.x)
+        }
+        if (shell && dist2(worm.x, worm.z, shell.x, shell.z) < 150) {
+          this.antonPhase = 'broken'; this.antonMechT = 9
+          this.antonShield.delete(worm.id)
+          this.antonVuln.set(worm.id, 1.4)
+          worm.broken = Math.max(worm.broken, 3.5)
+          this.antonCircles = []
+          this.floatText(worm.x, worm.z, worm.y + worm.height + 30, '撞上龟壳·破防！', '#ffe14a', 21)
+          this.say('熔岩虫撞壳眩晕！9 秒全力输出')
+          audio.break()
+        } else if (d < 60 || this.antonMechT <= 0) {
+          this.antonPhase = 'stalk'; this.antonMechT = 7
+          if (!shell) this.say('没龟壳撞不破防！先杀熔岩巨龟')
+        }
+      } else if (this.antonPhase === 'broken' && this.antonMechT <= 0) {
+        this.antonPhase = 'stalk'; this.antonMechT = 7
+        this.antonShield.add(worm.id)
+        this.antonVuln.delete(worm.id)
+        if (!byDef('anton_turtle')) this.spawnEnemy('anton_turtle', 620, 150)
+        this.say('熔岩虫恢复无敌！再杀巨龟引撞壳')
       }
     } else if (mech === 'matega') {
       const boss = byDef('anton_matega')
       if (!boss) return
-      if (this.antonMechT <= 0) {
-        if (this.antonPhase === 'shield') {
-          // 出拳破罩窗口。
-          this.antonPhase = 'punch'
-          this.antonMechT = 6
+      // 字跟随轮换（金土血风）
+      if (this.antonWord) {
+        if ((this.antonWordT -= dt) <= 0) {
+          this.antonWord = ''
+          this.say('字消散了！再等出拳窗口打字')
+        } else if ((this.antonData.wordCycleT = (this.antonData.wordCycleT ?? 1.1) - dt) <= 0) {
+          this.antonData.wordCycleT = 1.1
+          const words = ['金', '土', '血', '风']
+          this.antonWord = words[(words.indexOf(this.antonWord) + 1) % 4]
+        }
+        const circle = this.antonCircles.find((c) => !c.word && dist2(p.x, p.z, c.x, c.z) < 120)
+        if (circle && this.antonWord) {
+          circle.word = this.antonWord
+          this.floatText(circle.x, circle.z, 110, `放入「${circle.word}」`, '#ffe14a', 19)
+          this.antonWord = ''
+          const filled = this.antonCircles.filter((c) => c.word)
+          if (filled.length === 3) {
+            if (filled.every((c) => c.word === filled[0].word)) {
+              const names: Record<string, string> = { 金: '金之阿托尔', 土: '土之梅尔塔', 血: '血之邪念体', 风: '风之熔岩虫' }
+              this.spawnEnemy('anton_creef', 1050, 150)
+              const elite = this.actors[this.actors.length - 1]
+              elite.name = names[filled[0].word] ?? '孵化精英'
+              elite.hp = elite.maxHp = Math.round(boss.maxHp * 0.16)
+              this.antonData.eliteId = elite.id
+              this.antonPhase = 'elite'
+              this.say(`三字同为「${filled[0].word}」！击杀${elite.name}让玛特伽破防`)
+              audio.epic()
+            } else {
+              for (const c of this.antonCircles) c.word = ''
+              this.antonPunish(0.3, boss.x, '打错字！三字不一致')
+              this.say('三字不一致，字阵清空重打！')
+            }
+          } else this.say(`已放入 ${filled.length}/3 个字，继续出拳打字凑同字`)
+        }
+      }
+      if (this.antonPhase === 'shield') {
+        if (this.antonSub === 'punch') {
+          if ((this.antonData.punchT -= dt) <= 0) {
+            this.antonSub = ''
+            this.antonShield.add(boss.id)
+            this.antonMechT = 6
+            if (!this.antonWord) this.say('没在出拳瞬间打中他！等下一次出拳')
+          }
+        } else if (this.antonMechT <= 0) {
+          const fx = boss.x + boss.facing * 240
+          this.floatText(boss.x, boss.z, boss.y + boss.height + 24, '玛特伽出拳！打他得字', '#ffe14a', 18)
+          warnAt(fx, boss.z, 260, 78, 0.75, '#ff5a3a', () => {
+            skillHit(boss, 2.6, fx, boss.z, 270)
+            this.antonSub = 'punch'
+            this.antonData.punchT = 1.4
+            this.antonShield.delete(boss.id)
+          })
+          this.antonMechT = 999
+        }
+      } else if (this.antonPhase === 'elite') {
+        if (!byId(this.antonData.eliteId ?? -1)) {
+          this.antonPhase = 'broken'; this.antonMechT = 10
           this.antonShield.delete(boss.id)
-          this.antonVuln.set(boss.id, 1.35)
-          this.floatText(boss.x, boss.z, boss.y + boss.height + 30, '出拳！破罩窗口', '#ffe14a', 22)
-          this.say('玛特伽出拳破罩！6 秒全力输出，伤害 +35%')
+          this.antonVuln.set(boss.id, 1.4)
+          boss.broken = Math.max(boss.broken, 3)
+          for (const c of this.antonCircles) c.word = ''
+          this.floatText(boss.x, boss.z, boss.y + boss.height + 30, '玛特伽蹲地破防！', '#ffe14a', 21)
+          this.say('精英已死，玛特伽破防 10 秒！锁血段已解除一段')
           audio.break()
-        } else if (this.antonPhase === 'punch') {
-          // 全屏火雨 + 安全区。
-          this.antonPhase = 'rain'
-          this.antonMechT = 3.2
-          this.antonVuln.delete(boss.id)
-          this.antonSafe = { x: 420 + Math.random() * 1100, z: 90 + Math.random() * 140, r: 150 }
-          this.say('玛特伽召唤全屏火雨！站进绿色安全区！')
-          audio.warn()
+        }
+      } else if (this.antonPhase === 'broken' && this.antonMechT <= 0) {
+        this.antonVuln.delete(boss.id)
+        this.antonLock = Math.max(0, this.antonLock - 0.25)
+        if (this.antonLock <= 0.25) {
+          this.antonPhase = 'phase2'; this.antonSubT = 3
+          this.say('玛特伽进入属性阶段：火圈/冰箭/落雷/暗域轮换，罩子已破！')
+          audio.epic()
         } else {
-          const safe = this.antonSafe
-          this.antonSafe = null
-          this.flash = Math.max(this.flash, 0.55)
-          this.addShake(0.8)
-          audio.explosion(true)
-          if (safe && dist2(safe.x, safe.z, p.x, p.z) > safe.r) this.hurtPlayer(Math.round(p.maxHp * 0.25), boss.x)
-          this.antonPhase = 'shield'
-          this.antonMechT = 8
+          this.antonPhase = 'shield'; this.antonMechT = 6
           this.antonShield.add(boss.id)
-          this.say('玛特伽重新张开罩子，等下一次出拳窗口')
+          this.say(`玛特伽重新张开反伤罩（锁血 ${Math.round(this.antonLock * 100)}%）！继续打字`)
+        }
+      } else if (this.antonPhase === 'phase2' && this.antonSubT <= 0) {
+        this.antonSubT = 7
+        const cycle = (this.antonCount = (this.antonCount + 1) % 4)
+        if (cycle === 0) {
+          this.say('火属性：玛特伽火圈，远离他！')
+          warnAt(boss.x, boss.z, 330, 130, 1, '#ff7a3a', () => skillHit(boss, 2.5, boss.x, boss.z, 340))
+        } else if (cycle === 1) {
+          this.say('冰属性：冰箭落下，走位躲开！')
+          for (let i = 0; i < 4; i++) {
+            const x = p.x + rand(-360, 360), z = clamp(p.z + rand(-70, 70), ROOM_Z0 + 20, ROOM_Z1 - 20)
+            warnAt(x, z, 110, 62, 0.95, '#7ee7ff', () => skillHit(boss, 2.2, x, z, 120))
+          }
+        } else if (cycle === 2) {
+          this.say('光属性：落雷追踪，持续移动！')
+          for (let i = 0; i < 3; i++) {
+            const x = p.x + rand(-220, 220), z = clamp(p.z + rand(-50, 50), ROOM_Z0 + 20, ROOM_Z1 - 20)
+            warnAt(x, z, 100, 60, 0.8 + i * 0.35, '#ffe14a', () => skillHit(boss, 2.2, x, z, 110))
+          }
+        } else {
+          this.say('暗属性：暗域禁锢，跑出黑圈！')
+          const x = p.x, z = p.z
+          warnAt(x, z, 190, 96, 1.1, '#c99aff', () => {
+            if (dist2(p.x, p.z, x, z) < 200 && p.y < 70) {
+              p.hitstun = Math.max(p.hitstun, 1.2)
+              this.hurtPlayer(Math.round(boss.atk * 2.2), boss.x)
+            }
+          })
         }
       }
     } else if (mech === 'heart') {
       const boss = byDef('anton_heart')
       if (!boss) return
-      if (this.antonMechT <= 0) {
-        if (this.antonPhase === 'weak') {
-          this.antonPhase = 'lava'
-          this.antonMechT = 9
-          this.antonVuln.delete(boss.id)
-          this.antonShield.add(boss.id)
-          this.say('心脏被熔岩甲壳包覆！躲开熔岩红圈，等弱点再暴露')
-          for (let i = 0; i < 5; i++) {
-            // onFire 读 w.x/w.z（跟随型红圈会移动），不能捕获初始坐标，
-            // 否则红圈追着玩家跑、爆炸却落在出生点。
-            const w: Omit<Warning, 't' | 'fired'> = {
-              x: 360 + Math.random() * 1200, z: 80 + Math.random() * 150,
-              rx: 150, rz: 66, delay: 1.15, followPlayer: i === 0, followId: 0, color: '#ff5a3a',
-              onFire: () => {
-                this.booms.push({ x: w.x, z: w.z, r: 150, life: 0.4, max: 0.4, color: '#ff5a3a' })
-                if (this.player.y < 55 && dist2(this.player.x, this.player.z, w.x, w.z) < 150) {
-                  this.hurtPlayer(Math.round(this.player.maxHp * 0.25), w.x)
-                }
-              },
-            }
-            this.warn(w)
+      const enrage = boss.hp < boss.maxHp * 0.3
+      if (this.antonPhase === 'weak' && this.antonMechT <= 0) {
+        this.antonPhase = 'lava'; this.antonMechT = enrage ? 7 : 9
+        this.antonVuln.delete(boss.id)
+        this.antonShield.add(boss.id)
+        this.antonSubT = 3
+        this.say('心脏被熔岩甲壳包覆！躲红圈与脉冲，等弱点暴露')
+        for (let i = 0; i < 5; i++) {
+          const w: Omit<Warning, 't' | 'fired'> = {
+            x: 360 + Math.random() * 1200, z: 80 + Math.random() * 150,
+            rx: 150, rz: 66, delay: 1.15, followPlayer: i === 0, followId: 0, color: '#ff5a3a',
+            onFire: () => {
+              this.booms.push({ x: w.x, z: w.z, r: 150, life: 0.4, max: 0.4, color: '#ff5a3a' })
+              if (this.player.y < 55 && dist2(this.player.x, this.player.z, w.x, w.z) < 150) {
+                this.antonPunish(0.4, w.x, '熔岩喷发！')
+              }
+            },
           }
-        } else {
-          this.antonPhase = 'weak'
-          this.antonMechT = 10
+          this.warn(w)
+        }
+      } else if (this.antonPhase === 'lava') {
+        if (this.antonSubT <= 0) {
+          this.antonSubT = enrage ? 4 : 5.5
+          warnAt(boss.x, boss.z, 430, 150, 1, '#ff7a3a', () => skillHit(boss, 2.4, boss.x, boss.z, 440))
+          this.say('心脏脉冲！跑出大圈')
+        }
+        if (this.antonMechT <= 0) {
+          this.antonPhase = 'weak'; this.antonMechT = 10
           this.antonShield.delete(boss.id)
           this.antonVuln.set(boss.id, 1.3)
           this.floatText(boss.x, boss.z, boss.y + boss.height + 30, '弱点暴露！', '#ffe14a', 22)
-          this.say('心脏弱点暴露！10 秒全力输出，伤害 +30%')
+          this.say('心脏弱点暴露！10 秒全力输出')
           audio.break()
         }
       }
@@ -2974,7 +3449,12 @@ export class Game implements AiCtx {
     // Boss ×26（原 ×2.2/2.5/2.6 的十倍）；安图恩机制怪 ×12.5（挑战性重做上调）。
     const tierHp = def.id.startsWith('anton_') ? 12.5 : def.boss ? 26 : def.elite ? 25 : 22
     const hpMul = (this.diff?.hp ?? 1) * tierHp * (def.boss ? 1 : 1 + this.roomIndex * 0.08)
-    const atkMul = (this.diff?.atk ?? 1) * 1.08 * (this.dungeonId === 'anton' ? 1.2 : 1)
+    // 安图恩伤害大幅提升（2026-12-22 用户反馈不痛不痒）：原 atkMul 仅 ×2.27，
+    // 毕业装（约6200血/410防）被精英普攻只掉约1%。机制精英/Boss 改 ×12
+    // （普攻约9%血、AI技能1.25-1.65倍约12-15%、机制技能2.2-3倍约22-30%），
+    // 小怪 ×4（自爆/炮手约2-5%），传送柱/球/僵尸不吃精英倍率。
+    const antonElite = this.dungeonId === 'anton' && def.id.startsWith('anton_') && !!def.elite && def.id !== 'anton_pillar'
+    const atkMul = (this.diff?.atk ?? 1) * 1.08 * (antonElite ? 12 : this.dungeonId === 'anton' ? 4 : 1)
     const actor: Actor = {
       id: this.nid++,
       team: 'enemy',
@@ -3239,8 +3719,27 @@ export class Game implements AiCtx {
       if (e.broken > 0) dmg *= 1.5
       amount = Math.max(1, Math.round(dmg))
     }
+    // 玛特伽锁血段：打字/精英阶段不能打穿锁血线，必须杀精英破防逐段解除。
+    if (e.defId === 'anton_matega' && (this.antonPhase === 'shield' || this.antonPhase === 'elite')) {
+      const floor = Math.round(e.maxHp * this.antonLock)
+      if (e.hp - amount < floor) amount = Math.max(0, e.hp - floor)
+    }
     e.hp -= amount
     if (this.session) this.session.dmgDealt += amount
+    // 玛特伽反伤罩：护盾期强行攻击反伤（0.5 秒内冷，单次上限 8% 最大生命真伤）。
+    if (e.defId === 'anton_matega' && this.antonShield.has(e.id) && amount > 0 && this.time - (this.antonData.reflectAt ?? -9) > 0.5) {
+      this.antonData.reflectAt = this.time
+      this.floatText(this.player.x, this.player.z, this.player.y + 84, '反伤罩！', '#7ee7ff', 15)
+      this.hurtPlayer(Math.round(Math.min(this.player.maxHp * 0.1, amount * 0.05 + this.player.maxHp * 0.04)), e.x, true)
+    }
+    // 玛特伽出拳瞬间被打中：得字（金土血风轮换），引到字阵。
+    if (e.defId === 'anton_matega' && this.antonSub === 'punch' && !this.antonWord && this.antonPhase === 'shield') {
+      this.antonWord = '金'
+      this.antonWordT = 22
+      this.antonData.wordCycleT = 1.1
+      this.floatText(this.player.x, this.player.z, this.player.y + 104, '得字「金」轮换中', '#ffe14a', 18)
+      this.say('得字了！字在金土血风间轮换，走到字阵放入同字')
+    }
     if (this.player.hp > 0) {
       let drain = 0
       if (this.isBerserker() && this.bloodT > 0) drain += BLOOD.bloodlust.lifesteal
@@ -3588,15 +4087,43 @@ export class Game implements AiCtx {
   private killEnemy(e: Actor): void {
     if (e.dead) return
     e.dead = true
+    // 安图恩机制钩子：打碎封印水晶点亮光阵 / 传送柱削厄伽勒血 / 巨龟留龟壳。
+    if (this.dungeonId === 'anton') {
+      if (e.defId === 'anton_orb' && this.antonMech === 'gate' && this.antonPhase === 'zombies' && e.name.includes('封印水晶')) {
+        const circle = this.antonCircles.find((c) => c.word !== 'lit' && dist2(e.x, e.z, c.x, c.z) < 190)
+        if (circle) {
+          circle.word = 'lit'
+          this.floatText(circle.x, circle.z, 120, `${circle.label}点亮！`, '#ffe14a', 19)
+          audio.buff()
+        }
+      } else if (e.defId === 'anton_pillar' && this.antonMech === 'energy') {
+        const boss = this.actors.find((a) => a.defId === 'anton_egale' && !a.dead)
+        if (boss) {
+          const cut = Math.round(boss.maxHp * 0.13)
+          boss.maxHp -= cut
+          boss.hp = Math.max(1, boss.hp - cut)
+          this.floatText(boss.x, boss.z, boss.y + boss.height + 24, '传送柱破坏·厄伽勒血量 -13%', '#ffe14a', 17)
+          if (!this.actors.some((a) => a.defId === 'anton_pillar' && !a.dead && a.id !== e.id)) {
+            this.antonShield.delete(boss.id)
+            this.antonPhase = 'free'
+            this.say('传送柱全碎！厄伽勒能量护盾解除（血量只剩约 61%）')
+          }
+        }
+      } else if (e.defId === 'anton_turtle') {
+        this.antonCircles = [{ x: e.x, z: e.z, word: 'shell', label: '龟壳' }]
+        this.floatText(e.x, e.z, 100, '龟壳留下！引熔岩虫撞它', '#8dff9a', 17)
+      }
+    }
     e.hp = 0
     e.deathT = 0.55
     e.vy = 200
     e.vx = this.player.facing * 80
-    if (this.session) {
+    const mechObject = e.defId === 'anton_orb'
+    if (this.session && !mechObject) {
       this.session.kills++
       this.session.exp += e.boss ? 60 : e.elite ? 22 : 9
     }
-    if (!e.boss) {
+    if (!e.boss && !mechObject) {
       const gold = Math.round((14 + e.maxHp * 0.012) * (e.elite ? 1.6 : 1))
       profile.addGold(gold)
       if (this.session) this.session.gold += gold
@@ -3619,8 +4146,8 @@ export class Game implements AiCtx {
       this.floatText(e.x, e.z, e.y + 70, '爆裂!', '#ff7a4a', 15)
       if (this.player.y < 60 && dist2(this.player.x, this.player.z, e.x, e.z) < 110) this.hurtPlayer(Math.round(e.atk * 0.9), e.x)
     }
-    this.dropMaterials(e)
-    const chance = e.boss ? 1 : e.elite ? 0.5 : 0.32
+    if (!mechObject) this.dropMaterials(e)
+    const chance = mechObject ? 0 : e.boss ? 1 : e.elite ? 0.5 : 0.32
     if (Math.random() < chance) this.dropItem(e.x + rand(-8, 8), e.z, !!e.boss)
   }
 

@@ -71,19 +71,26 @@ export function kitFor(dungeonId: string): Kit {
 export function antonRoute(): RoomDef[] {
   const adds = (ids: string[], n: number): SpawnPoint[] =>
     Array.from({ length: n }, (_, i) => ({ id: ids[i % ids.length], x: 700 + i * 170, z: 84 + (i % 4) * 52 }))
+  // 按旧版安图恩攻略（86版）逐房原版机制单人化，机制驱动见 game.ts updateAntonMech：
+  // 黑雾=吞噬魔吃属性球破防；震颤=塔伊奥利闪光背对/血球/黑洞；擎天=打碎光阵封印水晶破克瑞夫+克拉特凝视/闪电牢笼；
+  // 能量=厄伽勒拆传送柱削血/骗抱/冲锋撞墙；孵化=熔岩虫引撞龟壳；火山=玛特伽打字金土血风；心脏=弱点窗口。
   return [
-    { name: '黑雾之源', mech: 'devour', spawns: [{ id: 'anton_devour', x: 1150, z: 150 }, ...adds(['ember_imp', 'ember_gunner'], 4)] },
-    { name: '震颤的大地', mech: 'tremor', spawns: [{ id: 'ember_brute', x: 1150, z: 150 }, ...adds(['ember_imp', 'ember_drone', 'ember_gunner'], 6)] },
-    { name: '擎天之柱', mech: 'gate', spawns: [{ id: 'anton_creef', x: 850, z: 120 }, { id: 'anton_krat', x: 1350, z: 160 }, ...adds(['ember_imp'], 3)] },
+    { name: '黑雾之源', mech: 'devour', spawns: [{ id: 'anton_devour', x: 1150, z: 150 }, ...adds(['ember_imp', 'ember_gunner'], 2)] },
+    { name: '震颤的大地', mech: 'tremor', spawns: [{ id: 'anton_taioli', x: 1250, z: 150 }, ...adds(['ember_imp', 'ember_gunner'], 2)] },
+    { name: '擎天之柱', mech: 'gate', spawns: [
+      { id: 'anton_creef', x: 1050, z: 130 }, { id: 'anton_krat', x: 1600, z: 170 },
+      ...Array.from({ length: 6 }, (_, i) => ({ id: 'anton_zombie', x: 760 + i * 110, z: 90 + (i % 3) * 60 })),
+    ] },
     { name: '能量阻截战', mech: 'energy', spawns: [
-      { id: 'anton_pillar', x: 760, z: 90 }, { id: 'anton_pillar', x: 1150, z: 200 }, { id: 'anton_pillar', x: 1500, z: 90 },
-      ...adds(['ember_drone', 'ember_gunner'], 4),
+      { id: 'anton_egale', x: 1350, z: 150 },
+      { id: 'anton_pillar', x: 620, z: 90 }, { id: 'anton_pillar', x: 980, z: 210 }, { id: 'anton_pillar', x: 1740, z: 90 },
+      ...adds(['ember_drone'], 2),
     ] },
-    { name: '孵化场', mech: 'hatch', spawns: [
-      { id: 'anton_pillar', x: 900, z: 110 }, { id: 'anton_pillar', x: 1400, z: 190 },
-      ...adds(['ember_imp'], 4),
+    { name: '孵化场·熔岩虫', mech: 'hatch', spawns: [
+      { id: 'anton_worm', x: 1400, z: 150 }, { id: 'anton_turtle', x: 620, z: 150 },
+      ...adds(['ember_imp'], 2),
     ] },
-    { name: '黑色火山', mech: 'matega', spawns: [{ id: 'anton_matega', x: 1200, z: 150 }, ...adds(['ember_imp', 'ember_drone'], 3)] },
+    { name: '黑色火山', mech: 'matega', spawns: [{ id: 'anton_matega', x: 1200, z: 150 }] },
     { name: '安图恩的心脏', mech: 'heart', boss: true, spawns: [{ id: 'anton_heart', x: 1250, z: 150 }, ...adds(['ember_imp'], 2)] },
   ]
 }

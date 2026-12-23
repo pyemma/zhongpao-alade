@@ -41,40 +41,66 @@ function drawAntonMechHud(ctx: CanvasRenderingContext2D, g: Game, cam: number): 
     ctx.strokeText(text, p.sx, p.sy); ctx.fillStyle = color; ctx.fillText(text, p.sx, p.sy)
     return p
   }
-  // 属性球：标注+上下跳动箭头
+  // 机制球标注（属性球/血球/红球/能量球）：颜色与球一致，带跳动箭头
   for (const orb of g.antonOrbs) {
-    label(orb.x, orb.z, 118 + Math.sin(g.time * 6) * 6, '▼ 属性球·踩它破防', '#ffe14a', 14)
+    const hint = orb.kind === 'element' ? `▼ ${orb.label}球·打碎它` : orb.kind === 'blood' ? '▼ 血球·打碎躲角落' : orb.kind === 'red' ? '▼ 红球·快打爆' : orb.kind === 'crystal' ? `▼ ${orb.label}封印水晶·打碎点亮` : '▼ 能量球·打碎防回血'
+    label(orb.x, orb.z, 122 + Math.sin(g.time * 6) * 6, hint, orb.color, 14)
   }
-  // 安全区倒计时
+  // 光阵/字阵/龟壳圈
+  for (const c of g.antonCircles) {
+    const p = project(c.x, c.z, 0, cam)
+    const lit = c.word === 'lit' || c.word === 'shell'
+    ctx.strokeStyle = lit ? 'rgba(255,225,74,0.95)' : 'rgba(255,154,90,0.85)'
+    ctx.lineWidth = 3
+    ctx.beginPath(); ctx.ellipse(p.sx, p.gy, 150 * p.depth, 52 * p.depth, 0, 0, Math.PI * 2); ctx.stroke()
+    const text = c.label === '龟壳' ? '🐢 龟壳掩体·站它后面引虫撞'
+      : c.label.includes('光阵') ? (lit ? `✦ ${c.label}已点亮` : `${c.label}·打碎封印水晶`)
+      : c.word ? `字阵「${c.word}」` : '字阵·带字站进来'
+    label(c.x, c.z, 64, text, lit ? '#ffe14a' : '#ffb15a', 14)
+  }
+  // 玛特伽当前字（跟随玩家头顶）
+  if (g.antonWord) {
+    label(g.player.x, g.player.z, g.player.y + 132 + Math.sin(g.time * 5) * 4, `字「${g.antonWord}」${Math.ceil(g.antonWordT)}s`, '#ffe14a', 19)
+  }
   if (g.antonSafe) {
     label(g.antonSafe.x, g.antonSafe.z, 96, `安全区 ${Math.max(0, g.antonMechT).toFixed(1)}s`, '#8dff9a', 17)
-  } else if (g.antonMech === 'tremor' && g.antonMechT > 0) {
-    // 震颤：安全区出现前也给黑球倒计时，别让玩家干等到最后一刻才知道要躲。
-    label(cam + VIEW_W / 2, 155, 195, `黑球爆发 ${Math.ceil(g.antonMechT)}s`, '#ff9a5a', 15)
   }
-  // 各阶段总时长（倒计时条归一化；0 = 无限期/永久，不画条）
+  // 阶段倒计时（屏幕上方中央）：读条/窗口/机制周期都给玩家明确时间感
+  const phaseText =
+    g.antonMech === 'devour' && g.antonPhase === 'orbs' ? `吞噬魔吃球 ${Math.ceil(Math.max(0, g.antonMechT))}s·打碎三颗留一颗`
+    : g.antonMech === 'gate' && g.antonPhase === 'zombies' ? `克瑞夫读条 ${Math.ceil(Math.max(0, g.antonMechT))}s·打碎两颗封印水晶`
+    : g.antonMech === 'energy' && g.antonPhase === 'pillars' ? `能量爆发 ${Math.ceil(Math.max(0, g.antonMechT))}s·击碎传送柱`
+    : g.antonMech === 'tremor' && g.antonPhase === 'blood' ? `血球爆炸 ${Math.ceil(Math.max(0, g.antonMechT))}s`
+    : g.antonMech === 'tremor' && g.antonPhase === 'flash' ? '闪光！背对塔伊奥利'
+    : g.antonMech === 'matega' && g.antonPhase === 'shield' ? `玛特伽反伤罩·锁血 ${Math.round(g.antonLock * 100)}%·等出拳打字`
+    : ''
+  if (phaseText) label(cam + VIEW_W / 2, 155, 205, phaseText, '#ff9a5a', 16)
   const phaseDur =
-    g.antonMech === 'devour' && g.antonVuln.size ? 12
-    : g.antonMech === 'matega' ? (g.antonPhase === 'shield' ? 8 : g.antonPhase === 'punch' ? 6 : 0)
+    g.antonPhase === 'broken' ? (g.antonMech === 'energy' || g.antonMech === 'hatch' ? 8 : g.antonMech === 'matega' ? 10 : 12)
+    : g.antonMech === 'gate' && g.antonPhase === 'creepBroken' ? 14
     : g.antonMech === 'heart' ? (g.antonPhase === 'weak' ? 10 : 9)
     : 0
-  // 机制怪状态牌
   for (const a of g.actors) {
-    if (a.team !== 'enemy' || a.dead || !a.defId.startsWith('anton_')) continue
+    if (a.team !== 'enemy' || a.dead || !a.defId.startsWith('anton_') || a.defId === 'anton_orb') continue
     let text = ''; let color = '#fff'
-    if (g.antonShield.has(a.id)) { text = a.defId === 'anton_krat' ? '🛡 护盾中·先杀克瑞夫' : '🛡 护盾中·几乎免伤'; color = '#7ee7ff' }
-    else if (g.antonVuln.has(a.id)) { text = `⚔ 破防虚弱 +${Math.round(((g.antonVuln.get(a.id) ?? 1) - 1) * 100)}% ${phaseDur > 0 && g.antonMechT > 0 ? g.antonMechT.toFixed(1) + 's' : ''}`; color = '#ffe14a' }
-    else if (a.defId === 'anton_creef') { text = '🎯 优先击杀·破守门将盾'; color = '#ff9a5a' }
-    else if (a.defId === 'anton_pillar') {
-      // 传送柱与卵柱同模型，必须按机制房区分：此前用「计时>20」猜，
-      // 能量房最后 20 秒会被误标成卵柱。
-      text = g.antonMech === 'energy' ? `⚡ 传送柱 ${Math.ceil(Math.max(0, g.antonMechT))}s` : `🥚 卵柱·${Math.ceil(Math.max(0, g.antonMechT))}s后孵化`
-      color = '#ffb15a'
+    if (g.antonShield.has(a.id)) {
+      text = a.defId === 'anton_creef' ? '🛡 无敌·打碎光阵水晶破防'
+        : a.defId === 'anton_krat' && a.name.includes('分身') ? '🛡 分身无敌·躲开它'
+        : a.defId === 'anton_krat' ? '🛡 护盾中·先杀克瑞夫'
+        : a.defId === 'anton_matega' ? '🛡 反伤罩·出拳瞬间打他得字'
+        : a.defId === 'anton_worm' ? '🛡 无敌·站龟壳后引他撞壳'
+        : a.defId === 'anton_egale' ? '🛡 能量护盾·拆传送柱'
+        : '🛡 超级护甲·吃球破防'
+      color = '#7ee7ff'
     }
-    else if (a.defId === 'anton_matega' && g.antonPhase === 'rain') { text = '🔥 火雨中·站安全区'; color = '#ff9a5a' }
+    else if (g.antonVuln.has(a.id)) { text = `⚔ 破防虚弱 +${Math.round(((g.antonVuln.get(a.id) ?? 1) - 1) * 100)}% ${phaseDur > 0 && g.antonMechT > 0 ? g.antonMechT.toFixed(1) + 's' : ''}`; color = '#ffe14a' }
+    else if (a.defId === 'anton_pillar') { text = `⚡ 传送柱·击碎削厄伽勒血`; color = '#ffb15a' }
+    else if (a.defId === 'anton_turtle') { text = '🐢 杀它留龟壳'; color = '#8dff9a' }
+    else if (a.defId === 'anton_zombie') { text = '干扰僵尸·击杀清场'; color = '#8dff9a' }
+    else if (a.defId === 'anton_taioli') { text = g.antonPhase === 'flash' ? '☀ 闪光中·背对他' : g.antonPhase === 'blood' ? '🩸 血球阶段' : g.antonPhase === 'hole' ? '🕳 黑洞吸人·跑开' : '毁灭之塔伊奥利'; color = '#c99aff' }
+    else if (a.defId === 'anton_matega' && g.antonPhase === 'phase2') { text = '🔥 属性阶段·躲技能输出'; color = '#ff9a5a' }
+    else if (a.defId === 'anton_matega' && g.antonPhase === 'elite') { text = '🛡 先杀召唤精英'; color = '#7ee7ff' }
     if (!text) continue
-    // 状态牌挂在胸口（height×0.58）带深色底：此前 height+92、后改 height+42
-    // 都太高——远景 z 时牌子顶到屏幕上方，被 Boss 血条/教程 toast 挡住（实测截图）。
     const p = project(a.x, a.z, a.height * 0.58, cam)
     ctx.font = `bold 15px ${FONT}`
     const tw = ctx.measureText(text).width
@@ -82,13 +108,11 @@ function drawAntonMechHud(ctx: CanvasRenderingContext2D, g: Game, cam: number): 
     ctx.fillRect(p.sx - tw / 2 - 8, p.sy - 15, tw + 16, 22)
     ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.85)'
     ctx.strokeText(text, p.sx, p.sy); ctx.fillStyle = color; ctx.fillText(text, p.sx, p.sy)
-    // 倒计时条（按本阶段总时长归一化，此前统一 /12，6 秒窗口只显示半条）
-    if (phaseDur > 0 && g.antonMechT > 0 && (g.antonVuln.has(a.id) || g.antonShield.has(a.id))) {
+    if (phaseDur > 0 && g.antonMechT > 0 && g.antonVuln.has(a.id)) {
       const w = 110, frac = Math.min(1, g.antonMechT / phaseDur)
       ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillRect(p.sx - w / 2, p.sy + 10, w, 6)
       ctx.fillStyle = color; ctx.fillRect(p.sx - w / 2, p.sy + 10, w * frac, 6)
     }
-    // 霸体金边提示（脚下金圈）
     const gp = project(a.x, a.z, 0, cam)
     ctx.strokeStyle = 'rgba(255,211,90,0.8)'; ctx.lineWidth = 3
     ctx.beginPath(); ctx.ellipse(gp.sx, gp.gy, a.radius * 1.5 * gp.depth, a.radius * 0.55 * gp.depth, 0, 0, Math.PI * 2); ctx.stroke()
