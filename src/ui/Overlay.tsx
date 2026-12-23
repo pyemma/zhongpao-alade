@@ -94,6 +94,20 @@ export function DeadScreen() {
       <div className="modal">
         <h2>你已力竭</h2>
         <p>本次通关经验不会结算。已经入包的金币和装备会保留。</p>
+        <label className="slider">
+          背景音乐
+          <input
+            type="range"
+            min={0}
+            max={1}
+            step={0.01}
+            value={profile.settings.musicVolume}
+            onChange={(e) => {
+              profile.settings = { ...profile.settings, musicVolume: Number(e.target.value), musicMuted: false }
+              profile.touch()
+            }}
+          />
+        </label>
         <div className="overlay-actions">
           <button
             type="button"

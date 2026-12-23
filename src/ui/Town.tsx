@@ -928,6 +928,31 @@ function Settings({ armReset, setArmReset }: { armReset: boolean; setArmReset: (
           }}
         />
       </label>
+      <label className="slider">
+        背景音乐 {Math.round(s.musicVolume * 100)}%（M 键开关）
+        <input
+          type="range"
+          min={0}
+          max={1}
+          step={0.01}
+          value={s.musicVolume}
+          onChange={(e) => {
+            profile.settings = { ...profile.settings, musicVolume: Number(e.target.value), musicMuted: false }
+            profile.touch()
+          }}
+        />
+      </label>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={s.musicMuted}
+          onChange={(e) => {
+            profile.settings = { ...profile.settings, musicMuted: e.target.checked }
+            profile.touch()
+          }}
+        />
+        关闭背景音乐
+      </label>
       <label className="check">
         <input
           type="checkbox"

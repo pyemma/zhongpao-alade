@@ -134,6 +134,7 @@ interface HitSpec {
 const RANK_MULT: Record<string, number> = { C: 1, B: 1.05, A: 1.12, S: 1.22, SS: 1.32, SSS: 1.45 }
 
 export class Game implements AiCtx {
+  readonly audio = audio
   /** AiCtx 难度欲望 = 当前难度 luck（0 普通 / 1 困难 / 2 深渊） */
   aggression = 0
   phase: Phase = 'town'
@@ -320,6 +321,7 @@ export class Game implements AiCtx {
 
   start(): void {
     this.input.attach()
+    window.addEventListener('pointerdown', () => audio.unlock())
     this.running = true
     this.last = performance.now()
     this.fpsStamp = this.last
@@ -929,8 +931,20 @@ export class Game implements AiCtx {
         audio.muted = profile.settings.muted
         audio.apply()
       }
+      if (audio.musicVolume !== profile.settings.musicVolume || audio.musicMuted !== profile.settings.musicMuted) {
+        audio.musicVolume = profile.settings.musicVolume
+        audio.musicMuted = profile.settings.musicMuted
+        audio.applyMusic()
+      }
+      audio.setMusicScene(
+        this.phase !== 'dungeon' || this.paused ? 'town' : this.bossRoom && this.actors.some((a) => a.boss && !a.dead) ? 'boss' : 'battle',
+      )
       this.input.begin()
       if (this.input.pressed.size || this.input.down.size) audio.unlock()
+      if (this.input.pressed.has('KeyM')) {
+        profile.settings = { ...profile.settings, musicMuted: !profile.settings.musicMuted }
+        profile.touch()
+      }
       this.acc += dt
       if (this.acc > 0.25) this.acc = 0.25
       const step = 1 / 60
