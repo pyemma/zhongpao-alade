@@ -49,7 +49,9 @@ const NOUN: Record<EquipSlot, string[]> = {
 // DNF 式属性分工：普通词条池只有基础属性（主属性/攻击/暴击/速度/生命/防御），
 // 技能攻击力、冷却缩减不在池内——它们是「特殊属性」，只来自套装阶梯、
 // 神话/无限/安图恩特效，以及史诗以上小概率的稀有词条（见 rollAffixes 末尾）。
-const STAT_POOL: { stat: StatKey; min: number; max: number }[] = [
+interface PoolRow { stat: StatKey; min: number; max: number; slots?: EquipSlot[]; minRarity?: Rarity; pool?: boolean }
+const RARITY_ORDER: Rarity[] = ['common', 'advanced', 'rare', 'unique', 'epic', 'mythic', 'infinite']
+const STAT_POOL: PoolRow[] = [
   { stat: 'str', min: 8, max: 20 },
   { stat: 'intel', min: 8, max: 20 },
   { stat: 'patk', min: 10, max: 28 },
@@ -60,6 +62,12 @@ const STAT_POOL: { stat: StatKey; min: number; max: number }[] = [
   { stat: 'hp', min: 36, max: 110 },
   { stat: 'mp', min: 18, max: 55 },
   { stat: 'defense', min: 4, max: 12 },
+  // 装备四池（黄白爆+属强，2026-12-23 中改）：同类加算稀释、异类乘算。
+  // 部位分工学 DNF：白字在武器/首饰/辅助，黄字在项链/辅助/上衣，属强在首饰/辅助；
+  // 防具主体不堆增伤池。数值按品级缩放（pool 行不吃等级 mul），单条白字 3–8% 封顶。
+  { stat: 'addDmg', min: 0.025, max: 0.05, slots: ['weapon', 'ring', 'bracelet', 'sub'], minRarity: 'advanced', pool: true },
+  { stat: 'dmgUp', min: 0.02, max: 0.04, slots: ['necklace', 'sub', 'top'], minRarity: 'rare', pool: true },
+  { stat: 'elem', min: 6, max: 13, slots: ['bracelet', 'necklace', 'sub'], minRarity: 'rare', pool: true },
 ]
 
 const GROW = new Set<StatKey>(['str', 'intel', 'patk', 'hp', 'mp', 'defense'])
@@ -140,12 +148,14 @@ function baseFor(slot: EquipSlot, rarity: Rarity, level: number, classId?: strin
   }
 }
 
-function rollAffixes(rng: () => number, rarity: Rarity, level: number, classId?: string): AffixLine[] {
+function rollAffixes(rng: () => number, rarity: Rarity, level: number, classId?: string, slot?: EquipSlot): AffixLine[] {
   const count = { common: 1, advanced: 2, rare: 2, unique: 3, epic: 3, mythic: 4, infinite: 5 }[rarity]
   const mul = (0.75 + level * 0.03) * (0.85 + RARITY_MUL[rarity] * 0.18)
   const used = new Set<StatKey>()
   const lines: AffixLine[] = []
-  const pool = [...STAT_POOL]
+  const pool = STAT_POOL.filter((p) =>
+    (!p.slots || (slot !== undefined && p.slots.includes(slot))) &&
+    (!p.minRarity || RARITY_ORDER.indexOf(rarity) >= RARITY_ORDER.indexOf(p.minRarity)))
   for (let i = 0; i < count; i++) {
     const choices = pool.filter((p) => !used.has(p.stat))
     if (!choices.length) break
@@ -165,7 +175,9 @@ function rollAffixes(rng: () => number, rarity: Rarity, level: number, classId?:
     used.add(row.stat)
     const t = rng()
     let value = row.min + (row.max - row.min) * t
-    value *= mul
+    // 四池词条只按品级缩放（普通 0.55 → 无限 1.45），不吃等级 mul，
+    // 否则 Lv.25 史诗单条白字会冲到 13% 打穿全身预算（白字 ~38%/黄字 ~30%/属强 ~110）。
+    value *= row.pool ? { common: 0.55, advanced: 0.7, rare: 0.85, unique: 1, epic: 1.15, mythic: 1.3, infinite: 1.45 }[rarity] : mul
     if (value >= 1) value = Math.round(value)
     else value = Math.round(value * 1000) / 1000
     lines.push({ stat: row.stat, value })
@@ -262,7 +274,7 @@ export function createRandomItem(opts: {
     return craftItem({
       name: def.name, slot: def.slot, rarity, level: opts.level, classId: def.slot === 'weapon' ? owner : undefined,
       base: baseFor(def.slot, rarity, opts.level, owner),
-      affixes: rollAffixes(rng, rarity, opts.level, owner),
+      affixes: rollAffixes(rng, rarity, opts.level, owner, def.slot),
       special: def.special, flavor: def.flavor, icon: def.icon,
     })
   }
@@ -278,7 +290,7 @@ export function createRandomItem(opts: {
       name: def.name, slot: def.slot, rarity, level: opts.level, setId: voidSet ? INFINITY_VOID_SET_ID : INFINITY_SET_ID,
       classId: def.slot === 'weapon' ? owner : undefined,
       base: baseFor(def.slot, rarity, opts.level, owner),
-      affixes: rollAffixes(rng, rarity, opts.level, owner),
+      affixes: rollAffixes(rng, rarity, opts.level, owner, def.slot),
       special: rollSpecial(rng, rarity),
       flavor: voidSet ? '毕业装备：单件属性冠绝全品级，虚空在甲胄里低语，集齐七件它才会回答。' : '毕业装备：单件属性冠绝全品级，集齐七件激活「永恒回响」。', icon: def.icon,
     })
@@ -314,7 +326,7 @@ export function createRandomItem(opts: {
     rarity,
     level: opts.level,
     base: baseFor(slot, rarity, opts.level, dropClass),
-    affixes: rollAffixes(rng, rarity, opts.level, dropClass),
+    affixes: rollAffixes(rng, rarity, opts.level, dropClass, slot),
     special: rollSpecial(rng, rarity),
     icon,
   })
@@ -326,7 +338,7 @@ export function createMythicItem(def: MythicDef, level: number, classId: string,
     name: def.name, slot: def.slot, rarity: 'mythic', level,
     classId: def.slot === 'weapon' ? (def.classId ?? classId) : undefined,
     base: baseFor(def.slot, 'mythic', level, classId),
-    affixes: rollAffixes(rng, 'mythic', level, classId),
+    affixes: rollAffixes(rng, 'mythic', level, classId, def.slot),
     special: def.special, flavor: def.flavor, icon: def.icon,
   })
 }
@@ -341,7 +353,7 @@ export function createInfinityItem(
     name: piece.name, slot: piece.slot, rarity: 'infinite', level, setId: voidSet ? INFINITY_VOID_SET_ID : INFINITY_SET_ID,
     classId: piece.slot === 'weapon' ? classId : undefined,
     base: baseFor(piece.slot, 'infinite', level, classId),
-    affixes: rollAffixes(rng, 'infinite', level, classId),
+    affixes: rollAffixes(rng, 'infinite', level, classId, piece.slot),
     special: rollSpecial(rng, 'infinite'),
     flavor: voidSet ? '毕业装备：单件属性冠绝全品级，虚空在甲胄里低语，集齐七件它才会回答。' : '毕业装备：单件属性冠绝全品级，集齐七件激活「永恒回响」。', icon: piece.icon,
   })
@@ -364,7 +376,7 @@ export function createAntonWeapon(def: AntonWeaponDef, level: number, rng: () =>
   return craftItem({
     name: def.name, slot: 'weapon', rarity: 'infinite', level, classId: def.classId,
     base: antonBase('weapon', level, def.classId),
-    affixes: rollAffixes(rng, 'infinite', level, def.classId),
+    affixes: rollAffixes(rng, 'infinite', level, def.classId, 'weapon'),
     special: 'anton_magic', flavor: def.flavor, icon: def.icon,
   })
 }
@@ -380,7 +392,7 @@ export function createAntonGreed(
   return craftItem({
     name: piece.name, slot: piece.slot, rarity: 'infinite', level, setId: ANTON_GREED_SET_ID,
     base: antonBase(piece.slot, level, classId),
-    affixes: rollAffixes(rng, 'infinite', level, classId),
+    affixes: rollAffixes(rng, 'infinite', level, classId, piece.slot),
     special: rollSpecial(rng, 'infinite'),
     flavor: '安图恩团本毕业：贪食之力在甲胄里低吼，集齐五件它便开始进食。', icon: piece.icon,
   })
@@ -414,7 +426,7 @@ function fromPiece(piece: SetPiece, level: number, rng: () => number, rarity: Ra
     // 取首条+末条——稀有词条（技能攻击力/冷却）替换的是末条，
     // 直接 slice(0,2) 会把史诗套件的稀有词条永远切掉。
     affixes: (() => {
-      const lines = rollAffixes(rng, useRarity, level, piece.classId ?? SETS.find((x) => x.id === piece.setId)?.classId)
+      const lines = rollAffixes(rng, useRarity, level, piece.classId ?? SETS.find((x) => x.id === piece.setId)?.classId, piece.slot)
       return lines.length > 2 ? [lines[0], lines[lines.length - 1]] : lines
     })(),
     special: piece.special,

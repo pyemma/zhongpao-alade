@@ -9,7 +9,7 @@ import { DUNGEONS } from '../game/data/dungeons'
 import { BLOOD, ELEMENT_LABEL, HOLY, SKILLS } from '../game/data/skills'
 import { NEN_MASTERY, PASSIVES, PASSIVE_LV_MAX, PASSIVE_LV_STEP, SANHUA, passiveLevelMul, passiveScale, sanhuaStats } from '../game/data/passives'
 import { api } from '../game/engine/api'
-import { computeStats, estimateSkillDamage, magicPower, nenCastSpeed, nenChargeSpeed, NEN_HYBRID_SHARE } from '../game/engine/stats'
+import { computeStats, elemMul, estimateSkillDamage, magicPower, nenCastSpeed, nenChargeSpeed, NEN_HYBRID_SHARE } from '../game/engine/stats'
 import { controlHelp, labelFor } from '../game/engine/input'
 import { formatFinal, formatSigned, statRows } from '../game/format'
 import { profile } from '../game/profile'
@@ -141,6 +141,25 @@ export function Town({ initialTab }: { initialTab: Tab }) {
               </>
             )}
           </ul>
+          <div className="set-block">
+            <div>
+              <b style={{ color: '#ffe9a8' }}>装备四池（黄白爆 · 属强）</b>
+              {(() => {
+                const st = stats.stats
+                const pct = (v: number) => `${Math.round(v * 1000) / 10}%`
+                const critExp = 1 + Math.min(0.75, st.critRate) * (0.5 + st.critDmg)
+                return (
+                  <>
+                    <p className="on">附加伤害（白字）+{pct(st.addDmg)}：每次命中独立跳小字，提升率 ×{(1 + st.addDmg).toFixed(3)}；再 +5% 白字 ≈ +{pct(0.05 / (1 + st.addDmg))} 伤害（同类加算稀释）</p>
+                    <p className="on">伤害增加（黄字）+{pct(st.dmgUp)}：并入主伤害，提升率 ×{(1 + st.dmgUp).toFixed(3)}；再 +5% 黄字 ≈ +{pct(0.05 / (1 + st.dmgUp))} 伤害</p>
+                    <p className="on">暴击伤害增加（爆伤）+{pct(st.critDmg)}：暴击 ×{Math.round((1.5 + st.critDmg) * 100)}%，按当前暴击率期望 ×{critExp.toFixed(3)}</p>
+                    <p className="on">属性强化 {Math.round(st.elem)} 点：属性技能 +{pct(elemMul(st.elem) - 1)}（狂战血气按暗属性全额，其他物理技能吃一半）；再 +10 点 ≈ +{pct(elemMul(st.elem + 10) / elemMul(st.elem) - 1)} 伤害</p>
+                    <p>四池同类相加、异类相乘：堆同一种会稀释，均衡搭配提升最高。白字在武器/首饰/辅助，黄字在项链/辅助/上衣，属强在首饰/辅助。</p>
+                  </>
+                )
+              })()}
+            </div>
+          </div>
           <div className="set-block">
             <div>
               <b style={{ color: '#ffd56a' }}>等级里程碑（Lv.{profile.level}）</b>
@@ -351,7 +370,7 @@ function ItemDetail({
       {(() => {
         // DNF 式分区：基础属性（攻击/主属性/暴击/生命/防御）与特殊属性
         // （技能攻击力/冷却缩减，只来自套装/特效/稀有词条）分开标注。
-        const SPECIAL_STATS: StatKey[] = ['skillAtk', 'cdr']
+        const SPECIAL_STATS: StatKey[] = ['skillAtk', 'cdr', 'addDmg', 'dmgUp', 'elem', 'critDmg']
         const keys = (Object.keys(mine) as StatKey[]).filter((key) => mine[key] !== 0 || (other && other[key] !== 0))
         const row = (key: StatKey) => {
           const d = other ? mine[key] - other[key] : 0
@@ -375,7 +394,7 @@ function ItemDetail({
             <ul>{basic.map(row)}</ul>
             {special.length > 0 && (
               <>
-                <p className="meta">特殊属性（装备自带稀有词条；套装/特效数值见下方说明）</p>
+                <p className="meta">增伤词条（四池：白字/黄字/爆伤/属强，同类相加、异类相乘；套装/特效数值见下方说明）</p>
                 <ul>{special.map(row)}</ul>
               </>
             )}
@@ -505,7 +524,7 @@ function SkillBook({ stats }: { stats: ReturnType<typeof profile.stats> }) {
       <p className="meta dmg-note">
         {profile.classId === 'nen'
           ? '女气功混合伤害：技能伤害 = 系数 ×（百分比权重 × 魔法攻击 + 固伤权重 × 固伤单位）；魔法攻击 = 物理攻击×0.75 + 智力×0.95，固伤单位随等级成长且受智力影响（智力高于同级常规水平时提升）。智力另加释放/蓄力速度。伤害为当前面板估算，未计暴击、敌人防御、临时增益与被动叠层。'
-          : '伤害数值为当前面板估算（面板攻击 × 总系数 × 技能等级/关联 × 技能攻击力与套装静态倍率），多段技能为全部打满的总伤；未计暴击、敌人防御、临时增益与被动叠层。'}
+          : '伤害数值为当前面板估算（面板攻击 × 总系数 × 技能等级/关联 × 技能攻击力、套装静态倍率与四池黄字/属强/白字期望），多段技能为全部打满的总伤；未计暴击、敌人防御、临时增益与被动叠层。'}
       </p>
       {job.skillIds.map((id) => {
         const sk = SKILLS[id]

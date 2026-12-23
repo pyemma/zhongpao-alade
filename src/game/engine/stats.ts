@@ -4,7 +4,7 @@ import { SYNERGY_PER_LV, milestoneDmg, skillDamageMul } from '../data/progressio
 import { BLOOD, HOLY, NEN, SKILLS, TUNE } from '../data/skills'
 import { itemStats } from '../data/items'
 import { SET_NUM } from '../data/sets'
-import type { EquipSlot, Item, SpecialId, StatBlock } from '../types'
+import type { Element, EquipSlot, Item, SpecialId, StatBlock } from '../types'
 
 export interface Mods {
   gatlingMul: number
@@ -157,6 +157,23 @@ export function modsFrom(equip: Record<EquipSlot, Item | null>, sets: Record<str
   }
 }
 
+/** 属强增益倍率：1 + elem/(220+elem)（22 点≈+9.1%、110 点≈+33.3%，递减曲线）。 */
+export function elemMul(elem: number): number {
+  return 1 + Math.max(0, elem) / (220 + Math.max(0, elem))
+}
+
+/**
+ * 属强对一次命中的实际倍率：属性技能（火/光/电）全额；
+ * 狂战血气按暗属性全额（DNF 狂战本就是暗属性，出血=暗）；
+ * 其他职业的物理技能吃一半点数（枪炮普攻/格林、圣职普攻等），
+ * 避免属强对物理职业变死词条、也不让它压过黄字/白字。
+ */
+export function elemFactor(classId: string, element: Element, elem: number): number {
+  if (elem <= 0) return 1
+  if (element !== 'phys' || classId === 'berserker') return elemMul(elem)
+  return elemMul(elem / 2)
+}
+
 export function powerOf(s: StatBlock): number {
   // 权重按 DNF 式属性分工校准：基础属性（攻击/主属性）权重下调，
   // 特殊属性（技能攻击力/冷却缩减）稀缺后权重上调，旧装备与新装备同公式对比。
@@ -169,6 +186,11 @@ export function powerOf(s: StatBlock): number {
       s.defense * 3 +
       s.critRate * 750 +
       s.critDmg * 360 +
+      // 四池权重：黄字无条件乘主伤害最贵，白字独立结算次之，
+      // 属强按 110 点≈+33% 折算（物理技能半效，权重再打折）。
+      s.dmgUp * 700 +
+      s.addDmg * 620 +
+      s.elem * 3.2 +
       s.skillAtk * 850 +
       s.atkSpeed * 280 +
       s.moveSpeed * 180 +
@@ -193,17 +215,23 @@ export function computeStats(classId: string, level: number, equip: Record<Equip
     const allMul = infN >= 7 ? 1.22 : infN >= 5 ? 1.14 : 1.08
     ;(['str', 'intel', 'patk', 'hp', 'mp', 'defense'] as const).forEach((k) => { s[k] *= allMul })
     s.skillAtk += infN >= 7 ? 0.38 : infN >= 5 ? 0.22 : 0.12
+    // 永恒套四池定位：属强 + 黄字。
+    s.elem += infN >= 7 ? 28 : infN >= 5 ? 18 : 10
+    s.dmgUp += infN >= 7 ? 0.06 : infN >= 5 ? 0.03 : 0
   }
   const voidN = sets0.infinity_void ?? 0
   if (voidN >= 3) {
     s.cdr += voidN >= 7 ? 0.25 : voidN >= 5 ? 0.18 : 0.1
     s.skillAtk += voidN >= 7 ? 0.28 : voidN >= 5 ? 0.18 : 0.1
+    // 虚空套四池定位：白字（与永恒的属强/黄字错开，混搭均衡）。
+    s.addDmg += voidN >= 7 ? 0.08 : voidN >= 5 ? 0.05 : 0.03
     if (voidN >= 5) s.moveSpeed += 0.08
   }
   // 史诗防具套 2 件：主属性 +30、技能攻击力 +5%（按穿戴套装所属职业给力/智）。
   const epicTwo: [string, 'str' | 'intel'][] = [['epic_nen', 'intel'], ['epic_launcher', 'str'], ['epic_priest', 'intel'], ['epic_berserker', 'str']]
   for (const [id, main] of epicTwo) {
-    if ((sets0[id] ?? 0) >= 2) { s[main] += 30; s.skillAtk += 0.05 }
+    if ((sets0[id] ?? 0) >= 2) { s[main] += 30; s.skillAtk += 0.05; s.dmgUp += 0.03 }
+    if ((sets0[id] ?? 0) >= 5) s.addDmg += 0.04
   }
   if ((sets0.epic_launcher ?? 0) >= 3) s.cdr += 0.1
   // 安图恩贪食套阶梯：3/5 件力智百分比 + 技能攻击力（全部伤害倍率在 mods.antonDmg）。
@@ -213,10 +241,12 @@ export function computeStats(classId: string, level: number, equip: Record<Equip
     s.str *= mainMul
     s.intel *= mainMul
     s.skillAtk += greedN >= 5 ? 0.25 : 0.15
+    // 贪食四池定位：白字（吞噬附加的常驻小额版，与 5 件触发追加区分）。
+    s.addDmg += greedN >= 5 ? 0.08 : 0.04
   }
   // 荒古遗尘武器·魔能：技能攻击力 +35%（魔能释放的再 +20% 在 game.ts 动态结算）。
-  if (specials.has('anton_magic')) s.skillAtk += 0.35
-  if (specials.has('mythic_meteor')) s.skillAtk += 0.15
+  if (specials.has('anton_magic')) { s.skillAtk += 0.35; s.addDmg += 0.06 }
+  if (specials.has('mythic_meteor')) { s.skillAtk += 0.15; s.elem += 20 }
   if (specials.has('mythic_timewarp')) s.cdr += 0.12
   if (specials.has('mythic_immortal')) s.hp *= 1.15
   if (specials.has('mythic_tempest')) { s.atkSpeed += 0.18; s.moveSpeed += 0.15; s.cdr += 0.1 }
@@ -231,6 +261,11 @@ export function computeStats(classId: string, level: number, equip: Record<Equip
   s.atkSpeed = clamp(s.atkSpeed, -0.25, 0.55)
   s.moveSpeed = clamp(s.moveSpeed, -0.25, 0.5)
   s.skillAtk = Math.max(0, s.skillAtk)
+  // 四池全身预算封顶（防极端堆叠打穿怪血校准）：白字 40%/黄字 32%/属强 120 点。
+  // 爆伤不封顶：旧存档 critDmg 已固化，封顶等于贬值旧毕业装。
+  s.addDmg = clamp(s.addDmg, 0, 0.4)
+  s.dmgUp = clamp(s.dmgUp, 0, 0.32)
+  s.elem = clamp(Math.round(s.elem), 0, 120)
   const sets = countSets(equip)
   const mods = modsFrom(equip, sets, level)
   const setPower = Math.round(((mods.infinityDmg - 1) + (mods.voidDmg - 1) + (mods.epicDmg - 1) + (mods.antonDmg - 1) + (mods.levelDmg - 1)) * 900 + (mods.infinity ? 160 : 0) + (mods.infinityVoid ? 160 : 0) + (mods.epicDmg > 1 ? 80 : 0) + (mods.antonCount >= 5 ? 160 : 0) + (specials.has('anton_magic') ? 200 : 0))
@@ -374,6 +409,8 @@ export function estimateSkillDamage(
   // 风之气息→龙虎拳关联：龙虎拳命中以 nbasic 结算，估算与实战都需单独补上。
   if (skillId === 'ntiger') mul *= 1 + (levels.nwind ?? 0) * SYNERGY_PER_LV
   mul *= mods.infinityDmg * mods.voidDmg * mods.epicDmg * mods.antonDmg * mods.levelDmg
+  // 装备四池：黄字/属强并入主伤害，白字按期望附加计入（不含白字独立暴击/破招）。
+  mul *= (1 + s.dmgUp) * elemFactor(classId, def.element, s.elem) * (1 + s.addDmg)
   if (mods.affixes.has('mythic_overlord')) mul *= 1.25
   if (!basic) {
     mul *= 1 + s.skillAtk + (def.heavy ? mods.heavySkill : 0)
