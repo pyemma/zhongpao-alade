@@ -12,7 +12,7 @@ import {
   clamp,
 } from '../consts'
 import { RARITY_COLOR } from '../types'
-import type { Actor, Bullet } from '../types'
+import type { Actor, Bullet, HolyFx } from '../types'
 import { bodyScale, enemyFrame, frameKey, handOf, priestArt, type EnemyPose } from '../assets/cc0'
 import { LAUNCHER } from '../assets/sprites'
 import { profile } from '../profile'
@@ -322,6 +322,7 @@ export function renderGame(canvas: HTMLCanvasElement, g: Game): void {
   }
 
   for (const w of g.warnings) drawWarning(ctx, w, cam, g.time)
+  for (const h of g.holyFx) if (h.kind === 'seal') drawHolyFx(ctx, h, cam, g.time)
   drawGroundFx(ctx, g, cam)
   if (g.riftState === 'available' || g.riftState === 'inside') drawRift(ctx, cam, g.time, g.riftX)
   if (g.portalOn) drawPortal(ctx, cam, g.time, true)
@@ -385,6 +386,7 @@ export function renderGame(canvas: HTMLCanvasElement, g: Game): void {
   }
   drawCastFx(ctx, g, cam)
   for (const beam of g.beams) drawBeamFx(ctx, beam, cam, g.time)
+  for (const h of g.holyFx) if (h.kind !== 'seal') drawHolyFx(ctx, h, cam, g.time)
   if (g.orbital) drawOrbitalBeams(ctx, g.orbital.x, g.orbital.z, cam, g.time)
   for (const boom of g.booms) drawBoom(ctx, boom, cam)
   for (const fx of g.spriteFx) {
@@ -1649,6 +1651,326 @@ function drawBoom(ctx: CanvasRenderingContext2D, b: { x: number; z: number; r: n
   ctx.stroke()
   ctx.restore()
   ctx.globalAlpha = 1
+}
+
+/** 女圣骑士圣光特效绘制：金白圣光 + 十字纹章，additive 叠加不遮角色本体。 */
+function drawHolyFx(ctx: CanvasRenderingContext2D, h: HolyFx, cam: number, time: number): void {
+  const k = clamp(1 - h.life / h.max, 0, 1)
+  const fade = k > 0.72 ? 1 - (k - 0.72) / 0.28 : 1
+  ctx.save()
+  ctx.globalCompositeOperation = h.kind === 'hammer' || h.kind === 'spear' || h.kind === 'skyspear' ? 'source-over' : 'lighter'
+  if (h.kind === 'arc') drawHolyArc(ctx, h, cam, k, fade)
+  else if (h.kind === 'seal') drawHolySeal(ctx, h, cam, time, k, fade)
+  else if (h.kind === 'hammer') drawHolyHammer(ctx, h, cam, k, fade)
+  else if (h.kind === 'spear') drawHolySpear(ctx, h, cam, k, fade)
+  else if (h.kind === 'skyspear') drawHolySkySpear(ctx, h, cam, k, fade)
+  else drawHolyCrossBurst(ctx, h, cam, k, fade)
+  ctx.restore()
+  ctx.globalAlpha = 1
+}
+
+function holyCrossMark(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, alpha: number): void {
+  ctx.globalAlpha = alpha
+  ctx.fillStyle = '#fffdf2'
+  ctx.fillRect(x - s * 0.14, y - s, s * 0.28, s * 2)
+  ctx.fillRect(x - s * 0.62, y - s * 0.42, s * 1.24, s * 0.28)
+  ctx.fillStyle = '#ffd36a'
+  ctx.fillRect(x - s * 0.07, y - s * 0.86, s * 0.14, s * 1.72)
+  ctx.fillRect(x - s * 0.5, y - s * 0.35, s, s * 0.14)
+}
+
+/** 大十字挥舞光弧：三段不同扫向，金外晕+白芯+拖尾残弧。 */
+function drawHolyArc(ctx: CanvasRenderingContext2D, h: HolyFx, cam: number, k: number, fade: number): void {
+  const p = project(h.x, h.z, h.y + 56, cam)
+  const R = h.r * p.depth
+  const ease = 1 - Math.pow(1 - k, 2.2)
+  // step0 横扫（上后→下前）/ step1 反手上挑（下前→上前）/ step2 过头下劈
+  const [a0, a1] = h.step === 1 ? [0.95, -1.75] : h.step === 2 ? [-2.75, 0.95] : [-2.05, 0.8]
+  ctx.translate(p.sx, p.sy)
+  ctx.scale(h.dir, 1)
+  ctx.lineCap = 'round'
+  const sweep = (from: number, to: number, width: number, color: string, alpha: number, rad: number) => {
+    ctx.globalAlpha = alpha * fade
+    ctx.strokeStyle = color
+    ctx.lineWidth = width
+    ctx.beginPath()
+    ctx.arc(0, 0, rad, from, to, to < from)
+    ctx.stroke()
+  }
+  const head = a0 + (a1 - a0) * ease
+  const tail = a0 + (a1 - a0) * Math.max(0, ease - 0.55)
+  // 拖尾残弧（更淡更宽）
+  sweep(tail, head, R * 0.52, '#ffb43a', 0.16, R * 0.92)
+  sweep(tail, head, R * 0.36, '#ffd36a', 0.34, R * 0.95)
+  sweep(tail, head, R * 0.2, '#fff3bf', 0.65, R)
+  sweep(Math.max(tail, head - Math.sign(a1 - a0) * 0.5), head, R * 0.09, '#ffffff', 0.95, R * 1.02)
+  // 弧头十字星芒
+  const hx = Math.cos(head) * R * 1.02
+  const hy = Math.sin(head) * R * 1.02
+  holyCrossMark(ctx, hx, hy, R * 0.16, 0.9 * fade)
+  // 沿弧圣光碎屑
+  ctx.fillStyle = '#ffe9a8'
+  for (let i = 0; i < 7; i++) {
+    const t = Math.max(0, ease - i * 0.09)
+    const ang = a0 + (a1 - a0) * t
+    ctx.globalAlpha = fade * (0.85 - i * 0.11)
+    const rr = R * (0.82 + (i % 3) * 0.13)
+    ctx.fillRect(Math.cos(ang) * rr - 2, Math.sin(ang) * rr - 2, 4, 4)
+  }
+}
+
+/** 地面十字纹章光纹：双环+十字+旋转刻度，贴地不遮角色。 */
+function drawHolySeal(ctx: CanvasRenderingContext2D, h: HolyFx, cam: number, time: number, k: number, fade: number): void {
+  const p = project(h.x, h.z, 0, cam)
+  const grow = Math.min(1, k * 4.5)
+  const R = h.r * p.depth * (0.55 + grow * 0.45)
+  ctx.translate(p.sx, p.gy)
+  ctx.scale(1, 0.42)
+  ctx.globalAlpha = fade * 0.1
+  ctx.fillStyle = '#ffd36a'
+  ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.fill()
+  for (const [rr, col, lw] of [[1, '#ffd36a', 5], [0.82, '#fff3bf', 3], [0.58, '#ffb43a', 4]] as const) {
+    ctx.globalAlpha = fade * 0.9
+    ctx.strokeStyle = col
+    ctx.lineWidth = lw
+    ctx.beginPath(); ctx.arc(0, 0, R * rr, 0, Math.PI * 2); ctx.stroke()
+  }
+  // 十字纹章（地面透视下纵向拉长补偿）
+  ctx.globalAlpha = fade * 0.55
+  ctx.fillStyle = '#fff6d0'
+  ctx.fillRect(-R * 0.03, -R * 0.72, R * 0.06, R * 1.44)
+  ctx.fillRect(-R * 0.46, -R * 0.27, R * 0.92, R * 0.07)
+  ctx.fillStyle = '#ffd36a'
+  ctx.fillRect(-R * 0.015, -R * 0.62, R * 0.03, R * 1.24)
+  ctx.fillRect(-R * 0.38, -R * 0.25, R * 0.76, R * 0.035)
+  // 旋转符文刻度
+  ctx.lineWidth = 4
+  for (let i = 0; i < 16; i++) {
+    const ang = (i / 16) * Math.PI * 2 + time * 1.8
+    ctx.strokeStyle = i % 2 ? '#fff3bf' : '#ffd36a'
+    ctx.globalAlpha = fade * 0.9
+    ctx.beginPath()
+    ctx.moveTo(Math.cos(ang) * R * 0.86, Math.sin(ang) * R * 0.86)
+    ctx.lineTo(Math.cos(ang) * R * 0.97, Math.sin(ang) * R * 0.97)
+    ctx.stroke()
+  }
+  // 四角小十字
+  for (let i = 0; i < 4; i++) {
+    const ang = (i / 4) * Math.PI * 2 + Math.PI / 4
+    const cx = Math.cos(ang) * R * 0.7
+    const cy = Math.sin(ang) * R * 0.7
+    ctx.globalAlpha = fade * 0.85
+    ctx.fillStyle = '#ffffff'
+    ctx.fillRect(cx - 2, cy - R * 0.09, 4, R * 0.18)
+    ctx.fillRect(cx - R * 0.06, cy - 2, R * 0.12, 4)
+  }
+}
+
+/** 天降圣光巨锤：预警期加速下落，命中帧砸地+冲击环+地面裂光。 */
+function drawHolyHammer(ctx: CanvasRenderingContext2D, h: HolyFx, cam: number, k: number, fade: number): void {
+  const p = project(h.x, h.z, 0, cam)
+  const R = h.r * p.depth
+  const fall = clamp(k / Math.max(0.05, h.hitAt), 0, 1)
+  const drop = (1 - fall * fall) * 360 * p.depth
+  const landed = k >= h.hitAt
+  const squash = landed ? 1 - Math.max(0, 0.12 - (k - h.hitAt) * 0.6) : 1
+  // 下落光轨
+  if (!landed) {
+    const grad = ctx.createLinearGradient(p.sx, p.gy - drop - R * 2.4, p.sx, p.gy - drop)
+    grad.addColorStop(0, 'rgba(255,211,106,0)')
+    grad.addColorStop(1, 'rgba(255,243,191,0.5)')
+    ctx.globalAlpha = fade
+    ctx.fillStyle = grad
+    ctx.fillRect(p.sx - R * 0.42, p.gy - drop - R * 2.4, R * 0.84, R * 2.4)
+  }
+  ctx.translate(p.sx, p.gy - drop)
+  ctx.scale(h.dir, squash)
+  ctx.rotate(landed ? 0.1 : 0.32 * (1 - fall) + 0.1)
+  ctx.globalAlpha = fade
+  // 锤柄（斜向后上）
+  ctx.strokeStyle = '#8a5a1a'
+  ctx.lineWidth = R * 0.16
+  ctx.lineCap = 'round'
+  ctx.beginPath(); ctx.moveTo(0, -R * 0.2); ctx.lineTo(-R * 0.85, -R * 1.85); ctx.stroke()
+  ctx.strokeStyle = '#ffe9a8'
+  ctx.lineWidth = R * 0.05
+  ctx.beginPath(); ctx.moveTo(0, -R * 0.2); ctx.lineTo(-R * 0.85, -R * 1.85); ctx.stroke()
+  // 锤头：金块+白芯+十字纹章+菱形端头
+  const hw = R * 1.28
+  const hh = R * 0.66
+  ctx.fillStyle = '#ffb43a'
+  ctx.fillRect(-hw / 2, -hh, hw, hh)
+  ctx.fillStyle = '#ffd36a'
+  ctx.fillRect(-hw / 2, -hh, hw, hh * 0.42)
+  ctx.fillStyle = '#ffe9a8'
+  ctx.fillRect(-hw * 0.24, -hh * 0.78, hw * 0.48, hh * 0.56)
+  ctx.fillStyle = '#c98a2e'
+  ctx.fillRect(-hw / 2, -hh * 0.16, hw, hh * 0.16)
+  for (const sx of [-1, 1]) {
+    ctx.fillStyle = '#ffe9a8'
+    ctx.beginPath()
+    ctx.moveTo(sx * hw * 0.5, -hh * 0.5)
+    ctx.lineTo(sx * hw * 0.66, -hh * 0.34)
+    ctx.lineTo(sx * hw * 0.5, -hh * 0.18)
+    ctx.closePath(); ctx.fill()
+  }
+  holyCrossMark(ctx, 0, -hh * 0.5, R * 0.3, fade)
+  ctx.globalAlpha = fade * 0.85
+  ctx.strokeStyle = '#8a5a1a'
+  ctx.lineWidth = 3
+  ctx.strokeRect(-hw / 2, -hh, hw, hh)
+  ctx.setTransform(1, 0, 0, 1, 0, 0)
+  // 砸地冲击环 + 裂光
+  if (landed) {
+    const ik = clamp((k - h.hitAt) / Math.max(0.05, 1 - h.hitAt), 0, 1)
+    ctx.save()
+    ctx.translate(p.sx, p.gy)
+    ctx.scale(1, 0.42)
+    ctx.globalAlpha = fade * (1 - ik) * 0.95
+    ctx.strokeStyle = '#fff3bf'
+    ctx.lineWidth = 6
+    ctx.beginPath(); ctx.arc(0, 0, R * (0.5 + ik * 1.5), 0, Math.PI * 2); ctx.stroke()
+    ctx.strokeStyle = '#ffd36a'
+    ctx.lineWidth = 3
+    for (let i = 0; i < 8; i++) {
+      const ang = (i / 8) * Math.PI * 2 + 0.4
+      ctx.beginPath()
+      ctx.moveTo(Math.cos(ang) * R * 0.3, Math.sin(ang) * R * 0.3)
+      ctx.lineTo(Math.cos(ang) * R * (0.8 + ik * 0.9), Math.sin(ang) * R * (0.8 + ik * 0.9))
+      ctx.stroke()
+    }
+    ctx.restore()
+  }
+}
+
+/** 胜利之矛：光矛实体贯穿 + 拖尾光带 + 矛翼。 */
+function drawHolySpear(ctx: CanvasRenderingContext2D, h: HolyFx, cam: number, k: number, fade: number): void {
+  const p = project(h.x, h.z, h.y, cam)
+  const ease = Math.min(1, k * 1.25)
+  const headX = p.sx + h.dir * h.r * p.depth * ease
+  const len = 150 * p.depth
+  const tailX = headX - h.dir * len
+  // 拖尾光带
+  const grad = ctx.createLinearGradient(tailX, p.sy, headX, p.sy)
+  grad.addColorStop(0, 'rgba(255,180,58,0)')
+  grad.addColorStop(0.7, 'rgba(255,211,106,0.45)')
+  grad.addColorStop(1, 'rgba(255,255,255,0.9)')
+  ctx.globalAlpha = fade
+  ctx.fillStyle = grad
+  ctx.beginPath()
+  ctx.moveTo(tailX, p.sy)
+  ctx.lineTo(headX - h.dir * len * 0.35, p.sy - 13 * p.depth)
+  ctx.lineTo(headX, p.sy)
+  ctx.lineTo(headX - h.dir * len * 0.35, p.sy + 13 * p.depth)
+  ctx.closePath(); ctx.fill()
+  ctx.translate(headX, p.sy)
+  ctx.scale(h.dir, 1)
+  const u = p.depth
+  // 矛杆
+  ctx.strokeStyle = '#ffd36a'
+  ctx.lineWidth = 5 * u
+  ctx.lineCap = 'round'
+  ctx.beginPath(); ctx.moveTo(-120 * u, 0); ctx.lineTo(6 * u, 0); ctx.stroke()
+  ctx.strokeStyle = '#ffffff'
+  ctx.lineWidth = 2 * u
+  ctx.beginPath(); ctx.moveTo(-120 * u, 0); ctx.lineTo(6 * u, 0); ctx.stroke()
+  // 矛尖菱形 + 矛翼
+  ctx.fillStyle = '#fffdf2'
+  ctx.beginPath()
+  ctx.moveTo(52 * u, 0); ctx.lineTo(6 * u, -13 * u); ctx.lineTo(-14 * u, 0); ctx.lineTo(6 * u, 13 * u)
+  ctx.closePath(); ctx.fill()
+  ctx.fillStyle = '#ffd36a'
+  for (const sy of [-1, 1]) {
+    ctx.beginPath()
+    ctx.moveTo(-16 * u, sy * 4 * u)
+    ctx.lineTo(-52 * u, sy * 30 * u)
+    ctx.lineTo(-38 * u, sy * 5 * u)
+    ctx.closePath(); ctx.fill()
+  }
+  holyCrossMark(ctx, -30 * u, 0, 15 * u, fade)
+}
+
+/** 惩戒圣枪：天降巨矛斜插落点，命中后十字光爆。 */
+function drawHolySkySpear(ctx: CanvasRenderingContext2D, h: HolyFx, cam: number, k: number, fade: number): void {
+  const p = project(h.x, h.z, 0, cam)
+  const R = h.r * p.depth
+  const fall = clamp(k / Math.max(0.05, h.hitAt), 0, 1)
+  const drop = (1 - fall * fall) * 420 * p.depth
+  const landed = k >= h.hitAt
+  ctx.translate(p.sx + h.dir * drop * 0.35, p.gy - drop)
+  ctx.rotate(h.dir * 0.34)
+  ctx.globalAlpha = fade
+  const L = R * 2.6
+  // 光轨
+  const grad = ctx.createLinearGradient(0, -L * 1.5, 0, 0)
+  grad.addColorStop(0, 'rgba(255,211,106,0)')
+  grad.addColorStop(1, 'rgba(255,243,191,0.55)')
+  ctx.fillStyle = grad
+  ctx.fillRect(-R * 0.16, -L * 1.5, R * 0.32, L * 1.5)
+  // 矛杆+巨尖
+  ctx.strokeStyle = '#ffd36a'
+  ctx.lineWidth = R * 0.09
+  ctx.lineCap = 'round'
+  ctx.beginPath(); ctx.moveTo(0, -L); ctx.lineTo(0, -R * 0.3); ctx.stroke()
+  ctx.strokeStyle = '#ffffff'
+  ctx.lineWidth = R * 0.035
+  ctx.beginPath(); ctx.moveTo(0, -L); ctx.lineTo(0, -R * 0.3); ctx.stroke()
+  ctx.fillStyle = '#fffdf2'
+  ctx.beginPath()
+  ctx.moveTo(0, R * 0.12); ctx.lineTo(-R * 0.24, -R * 0.55); ctx.lineTo(0, -R * 0.38); ctx.lineTo(R * 0.24, -R * 0.55)
+  ctx.closePath(); ctx.fill()
+  ctx.fillStyle = '#ffd36a'
+  for (const sx of [-1, 1]) {
+    ctx.beginPath()
+    ctx.moveTo(sx * R * 0.06, -R * 0.62)
+    ctx.lineTo(sx * R * 0.55, -R * 1.25)
+    ctx.lineTo(sx * R * 0.2, -R * 0.6)
+    ctx.closePath(); ctx.fill()
+  }
+  holyCrossMark(ctx, 0, -R * 0.95, R * 0.34, fade)
+  ctx.setTransform(1, 0, 0, 1, 0, 0)
+  if (landed) {
+    const ik = clamp((k - h.hitAt) / Math.max(0.05, 1 - h.hitAt), 0, 1)
+    ctx.save()
+    ctx.translate(p.sx, p.gy)
+    ctx.scale(1, 0.42)
+    ctx.globalAlpha = fade * (1 - ik)
+    ctx.strokeStyle = '#fff3bf'
+    ctx.lineWidth = 7
+    ctx.beginPath(); ctx.arc(0, 0, R * (0.4 + ik * 1.3), 0, Math.PI * 2); ctx.stroke()
+    ctx.restore()
+  }
+}
+
+/** 命中十字爆闪：十字光柱芯 + 放射光线 + 扩散环。 */
+function drawHolyCrossBurst(ctx: CanvasRenderingContext2D, h: HolyFx, cam: number, k: number, fade: number): void {
+  const p = project(h.x, h.z, h.y, cam)
+  const R = h.r * p.depth * (0.5 + k * 0.9)
+  ctx.translate(p.sx, p.sy)
+  // 放射光线
+  ctx.lineCap = 'round'
+  for (let i = 0; i < 8; i++) {
+    const ang = (i / 8) * Math.PI * 2 + 0.39
+    const inner = R * 0.35
+    const outer = R * (i % 2 ? 0.95 : 1.3)
+    ctx.globalAlpha = fade * (i % 2 ? 0.55 : 0.85)
+    ctx.strokeStyle = i % 2 ? '#ffd36a' : '#fff3bf'
+    ctx.lineWidth = i % 2 ? 3 : 5
+    ctx.beginPath()
+    ctx.moveTo(Math.cos(ang) * inner, Math.sin(ang) * inner)
+    ctx.lineTo(Math.cos(ang) * outer, Math.sin(ang) * outer)
+    ctx.stroke()
+  }
+  // 十字芯
+  holyCrossMark(ctx, 0, 0, R * 0.72, fade)
+  // 扩散环
+  ctx.globalAlpha = fade * 0.8
+  ctx.strokeStyle = '#ffe9a8'
+  ctx.lineWidth = 3
+  ctx.beginPath(); ctx.arc(0, 0, R * 1.05, 0, Math.PI * 2); ctx.stroke()
+  ctx.globalAlpha = fade * 0.5
+  ctx.fillStyle = '#ffffff'
+  ctx.beginPath(); ctx.arc(0, 0, R * 0.22 * (1 - k * 0.5), 0, Math.PI * 2); ctx.fill()
 }
 
 function drawCastFx(ctx: CanvasRenderingContext2D, g: Game, cam: number): void {

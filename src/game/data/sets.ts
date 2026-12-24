@@ -179,8 +179,8 @@ export const SETS: SetDef[] = [
     id: 'holyguard',
     classId: 'priest',
     name: '圣光庇护',
-    two: `2件套：治疗量 +${Math.round((SET_NUM.healMul - 1) * 100)}%。`,
-    three: '3件套：圣光守护护盾量 +50%。',
+    two: `2件套：治疗量 +${Math.round((SET_NUM.healMul - 1) * 100)}%（圣光天启/天堂赞歌）。`,
+    three: '3件套：守护祝福减伤期间受击概率获得护盾（圣光庇护）。',
     pieces: [
       { setId: 'holyguard', classId: 'priest', slot: 'top', name: '圣光庇护·白银胸甲', rarity: 'unique', flavor: '胸甲上的十字会在黑暗中发光。', base: { hp: 190, defense: 20, intel: 14 }, special: 'holy_shield' },
       { setId: 'holyguard', classId: 'priest', slot: 'bottom', name: '圣光庇护·蓝纹战袍', rarity: 'unique', flavor: '战袍下摆绣着祈祷文。', base: { hp: 140, defense: 15, mp: 60 }, special: 'thorns' },
@@ -191,7 +191,7 @@ export const SETS: SetDef[] = [
     id: 'judgment',
     classId: 'priest',
     name: '审判之光',
-    two: `2件套：圣洁之光、圣光烬盾、神光十字伤害 +${Math.round((SET_NUM.holyMul - 1) * 100)}%。`,
+    two: `2件套：光明之锤、正义裁决、神光十字、胜利之矛伤害 +${Math.round((SET_NUM.holyMul - 1) * 100)}%。`,
     three: '3件套：圣光技能命中时有概率降下小型审判光柱。',
     pieces: [
       { setId: 'judgment', classId: 'priest', slot: 'weapon', name: '审判之光·裁决十字架', rarity: 'unique', flavor: '十字架上的圣光核心从未熄灭。', base: { patk: 98, intel: 22, critRate: 0.03, critDmg: 0.06 }, special: 'skill_explosion' },
@@ -255,7 +255,7 @@ export const SETS: SetDef[] = [
   {
     id: 'epic_priest', classId: 'priest', name: '圣光裁决', epic: true,
     two: '2件套：智力 +30，技能攻击力 +5%，伤害增加 +3%（黄字）。',
-    three: '3件套：治疗量 +20%，圣光守护护盾量 +30%，勇气祝福期间伤害 +8%。',
+    three: '3件套：治疗量 +20%，护盾量 +30%，勇气祝福期间伤害 +8%。',
     five: '5件套：全部伤害 +10%，附加伤害 +4%（白字）。圣光技能命中时降下裁决光柱追加伤害并获得护盾（3 秒内冷）。',
     pieces: [
       { setId: 'epic_priest', classId: 'priest', slot: 'shoulder', name: '圣光裁决·白银肩甲', rarity: 'epic', flavor: '肩甲上的十字会在祈祷时发热。', base: { hp: 180, defense: 22, intel: 26 }, special: 'holy_shield' },

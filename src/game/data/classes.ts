@@ -2,20 +2,19 @@ import type { ClassDef } from '../types'
 import { emptyStats } from '../types'
 import { SKILL_ORDER } from './skills'
 
+// 精简后：普攻 + 四祝福 + 四个经典光攻 + 三觉醒。
 export const PRIEST_SKILLS = [
   'hbasic',
-  'hstrike',
-  'hheal',
-  'hguard',
+  'hhammer',
+  'hbless',
   'hfort',
+  'hwisdom',
+  'hangel',
   'hcross',
-  'hpillar',
+  'hjustice',
   'horb',
   'haura',
-  'hswift',
-  'hmight',
   'hhonor',
-  'hbless',
   'hjudge',
 ] as const
 
@@ -74,7 +73,7 @@ export const CLASSES: ClassDef[] = [
     name: '女圣职者',
     title: '圣骑士',
     weapon: '十字架',
-    desc: '女奶妈：先开勇气祝福、守护祝福与光之复仇，再用神光十字、胜利之矛与圣洁之翼以圣光清场，治愈祈祷与圣光守护保命。圣光天启、惩戒圣枪与天堂赞歌层层递进。',
+    desc: '女奶妈：先开四祝福——勇气（攻击力）、守护（减伤）、智慧（力智）、天使（释放/攻击速度），再用光明之锤、神光十字、正义裁决与胜利之矛以圣光清场。圣光天启、惩戒圣枪与天堂赞歌层层递进。',
     playable: true,
     skillIds: [...PRIEST_SKILLS],
     preview: [],

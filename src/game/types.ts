@@ -374,6 +374,22 @@ export interface BoomFx {
   style?: 'fire' | 'dome' | 'sun' | 'blast' | 'tornado' | 'seal'
 }
 
+/** 女圣骑士圣光特效：程序绘制的金白光弧/十字纹章/巨锤/光矛。 */
+export interface HolyFx {
+  kind: 'arc' | 'seal' | 'hammer' | 'spear' | 'skyspear' | 'crossburst'
+  x: number
+  z: number
+  y: number
+  r: number
+  dir: number
+  life: number
+  max: number
+  /** arc 的挥砍段位（0 横扫 / 1 反手 / 2 下劈终结），其余忽略。 */
+  step: number
+  /** hammer/skyspear 的落点时刻占总时长比例，命中帧与伤害对齐。 */
+  hitAt: number
+}
+
 export interface DecalFx {
   kind: 'scorch' | 'shock'
   x: number

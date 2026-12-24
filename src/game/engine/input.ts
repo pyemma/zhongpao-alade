@@ -152,28 +152,24 @@ function priestBinds(wasd: boolean): Binds {
     kick: 'KeyZ',
     skills: wasd
       ? {
-          hheal: 'Digit1',
-          hguard: 'Digit2',
-          hfort: 'Digit3',
+          hfort: 'Digit1',
+          hwisdom: 'Digit2',
+          hangel: 'Digit3',
           hcross: 'KeyF',
-          hpillar: 'KeyQ',
+          hjustice: 'KeyQ',
           horb: 'KeyR',
           haura: 'KeyE',
-          hswift: 'Digit4',
-          hmight: 'KeyB',
           hhonor: 'KeyV',
           hjudge: 'KeyT',
         }
       : {
-          hheal: 'KeyA',
-          hguard: 'KeyS',
-          hfort: 'KeyD',
+          hfort: 'KeyA',
+          hwisdom: 'KeyS',
+          hangel: 'KeyD',
           hcross: 'KeyF',
-          hpillar: 'KeyQ',
+          hjustice: 'KeyQ',
           horb: 'KeyW',
           haura: 'KeyE',
-          hswift: 'Digit4',
-          hmight: 'KeyB',
           hhonor: 'KeyV',
           hjudge: 'KeyT',
         },
@@ -222,7 +218,7 @@ function nenBinds(wasd: boolean): Binds {
 export function labelFor(id: string, wasd: boolean): string {
   const b = binds(wasd, id.startsWith('h') ? 'priest' : id.startsWith('n') ? 'nen' : id.startsWith('b') && id !== 'basic' && id !== 'buff' ? 'berserker' : 'launcher')
   if (id === 'basic' || id === 'hbasic' || id === 'bbasic' || id === 'nbasic') return keyLabel(b.attack)
-  if (id === 'kick' || id === 'hstrike' || id === 'bmountain' || id === 'ntiger') return keyLabel(b.kick)
+  if (id === 'kick' || id === 'hhammer' || id === 'bmountain' || id === 'ntiger') return keyLabel(b.kick)
   if (id === 'buff' || id === 'hbless' || id === 'bfrenzy' || id === 'nblade') return keyLabel(b.buff)
   return keyLabel(b.skills[id] ?? '')
 }
@@ -249,21 +245,19 @@ export const CONTROL_HELP: { name: string; normal: string; wasd: string }[] = [
 export const PRIEST_HELP: { name: string; normal: string; wasd: string }[] = [
   { name: '移动', normal: '方向键', wasd: 'W A S D' },
   { name: '冲刺', normal: '双击 ← / →', wasd: '双击 A / D' },
-  { name: '十字架连击', normal: 'X', wasd: 'X' },
+  { name: '大十字架连击', normal: 'X', wasd: 'X' },
   { name: '跳跃', normal: 'C', wasd: 'C' },
-  { name: '圣洁之光', normal: 'Z', wasd: 'Z' },
-  { name: '治愈祈祷', normal: 'A', wasd: '1' },
-  { name: '圣光守护', normal: 'S', wasd: '2' },
-  { name: '守护祝福', normal: 'D', wasd: '3' },
+  { name: '光明之锤', normal: 'Z', wasd: 'Z' },
+  { name: '勇气祝福（攻击力）', normal: '空格', wasd: '空格' },
+  { name: '守护祝福（减伤）', normal: 'A', wasd: '1' },
+  { name: '智慧祝福（力智）', normal: 'S', wasd: '2' },
+  { name: '天使祝福（释放/攻击速度）', normal: 'D', wasd: '3' },
   { name: '神光十字', normal: 'F', wasd: 'F' },
-  { name: '圣光烬盾', normal: 'Q', wasd: 'Q' },
+  { name: '正义裁决', normal: 'Q', wasd: 'Q' },
   { name: '胜利之矛', normal: 'W', wasd: 'R' },
   { name: '圣光天启（一觉）', normal: 'E', wasd: 'E' },
-  { name: '光之复仇', normal: 'R', wasd: '4' },
-  { name: '圣洁之翼', normal: 'B', wasd: 'B' },
   { name: '救赎彼岸：惩戒圣枪（二觉）', normal: 'V', wasd: 'V' },
   { name: '天堂赞歌（三觉）', normal: 'T', wasd: 'T' },
-  { name: '勇气祝福', normal: '空格', wasd: '空格' },
   { name: '拾取', normal: 'G', wasd: 'G' },
   { name: '暂停', normal: 'Esc', wasd: 'Esc' },
 ]

@@ -115,9 +115,9 @@ export const PRIEST = {
 async function installPriest(): Promise<void> {
   const names = ['idle', 'run', 'dash', 'jump', 'fall', 'channel', 'cast', 'attack', 'strike', 'hit', 'death', 'victory'] as const
   try {
-    const sheets = await Promise.all(names.map((name) => loadImage(`/assets/priest-v2/${name}.png?v=3`)))
+    const sheets = await Promise.all(names.map((name) => loadImage(`/assets/priest-v2/${name}.png?v=5`)))
     const [idle, run, dash, jump, fall, channel, cast, attack, strike, hit, death, victory] = sheets.map((img) =>
-      strip(img, 192, img.width / 192, { ax: 96, ay: 156 }, 160),
+      strip(img, 224, img.width / 224, { ax: 112, ay: 172 }, 192),
     )
     registerRow('priest.idle', idle)
     registerRow('priest.run', run)
