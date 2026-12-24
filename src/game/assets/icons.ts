@@ -13,14 +13,12 @@ const SKILL_ICONS = [
   'grenade',
   'buff',
   'hbasic',
-  'hstrike',
-  'hpillar',
+  'hhammer',
+  'hjustice',
   'hbless',
-  'hheal',
-  'hguard',
+  'hwisdom',
+  'hangel',
   'hfort',
-  'hswift',
-  'hmight',
   'hcross',
   'horb',
   'hhonor',
@@ -36,7 +34,7 @@ export function installSkillIcons(): Promise<void> {
   pending ??= Promise.all(
     SKILL_ICONS.map(async (id) => {
       try {
-        await assets.loadSprite(`skill.${id}`, `/assets/icons-v2/${id}.png?v=3`, 32, 32)
+        await assets.loadSprite(`skill.${id}`, `/assets/icons-v2/${id}.png?v=4`, 32, 32)
       } catch (err) {
         console.warn('技能图标缺张', id, err)
       }

@@ -483,9 +483,10 @@ function SkillBook({ stats }: { stats: ReturnType<typeof profile.stats> }) {
   const buffValue = (id: string): string => {
     const hp = stats.stats.hp
     switch (id) {
-      case 'hbless': return `技能攻击力 +${Math.round(HOLY.courage.skillAtk * 100)}%，暴击率 +${Math.round(HOLY.courage.crit * 100)}%，持续 ${HOLY.courage.dur} 秒`
-      case 'hheal': return `立刻回复约 ${Math.round(hp * HOLY.heal.instant * stats.mods.healMul)}，持续回复约 ${Math.round(hp * HOLY.heal.regen * stats.mods.healMul)}/秒`
-      case 'hguard': return `护盾约 ${Math.round(hp * HOLY.guard.absorb * stats.mods.guardMul)}，结束时爆开光属性伤害`
+      case 'hbless': return `攻击力 +${Math.round(HOLY.courage.atk * 100)}%，持续 ${HOLY.courage.dur} 秒`
+      case 'hfort': return `防御 +${HOLY.guardian.defense}，受到的伤害 -${Math.round(HOLY.guardian.dr * 100)}%，持续 ${HOLY.guardian.dur} 秒`
+      case 'hwisdom': return `力量/智力各 +${Math.round(HOLY.wisdom.str + HOLY.wisdom.perLevel * profile.level)}，持续 ${HOLY.wisdom.dur} 秒`
+      case 'hangel': return `释放速度 +${Math.round(HOLY.angel.cast * 100)}%，攻击速度 +${Math.round(HOLY.angel.atk * 100)}%，持续 ${HOLY.angel.dur} 秒`
       case 'bdeath': return `回复约 ${Math.round(hp * BLOOD.death.heal)}，护盾约 ${Math.round(hp * BLOOD.death.shield)}`
       default: return ''
     }

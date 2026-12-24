@@ -151,10 +151,10 @@ export const SYNERGIES: Record<string, Synergy[]> = {
   ],
   priest: [
     { source: 'hbless', target: 'hcross' },
-    { source: 'hstrike', target: 'hpillar' },
-    { source: 'horb', target: 'hmight' },
+    { source: 'hhammer', target: 'hjustice' },
+    { source: 'hwisdom', target: 'horb' },
     { source: 'haura', target: 'hhonor' },
-    { source: 'hfort', target: 'hguard' },
+    { source: 'hangel', target: 'hhammer' },
   ],
 }
 

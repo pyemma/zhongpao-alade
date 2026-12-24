@@ -711,6 +711,20 @@ export class Profile {
     this.voidShards = data.voidShards ?? 0
     this.magicStones = data.magicStones ?? 0
     // Skill renames: carry invested points to the replacement skill instead of trapping them.
+    // 女圣骑士技能精简：旧技能点迁移到对应新技能，其余删除即自动退还点数。
+    const priestLevels = this.skillLevels.priest
+    if (priestLevels) {
+      const carry = (from: string, to: string) => {
+        if (priestLevels[from]) priestLevels[to] = Math.max(priestLevels[to] ?? 0, priestLevels[from])
+        delete priestLevels[from]
+      }
+      carry('hstrike', 'hhammer')
+      carry('hpillar', 'hjustice')
+      carry('hheal', 'hwisdom')
+      carry('hswift', 'hangel')
+      delete priestLevels.hguard
+      delete priestLevels.hmight
+    }
     const nenLevels = this.skillLevels.nen
     if (nenLevels?.ndragon) {
       nenLevels.nlotus = Math.max(nenLevels.nlotus ?? 0, nenLevels.ndragon)
