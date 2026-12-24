@@ -412,7 +412,8 @@ export class Profile {
 
   /**
    * 掉落/拾取入仓：职业专属装备（武器/套装件）进对应职业的装备包，
-   * 通用件进当前职业包。跨职业掉落不再挤当前背包，切过去就能穿。
+   * 通用件进当前职业包。掉落已恒为当前职业，此归仓只作兜底
+   * （旧存档迁移/异常来源的他职业件仍进对应包，不挤当前背包）。
    */
   addItem(item: Item): boolean {
     const owner = itemOwnerClass(item)

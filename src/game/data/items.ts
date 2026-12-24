@@ -240,7 +240,7 @@ export function createRandomItem(opts: {
   luck?: number
   rng?: () => number
   boss?: boolean
-  /** Drops bias toward this class (70%); other classes still appear for alts. */
+  /** 掉落恒为当前职业：独立装备包下跨职业掉落会被归仓到其他职业背包，玩家感知为「装备丢了」。 */
   classId?: string
   /** 分地下城掉落倾向：不同图神话特效/无限套权重不同。 */
   dungeonId?: string
@@ -295,9 +295,12 @@ export function createRandomItem(opts: {
       flavor: voidSet ? '毕业装备：单件属性冠绝全品级，虚空在甲胄里低语，集齐七件它才会回答。' : '毕业装备：单件属性冠绝全品级，集齐七件激活「永恒回响」。', icon: def.icon,
     })
   }
-  const dropClass = rng() < 0.85 ? owner : pick(rng, classes)
+  // 掉落职业恒为当前职业（此前 15% 随机他职业：独立装备包上线后，
+  // 女圣职刷出的女气功武器/套件被归仓进女气功背包，看起来像装备丢了；
+  // 且通用件按他职业生成基础属性/词条偏向，死属性件却留在当前包）。
+  const dropClass = owner
   // DNF 式史诗防具套：只在史诗品级掉落（深渊/Boss 史诗率最高，是主要来源），
-  // 史诗防具位 85% 出本职业史诗套件（套件恒为当前职业，不再被 15% 他职业偏向稀释）；
+  // 史诗防具位 85% 出本职业史诗套件（套件恒为当前职业）；
   // 普通套装件维持原有概率。
   if (rarity === 'epic' && rng() < 0.85) {
     const epicPieces = allPieces().filter((p) => p.slot === slot && p.rarity === 'epic'
