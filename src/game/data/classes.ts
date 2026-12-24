@@ -12,6 +12,8 @@ export const PRIEST_SKILLS = [
   'hpillar',
   'horb',
   'haura',
+  'hswift',
+  'hmight',
   'hhonor',
   'hbless',
   'hjudge',
@@ -44,13 +46,13 @@ function berserkerBase() {
 
 function priestBase() {
   const base = emptyStats()
-  base.hp = 820
-  base.mp = 280
-  base.patk = 32
-  base.str = 28
-  base.intel = 26
-  base.critRate = 0.04
-  base.defense = 16
+  base.hp = 840
+  base.mp = 300
+  base.patk = 34
+  base.str = 20
+  base.intel = 38
+  base.critRate = 0.05
+  base.defense = 18
   return base
 }
 
@@ -69,15 +71,15 @@ export const CLASSES: ClassDef[] = [
   },
   {
     id: 'priest',
-    name: '圣职',
-    title: '圣骑',
-    weapon: '战锤',
-    desc: '先开天籁之音、荣誉祝福和守护徽章，再用圣槌、圣光十字、圣光球和正义审判清场。',
+    name: '女圣职者',
+    title: '圣骑士',
+    weapon: '十字架',
+    desc: '女奶妈：先开勇气祝福、守护祝福与光之复仇，再用神光十字、胜利之矛与圣洁之翼以圣光清场，治愈祈祷与圣光守护保命。圣光天启、惩戒圣枪与天堂赞歌层层递进。',
     playable: true,
     skillIds: [...PRIEST_SKILLS],
     preview: [],
     base: priestBase(),
-    growth: { hp: 52, mp: 11, patk: 6.2, str: 3.4, intel: 2.8, defense: 1.6 },
+    growth: { hp: 54, mp: 12, patk: 6.4, str: 2.2, intel: 4.2, defense: 1.8 },
   },
   {
     id: 'berserker',

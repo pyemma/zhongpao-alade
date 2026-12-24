@@ -150,11 +150,11 @@ export const SYNERGIES: Record<string, Synergy[]> = {
     { source: 'bfrenzy', target: 'bcrash' },
   ],
   priest: [
-    { source: 'hstrike', target: 'hcross' },
-    { source: 'hpillar', target: 'horb' },
-    { source: 'haura', target: 'hbasic' },
-    { source: 'hhonor', target: 'hstrike' },
-    { source: 'hbless', target: 'hpillar' },
+    { source: 'hbless', target: 'hcross' },
+    { source: 'hstrike', target: 'hpillar' },
+    { source: 'horb', target: 'hmight' },
+    { source: 'haura', target: 'hhonor' },
+    { source: 'hfort', target: 'hguard' },
   ],
 }
 
@@ -187,7 +187,7 @@ export interface AntonWeaponDef { classId: string; name: string; icon: string; f
 export const ANTON_WEAPONS: AntonWeaponDef[] = [
   { classId: 'launcher', name: '荒古遗尘手炮', icon: 'anton-weapon-launcher', flavor: '炮身是安图恩的甲壳熔铸的，魔能满溢时整门炮都在燃烧。' },
   { classId: 'berserker', name: '荒古遗尘巨剑', icon: 'anton-weapon-berserker', flavor: '剑脊的熔岩纹路随心跳明灭，第七使徒的余烬还没熄。' },
-  { classId: 'priest', name: '荒古遗尘十字架', icon: 'anton-weapon-priest', flavor: '圣光与魔能同燃一炉，审判落下时带着火山的气息。' },
+  { classId: 'priest', name: '荒古遗尘十字架', icon: 'anton-weapon-priest', flavor: '圣光与魔能同燃一炉，赞歌落下时带着火山的气息。' },
   { classId: 'nen', name: '荒古遗尘臂铠', icon: 'anton-weapon-nen', flavor: '念气流过熔岩臂铠，化作一朵烧不尽的莲。' },
 ]
 export const ANTON_MAGIC_DESC =

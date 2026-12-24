@@ -103,7 +103,7 @@ export const AFFIXES: AffixDef[] = [
   {
     id: 'overcharge',
     name: '潜能超载',
-    desc: `开启自身核心增益（潜能爆发 / 光之兵刃 / 荣誉祝福 / 暴走等）期间，重型技能伤害额外 +${Math.round(AFFIX_NUM.overcharge * 100)}%。`,
+    desc: `开启自身核心增益（潜能爆发 / 光之兵刃 / 勇气祝福 / 暴走等）期间，重型技能伤害额外 +${Math.round(AFFIX_NUM.overcharge * 100)}%。`,
   },
 ]
 

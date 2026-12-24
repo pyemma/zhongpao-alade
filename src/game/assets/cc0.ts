@@ -105,7 +105,7 @@ async function installHero(): Promise<boolean> {
 
 const KNIGHT = 180
 
-/** On-screen size for the priest knight. The launcher keeps LAUNCHER. */
+/** On-screen size for the female crusader. The launcher keeps LAUNCHER. */
 export const PRIEST = {
   scale: 1.6,
   crown: 52,
@@ -115,7 +115,7 @@ export const PRIEST = {
 async function installPriest(): Promise<void> {
   const names = ['idle', 'run', 'dash', 'jump', 'fall', 'channel', 'cast', 'attack', 'strike', 'hit', 'death', 'victory'] as const
   try {
-    const sheets = await Promise.all(names.map((name) => loadImage(`/assets/priest-v2/${name}.png`)))
+    const sheets = await Promise.all(names.map((name) => loadImage(`/assets/priest-v2/${name}.png?v=3`)))
     const [idle, run, dash, jump, fall, channel, cast, attack, strike, hit, death, victory] = sheets.map((img) =>
       strip(img, 192, img.width / 192, { ax: 96, ay: 156 }, 160),
     )

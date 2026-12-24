@@ -152,7 +152,7 @@ export const PASSIVES: Record<string, PassiveDef[]> = {
     {
       id: 'p_judgment_light',
       name: '审判之光',
-      desc: (lv, plv = 1) => `对精英与 Boss 造成的伤害 +${pct(JUDGMENT_LIGHT.eliteBossDmg * passiveScale(lv) * passiveLevelMul(plv))}。`,
+      desc: (lv, plv = 1) => `对精英与 Boss 造成的伤害 +${pct(JUDGMENT_LIGHT.eliteBossDmg * passiveScale(lv) * passiveLevelMul(plv))}，勇气祝福期间进一步提高。`,
     },
     {
       id: 'p_piety',
