@@ -68,6 +68,16 @@ const SPECS: Record<string, Spec> = {
   'abyss-rift': { url: '/assets/vfx-v2/abyss-rift.png', fw: 282, fh: 352, cols: 1, count: 1, ax: 141, ay: 330 },
   'nen-bigorb': { url: '/assets/vfx-v2/nen-bigorb.png', fw: 256, fh: 256, cols: 1, count: 1, ax: 128, ay: 128 },
   'nen-dragonhead': { url: '/assets/vfx-v2/nen-dragonhead.png', fw: 320, fh: 224, cols: 1, count: 1, ax: 40, ay: 112 },
+  'holy-arc': { url: '/assets/vfx-v2/holy-arc.png?v=1', fw: 192, fh: 192, cols: 1, count: 1, ax: 96, ay: 96 },
+  'holy-hammer': { url: '/assets/vfx-v2/holy-hammer.png?v=1', fw: 192, fh: 192, cols: 1, count: 1, ax: 96, ay: 150 },
+  'holy-pillar': { url: '/assets/vfx-v2/holy-pillar.png?v=1', fw: 192, fh: 192, cols: 1, count: 1, ax: 96, ay: 184 },
+  'holy-seal': { url: '/assets/vfx-v2/holy-seal.png?v=1', fw: 192, fh: 192, cols: 1, count: 1, ax: 96, ay: 96 },
+  'holy-spear': { url: '/assets/vfx-v2/holy-spear.png?v=1', fw: 192, fh: 192, cols: 1, count: 1, ax: 150, ay: 96 },
+  'holy-burst': { url: '/assets/vfx-v2/holy-burst.png?v=1', fw: 192, fh: 192, cols: 1, count: 1, ax: 96, ay: 96 },
+  'holy-buff-courage': { url: '/assets/icons-v2/hbless.png?v=6', fw: 160, fh: 160, cols: 1, count: 1, ax: 80, ay: 80 },
+  'holy-buff-guardian': { url: '/assets/icons-v2/hfort.png?v=6', fw: 160, fh: 160, cols: 1, count: 1, ax: 80, ay: 80 },
+  'holy-buff-wisdom': { url: '/assets/icons-v2/hwisdom.png?v=6', fw: 160, fh: 160, cols: 1, count: 1, ax: 80, ay: 80 },
+  'holy-buff-angel': { url: '/assets/icons-v2/hangel.png?v=6', fw: 160, fh: 160, cols: 1, count: 1, ax: 80, ay: 80 },
 }
 
 const clips = new Map<string, VfxClip>()

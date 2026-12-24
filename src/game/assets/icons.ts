@@ -34,7 +34,7 @@ export function installSkillIcons(): Promise<void> {
   pending ??= Promise.all(
     SKILL_ICONS.map(async (id) => {
       try {
-        await assets.loadSprite(`skill.${id}`, `/assets/icons-v2/${id}.png?v=5`, 32, 32)
+        await assets.loadSprite(`skill.${id}`, `/assets/icons-v2/${id}.png?v=6`, 32, 32)
       } catch (err) {
         console.warn('技能图标缺张', id, err)
       }
