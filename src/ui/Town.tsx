@@ -235,7 +235,7 @@ export function Town({ initialTab }: { initialTab: Tab }) {
           {profile.notice && <p className="notice-line">{profile.notice}</p>}
           {tab === 'gear' && (
             <div className="gear">
-              <p className="meta gear-pack-note">{job.name}装备包（每职业独立穿戴与背包；金币/材料共享，跨职业掉落自动进对应职业包）</p>
+              <p className="meta gear-pack-note">{job.name}装备包（每职业独立穿戴与背包；金币/材料共享，掉落恒为当前职业装备）</p>
               <div className="doll">
                 {SLOT_ORDER.map((slot) => {
                   const it = profile.equip[slot]
