@@ -104,6 +104,7 @@ export function Town({ initialTab }: { initialTab: Tab }) {
                 onClick={() => {
                   clickSound()
                   profile.setClass(c.id)
+                  setSel(profile.equip.weapon?.uid ?? null)
                 }}
               >
                 {c.name}
@@ -234,6 +235,7 @@ export function Town({ initialTab }: { initialTab: Tab }) {
           {profile.notice && <p className="notice-line">{profile.notice}</p>}
           {tab === 'gear' && (
             <div className="gear">
+              <p className="meta gear-pack-note">{job.name}装备包（每职业独立穿戴与背包；金币/材料共享，跨职业掉落自动进对应职业包）</p>
               <div className="doll">
                 {SLOT_ORDER.map((slot) => {
                   const it = profile.equip[slot]
@@ -288,7 +290,7 @@ export function Town({ initialTab }: { initialTab: Tab }) {
                     if (window.confirm(`确定分解背包全部 ${bag.length} 件装备吗？${hi ? `其中含高品级：${hi}。` : ''}已装备的不受影响，此操作不可恢复。`)) { clickSound(); profile.dismantleAll() }
                   }}>分解全部装备</button>
                   <span className="bag-count">
-                    {profile.bag.length}/60
+                    {job.name}背包 {profile.bag.length}/60
                   </span>
                 </div>
                 <div className="bag">
@@ -364,7 +366,7 @@ function ItemDetail({
       </h3>
       <p className="meta">
         {RARITY_LABEL[item.rarity]} · {SLOT_LABEL[item.slot]} · 等级 {item.level}{item.classId ? ` · ${item.classId === 'berserker' ? '狂战士' : item.classId === 'priest' ? '圣职' : item.classId === 'nen' ? '女气功师' : '枪炮师'}专属` : ''}
-        {where !== 'bag' ? ' · 已装备' : ''}
+        {where !== 'bag' ? ' · 已装备' : ''}{item.migratedCopy ? ' · 迁移复制（分解不产出）' : ''}
       </p>
       {item.flavor && <p className="flavor">{item.flavor}</p>}
       {(() => {
@@ -613,6 +615,7 @@ function Forge({
   return (
     <div className="forge">
       <div className="forge-list">
+        <p className="meta">当前职业装备包</p>
         {all.map((it) => (
           <button
             key={it.uid}
@@ -774,7 +777,7 @@ function CraftBoard({ onCrafted }: { onCrafted: (uid: string) => void }) {
         <b style={{ color: '#ffb15a' }}>熔火精华：{profile.emberEssence}</b>
         <b style={{ color: '#c99aff' }}>虚空残片：{profile.voidShards}</b>
         <b style={{ color: '#ff7a3a' }}>魔能石：{profile.magicStones}</b>
-        <span>来源：冰雪宫殿产冰晶核心、熔火洞窟产熔火精华、深渊裂缝产虚空残片、安图恩攻坚战产魔能石；分解对应装备也产出。制造等级 = Lv.{profile.level}，词缀随机。</span>
+        <span>制造装备进入当前职业装备包。来源：冰雪宫殿产冰晶核心、熔火洞窟产熔火精华、深渊裂缝产虚空残片、安图恩攻坚战产魔能石；分解对应装备也产出。制造等级 = Lv.{profile.level}，词缀随机。</span>
       </div>
       <h3 className="craft-head" style={{ color: RARITY_COLOR.mythic }}>神话装备制造（无套装，单件强力特效）</h3>
       {mythics.map((def) => (

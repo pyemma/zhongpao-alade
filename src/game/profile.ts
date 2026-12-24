@@ -1,5 +1,6 @@
 import { BAG_MAX, SAVE_KEY } from './consts'
-import { getClass } from './data/classes'
+import { CLASSES, getClass } from './data/classes'
+import { SETS } from './data/sets'
 import { createAntonGreed, createAntonWeapon, createEpicSetItem, createInfinityItem, createMythicItem, craftItem, dismantleYield, type DismantleYield } from './data/items'
 import type { SetPiece } from './data/sets'
 import { computeStats, type Computed } from './engine/stats'
@@ -26,8 +27,11 @@ export interface SaveData {
   gold: number
   stones: number
   cubes: number
+  /** 当前职业装备（旧版字段，保留兼容导出/回滚；新版以 gear 为准） */
   equip: Record<EquipSlot, Item | null>
   bag: Item[]
+  /** 每职业独立装备包：classId -> { equip, bag }。旧存档无此字段，载入时迁移拆分。 */
+  gear?: Record<string, GearPack>
   settings: Settings
   clears: Record<string, number>
   bestRank: Record<string, string>
@@ -45,6 +49,78 @@ export interface SaveData {
 }
 
 const RANK_ORDER = ['C', 'B', 'A', 'S', 'SS', 'SSS']
+
+/** 一个职业的独立装备包：自己的穿戴栏 + 自己的背包，互不共享。 */
+export interface GearPack {
+  equip: Record<EquipSlot, Item | null>
+  bag: Item[]
+}
+
+export const PLAYABLE_CLASSES = CLASSES.filter((c) => c.playable).map((c) => c.id)
+
+const STARTER_WEAPON: Record<string, { name: string; icon: string }> = {
+  launcher: { name: '制式·手炮', icon: 'base-weapon' },
+  berserker: { name: '制式·巨剑', icon: 'base-weapon-berserker' },
+  priest: { name: '制式·大十字架', icon: 'base-weapon-priest' },
+  nen: { name: '制式·念气手套', icon: 'base-weapon-nen' },
+}
+
+function starterWeapon(classId: string, level: number): Item {
+  const st = STARTER_WEAPON[classId] ?? STARTER_WEAPON.launcher
+  return craftItem({
+    uid: `starter-${classId}`, name: st.name, slot: 'weapon', rarity: 'rare',
+    level, classId, icon: st.icon,
+    base: classId === 'nen' || classId === 'priest'
+      ? { patk: 62, intel: 16, critRate: 0.02 }
+      : { patk: 70, str: 10, critRate: 0.02 },
+    affixes: [{ stat: 'critRate', value: 0.03 }],
+  })
+}
+
+function emptyPack(): GearPack {
+  return { equip: emptyEquip(), bag: [] }
+}
+
+/** 装备归属职业：显式 classId 优先，其次套装所属职业；无标记为通用件。 */
+export function itemOwnerClass(item: Item): string | null {
+  if (item.classId && PLAYABLE_CLASSES.includes(item.classId)) return item.classId
+  const set = item.setId ? SETS.find((x) => x.id === item.setId) : undefined
+  return set && PLAYABLE_CLASSES.includes(set.classId) ? set.classId : null
+}
+
+const MAGIC_CLASSES = new Set(['nen', 'priest'])
+
+/**
+ * 旧存档拆包时给其他职业复制一份穿戴：保留品级/强化/词条/特效，
+ * 武器与套装按目标职业适配（换武器名/图标、异职业套装去 setId、力智互换），
+ * 标记 migratedCopy，分解零产出防套利。
+ */
+function cloneForClass(item: Item, fromClass: string, toClass: string): Item {
+  const swapMain = MAGIC_CLASSES.has(fromClass) !== MAGIC_CLASSES.has(toClass)
+  const swapKey = (k: string) => (swapMain && k === 'str' ? 'intel' : swapMain && k === 'intel' ? 'str' : k)
+  const base: Item['base'] = {}
+  for (const [k, v] of Object.entries(item.base)) (base as Record<string, number>)[swapKey(k)] = v as number
+  const set = item.setId ? SETS.find((x) => x.id === item.setId) : undefined
+  const keepSet = !set || set.classId === toClass
+  const clone: Item = {
+    ...item,
+    uid: `${item.uid}-copy-${toClass}`,
+    base,
+    affixes: item.affixes.map((a) => ({ stat: swapKey(a.stat) as typeof a.stat, value: a.value })),
+    setId: keepSet ? item.setId : undefined,
+    classId: item.slot === 'weapon' || item.classId ? toClass : undefined,
+    migratedCopy: true,
+  }
+  if (item.slot === 'weapon' && item.classId !== toClass) {
+    const noun = { launcher: '重炮', berserker: '巨剑', priest: '大十字架', nen: '臂铠' }[toClass] ?? '武器'
+    const prefix = { common: '老旧', advanced: '制式', rare: '秘银', unique: '天界', epic: '史诗', mythic: '神话', infinite: '无限' }[item.rarity]
+    clone.name = `${prefix}·${noun}`
+    clone.icon = toClass === 'launcher' ? (item.rarity === 'epic' ? 'epic-weapon' : 'base-weapon')
+      : `${item.rarity === 'epic' ? 'epic' : 'base'}-weapon-${toClass}`
+    clone.flavor = '装备按职业拆分时为该职业适配的武器。'
+  }
+  return clone
+}
 
 function emptyEquip(): Record<EquipSlot, Item | null> {
   return { weapon: null, shoulder: null, top: null, bottom: null, belt: null, shoes: null, bracelet: null, necklace: null, ring: null, sub: null }
@@ -68,8 +144,19 @@ export class Profile {
   emberEssence = 0
   voidShards = 0
   magicStones = 0
-  equip: Record<EquipSlot, Item | null> = emptyEquip()
-  bag: Item[] = []
+  /** 每职业独立装备包（穿戴+背包）。金币/材料/等级/技能点仍全职业共享。 */
+  gear: Record<string, GearPack> = Object.fromEntries(PLAYABLE_CLASSES.map((id) => [id, emptyPack()]))
+  /** 当前职业装备包。 */
+  pack(classId: string = this.classId): GearPack {
+    if (!this.gear[classId]) this.gear[classId] = emptyPack()
+    return this.gear[classId]
+  }
+  /** 当前职业穿戴栏（城镇/面板/战斗力/打造分解都走这里，天然按当前职业隔离）。 */
+  get equip(): Record<EquipSlot, Item | null> { return this.pack().equip }
+  set equip(v: Record<EquipSlot, Item | null>) { this.pack().equip = v }
+  /** 当前职业背包。 */
+  get bag(): Item[] { return this.pack().bag }
+  set bag(v: Item[]) { this.pack().bag = v }
   settings: Settings = defaultSettings()
   clears: Record<string, number> = {}
   bestRank: Record<string, string> = {}
@@ -102,40 +189,20 @@ export class Profile {
   setClass(id: string): void {
     const def = getClass(id)
     if (!def.playable || def.id === this.classId) return
-    const w = this.equip.weapon
-    if (w?.classId && w.classId !== def.id && this.bag.length >= BAG_MAX) {
-      this.notice = '背包已满，先清理背包再切换职业（当前武器需要卸下放入背包）'
-      this.touch()
-      return
-    }
+    // 装备按职业隔离：切换只换到该职业自己的装备包，不再卸武器/共享穿戴。
     this.classId = def.id
-    if (w?.classId && w.classId !== def.id) {
-      this.equip.weapon = null
-      this.bag.push(w)
-      this.notice = `${w.name} 已卸下（职业不符）`
-    }
-    if (!this.equip.weapon) {
-      const inBag = this.bag.find((i) => i.slot === 'weapon' && (!i.classId || i.classId === def.id))
-      if (inBag) {
-        this.bag.splice(this.bag.indexOf(inBag), 1)
-        this.equip.weapon = inBag
-      } else {
-        const starter: Record<string, { name: string; icon: string }> = {
-          launcher: { name: '制式·手炮', icon: 'base-weapon' },
-          berserker: { name: '制式·巨剑', icon: 'set-bloodrage' },
-          priest: { name: '制式·战锤', icon: 'set-holyguard' },
-          nen: { name: '制式·念气手套', icon: 'set-tigerstance' },
-        }
-        const st = starter[def.id] ?? starter.launcher
-        this.equip.weapon = craftItem({
-          uid: `starter-${def.id}`, name: st.name, slot: 'weapon', rarity: 'rare',
-          level: this.level, classId: def.id, icon: st.icon,
-          base: { patk: 70, str: 10, intel: 10, critRate: 0.02 }, affixes: [{ stat: 'critRate', value: 0.03 }],
-        })
-      }
-    }
-    this.notice = `已切换为${def.name}`
+    this.ensureWeapon(def.id)
+    this.notice = `已切换为${def.name}（装备包：${def.name}专属）`
     this.touch()
+  }
+
+  /** 该职业包没有武器时，先从其背包找本职业武器，没有则发制式武器，避免裸奔。 */
+  private ensureWeapon(classId: string): void {
+    const pack = this.pack(classId)
+    if (pack.equip.weapon) return
+    const idx = pack.bag.findIndex((i) => i.slot === 'weapon' && (!i.classId || i.classId === classId))
+    if (idx >= 0) pack.equip.weapon = pack.bag.splice(idx, 1)[0]
+    else pack.equip.weapon = starterWeapon(classId, this.level)
   }
 
   expMax(): number {
@@ -161,8 +228,8 @@ export class Profile {
     this.settings = defaultSettings()
     this.clears = {}
     this.bestRank = {}
-    this.equip = emptyEquip()
-    this.bag = []
+    this.gear = Object.fromEntries(PLAYABLE_CLASSES.map((id) => [id, emptyPack()]))
+    for (const id of PLAYABLE_CLASSES) if (id !== 'launcher') this.pack(id).equip.weapon = starterWeapon(id, 10)
     this.equip.weapon = craftItem({
       uid: 'starter-weapon',
       name: '钢铁洪流·灭世重炮',
@@ -315,8 +382,9 @@ export class Profile {
     const idx = this.bag.findIndex((i) => i.uid === id)
     if (idx < 0) return
     const item = this.bag[idx]
-    if (item.slot === 'weapon' && item.classId && item.classId !== this.classId) {
-      this.notice = `这是${item.classId === 'berserker' ? '狂战士' : item.classId === 'priest' ? '圣职' : item.classId === 'nen' ? '女气功师' : '枪炮师'}的武器，当前职业无法装备`
+    const owner = itemOwnerClass(item)
+    if (owner && owner !== this.classId) {
+      this.notice = `这是${getClass(owner).name}的装备，当前职业无法装备（切到该职业的装备包使用）`
       this.touch()
       return
     }
@@ -342,7 +410,22 @@ export class Profile {
     this.touch()
   }
 
+  /**
+   * 掉落/拾取入仓：职业专属装备（武器/套装件）进对应职业的装备包，
+   * 通用件进当前职业包。跨职业掉落不再挤当前背包，切过去就能穿。
+   */
   addItem(item: Item): boolean {
+    const owner = itemOwnerClass(item)
+    if (owner && owner !== this.classId) {
+      const pack = this.pack(owner)
+      if (pack.bag.length < BAG_MAX) {
+        pack.bag.push(item)
+        this.notice = `${item.name} 已放入${getClass(owner).name}装备包`
+        this.touch()
+        return true
+      }
+      // 对应职业包也满了：落回当前包走满包自动分解逻辑，不丢件不卡拾取。
+    }
     if (this.bag.length >= BAG_MAX) {
       // Never block pickup: auto-dismantle the least valuable bag item.
       // 价值不只看品级：安图恩件（稀缺掉落）> 神话 > 无限 > 史诗套件 > 其余，
@@ -350,7 +433,8 @@ export class Profile {
       // 而包里一件普通无限重复件本可让位。
       const rank: Record<Rarity, number> = { common: 1, advanced: 2, rare: 3, unique: 4, epic: 5, mythic: 6, infinite: 7 }
       const value = (i: Item) =>
-        i.special === 'anton_magic' || i.setId === 'anton_greed' ? 100
+        i.migratedCopy ? 0
+        : i.special === 'anton_magic' || i.setId === 'anton_greed' ? 100
         : i.rarity === 'mythic' ? 85
         : i.rarity === 'infinite' ? 80
         : i.setId ? 50 + rank[i.rarity]
@@ -450,7 +534,9 @@ export class Profile {
       yield_.void ? `虚空残片 +${yield_.void}` : '',
       yield_.magic ? `魔能石 +${yield_.magic}` : '',
     ].filter(Boolean).join('，')
-    this.notice = `分解获得 ${yield_.gold} 金币${mats ? `，${mats}` : ''}`
+    this.notice = item.migratedCopy
+      ? `已分解迁移复制装备 ${item.name}（复制件分解不产出材料）`
+      : `分解获得 ${yield_.gold} 金币${mats ? `，${mats}` : ''}`
     this.touch()
     return yield_
   }
@@ -648,6 +734,7 @@ export class Profile {
       cubes: this.cubes,
       equip: this.equip,
       bag: this.bag,
+      gear: this.gear,
       settings: this.settings,
       clears: this.clears,
       bestRank: this.bestRank,
@@ -665,7 +752,7 @@ export class Profile {
   importJson(text: string): boolean {
     try {
       const data = JSON.parse(text) as SaveData
-      if (!data || data.version !== 1 || !data.equip || !Array.isArray(data.bag)) return false
+      if (!data || data.version !== 1 || (!data.gear && (!data.equip || !Array.isArray(data.bag)))) return false
       this.apply(data)
       this.notice = '存档已导入'
       this.touch()
@@ -677,6 +764,46 @@ export class Profile {
     }
   }
 
+  /**
+   * 装备包载入/迁移：
+   * - 新版存档带 gear：逐职业恢复，缺的职业补空包+制式武器。
+   * - 旧版共享存档：当前职业保留原穿戴；背包中职业专属件归入对应职业包、
+   *   通用件留当前包；其他职业各复制一份当前穿戴（适配职业、分解零产出），
+   *   避免切职业裸奔，又不复制背包刷材料。装备一件不丢。
+   */
+  private applyGear(data: SaveData): void {
+    const cleanPack = (raw: Partial<GearPack> | undefined): GearPack => ({
+      equip: { ...emptyEquip(), ...(raw?.equip ?? {}) },
+      bag: Array.isArray(raw?.bag) ? raw.bag : [],
+    })
+    if (data.gear && typeof data.gear === 'object') {
+      this.gear = Object.fromEntries(PLAYABLE_CLASSES.map((id) => [id, cleanPack(data.gear![id])]))
+      for (const id of PLAYABLE_CLASSES) this.ensureWeapon(id)
+      return
+    }
+    const legacyEquip = { ...emptyEquip(), ...(data.equip ?? {}) }
+    const legacyBag = Array.isArray(data.bag) ? data.bag : []
+    const current = PLAYABLE_CLASSES.includes(this.classId) ? this.classId : 'launcher'
+    this.gear = Object.fromEntries(PLAYABLE_CLASSES.map((id) => [id, emptyPack()]))
+    this.pack(current).equip = legacyEquip
+    for (const item of legacyBag) {
+      const owner = itemOwnerClass(item)
+      const target = owner && this.pack(owner).bag.length < BAG_MAX ? owner : current
+      this.pack(target).bag.push(item)
+    }
+    for (const id of PLAYABLE_CLASSES) {
+      if (id === current) continue
+      const pack = this.pack(id)
+      for (const slot of SLOT_ORDER) {
+        const worn = legacyEquip[slot]
+        if (worn) pack.equip[slot] = cloneForClass(worn, current, id)
+      }
+      this.ensureWeapon(id)
+    }
+    this.ensureWeapon(current)
+    this.notice = '装备已按职业拆分：每职业独立穿戴与背包，背包专属件已归入对应职业，其他职业已复制一份穿戴（金币/材料仍共享）'
+  }
+
   private apply(data: SaveData): void {
     this.classId = data.classId || 'launcher'
     this.level = data.level || 1
@@ -684,8 +811,7 @@ export class Profile {
     this.gold = data.gold || 0
     this.stones = data.stones || 0
     this.cubes = data.cubes || 0
-    this.equip = { ...emptyEquip(), ...data.equip }
-    this.bag = data.bag ?? []
+    this.applyGear(data)
     this.settings = { ...defaultSettings(), ...data.settings }
     this.clears = data.clears ?? {}
     this.bestRank = data.bestRank ?? {}
@@ -745,7 +871,7 @@ export class Profile {
       const raw = localStorage.getItem(SAVE_KEY)
       if (!raw) return false
       const data = JSON.parse(raw) as SaveData
-      if (!data || data.version !== 1 || !data.equip) return false
+      if (!data || data.version !== 1 || (!data.gear && !data.equip)) return false
       this.apply(data)
       this.rev++
       return true
@@ -756,3 +882,4 @@ export class Profile {
 }
 
 export const profile = new Profile()
+if (typeof window !== 'undefined') (window as unknown as { __PROFILE__?: Profile }).__PROFILE__ = profile

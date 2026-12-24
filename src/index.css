@@ -465,7 +465,8 @@ button:focus-visible, input:focus-visible { outline: 1px solid #ffe7a8; outline-
 
 /* 内容区填满主面板高度（去掉 348/392 的固定上限，notice 出现时靠 flex 收缩） */
 .skill-book, .craft-book { max-height: none; }
-.gear { max-height: none; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+.gear { max-height: none; grid-template-rows: auto minmax(0, 1fr); align-items: stretch; }
+.gear-pack-note { grid-column: 1 / -1; margin: 0; }
 .bag { flex: 1 1 auto; max-height: none; }
 .gear .detail, .forge .detail { max-height: none; min-height: 0; }
 
