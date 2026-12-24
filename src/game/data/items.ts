@@ -460,6 +460,8 @@ export function enhanceCost(item: Item): { gold: number; stones: number; chance:
 export interface DismantleYield { gold: number; stones: number; cubes: number; shards: number; cores: number; ice: number; ember: number; void: number; magic: number }
 
 export function dismantleYield(item: Item): DismantleYield {
+  // 迁移复制件分解零产出：拆包时四职业各复制一份穿戴，若可分解等于凭空四倍材料。
+  if (item.migratedCopy) return { gold: 0, stones: 0, cubes: 0, shards: 0, cores: 0, ice: 0, ember: 0, void: 0, magic: 0 }
   const r = { common: 1, advanced: 2, rare: 4, unique: 7, epic: 12, mythic: 30, infinite: 40 }[item.rarity]
   const anton = item.special === 'anton_magic' || item.setId === ANTON_GREED_SET_ID
   return {

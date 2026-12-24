@@ -87,6 +87,8 @@ export interface Item {
   special?: SpecialId
   flavor?: string
   icon?: string
+  /** 旧存档按职业拆包时复制的穿戴件：可正常穿戴/强化，分解不产出，防复制套利。 */
+  migratedCopy?: boolean
 }
 
 export type CastKind = 'basic' | 'instant' | 'charge' | 'channel' | 'buff'
@@ -376,7 +378,7 @@ export interface BoomFx {
 
 /** 女圣骑士圣光特效：程序绘制的金白光弧/十字纹章/巨锤/光矛。 */
 export interface HolyFx {
-  kind: 'arc' | 'seal' | 'hammer' | 'spear' | 'skyspear' | 'crossburst'
+  kind: 'arc' | 'seal' | 'hammer' | 'spear' | 'skyspear' | 'crossburst' | 'buff'
   x: number
   z: number
   y: number
@@ -384,7 +386,7 @@ export interface HolyFx {
   dir: number
   life: number
   max: number
-  /** arc 的挥砍段位（0 横扫 / 1 反手 / 2 下劈终结），其余忽略。 */
+  /** arc 挥砍段位（0/1/2）；buff 祝福种类（0勇气/1守护/2智慧/3天使）。 */
   step: number
   /** hammer/skyspear 的落点时刻占总时长比例，命中帧与伤害对齐。 */
   hitAt: number

@@ -3613,7 +3613,7 @@ export class Game implements AiCtx {
     for (const item of items) {
       const noticeBefore = profile.notice
       profile.addItem(item)
-      if (profile.notice !== noticeBefore && profile.notice.startsWith('背包已满')) this.say(profile.notice)
+      if (profile.notice !== noticeBefore && (profile.notice.startsWith('背包已满') || profile.notice.includes('装备包'))) this.say(profile.notice)
       shown.push(item)
       if (['epic','mythic','infinite'].includes(item.rarity)) audio.epic()
       else if (item.rarity === 'unique') audio.unique()
@@ -4327,7 +4327,7 @@ export class Game implements AiCtx {
         audio.pickup()
         // 满包自动分解的说明在 profile.notice，副本 HUD 只显示 game.notice，
         // 不转发就会假报「获得」而装备其实已被分解（安图恩/神话件尤其坑）。
-        this.say(profile.notice.startsWith('背包已满') ? profile.notice : `获得 ${l.item.name}`)
+        this.say(profile.notice.startsWith('背包已满') || profile.notice.includes('装备包') ? profile.notice : `获得 ${l.item.name}`)
         if (auto) continue
         return
       }
@@ -5248,6 +5248,10 @@ export class Game implements AiCtx {
     this.startCd(id, def.cd)
     apply()
     this.buffPop = 0.28
+    // 四祝福各自施放特效：勇气上升箭羽/守护护盾环/智慧书页光/天使羽翼（render 按 step 区分）
+    const step = id === 'hbless' ? 0 : id === 'hfort' ? 1 : id === 'hwisdom' ? 2 : 3
+    this.holyPush('buff', this.player.x, this.player.z, this.player.y, 64, 0.75, step)
+    this.holyParticles(this.player.x, this.player.z, this.player.y + 30, 1.6, 44)
     audio.buff()
     this.floatText(this.player.x, this.player.z, this.player.y + 64, def.name, '#fff3bf', 15)
   }
