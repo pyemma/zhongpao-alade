@@ -483,8 +483,9 @@ function SkillBook({ stats }: { stats: ReturnType<typeof profile.stats> }) {
   const buffValue = (id: string): string => {
     const hp = stats.stats.hp
     switch (id) {
+      case 'hbless': return `技能攻击力 +${Math.round(HOLY.courage.skillAtk * 100)}%，暴击率 +${Math.round(HOLY.courage.crit * 100)}%，持续 ${HOLY.courage.dur} 秒`
       case 'hheal': return `立刻回复约 ${Math.round(hp * HOLY.heal.instant * stats.mods.healMul)}，持续回复约 ${Math.round(hp * HOLY.heal.regen * stats.mods.healMul)}/秒`
-      case 'hguard': return `护盾约 ${Math.round(hp * HOLY.guard.absorb * stats.mods.guardMul)}`
+      case 'hguard': return `护盾约 ${Math.round(hp * HOLY.guard.absorb * stats.mods.guardMul)}，结束时爆开光属性伤害`
       case 'bdeath': return `回复约 ${Math.round(hp * BLOOD.death.heal)}，护盾约 ${Math.round(hp * BLOOD.death.shield)}`
       default: return ''
     }

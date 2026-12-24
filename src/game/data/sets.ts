@@ -180,7 +180,7 @@ export const SETS: SetDef[] = [
     classId: 'priest',
     name: '圣光庇护',
     two: `2件套：治疗量 +${Math.round((SET_NUM.healMul - 1) * 100)}%。`,
-    three: '3件套：守护徽章护盾量 +50%。',
+    three: '3件套：圣光守护护盾量 +50%。',
     pieces: [
       { setId: 'holyguard', classId: 'priest', slot: 'top', name: '圣光庇护·白银胸甲', rarity: 'unique', flavor: '胸甲上的十字会在黑暗中发光。', base: { hp: 190, defense: 20, intel: 14 }, special: 'holy_shield' },
       { setId: 'holyguard', classId: 'priest', slot: 'bottom', name: '圣光庇护·蓝纹战袍', rarity: 'unique', flavor: '战袍下摆绣着祈祷文。', base: { hp: 140, defense: 15, mp: 60 }, special: 'thorns' },
@@ -190,13 +190,13 @@ export const SETS: SetDef[] = [
   {
     id: 'judgment',
     classId: 'priest',
-    name: '审判之锤',
-    two: `2件套：忏悔之锤、正义审判、圣光十字伤害 +${Math.round((SET_NUM.holyMul - 1) * 100)}%。`,
+    name: '审判之光',
+    two: `2件套：圣洁之光、圣光烬盾、神光十字伤害 +${Math.round((SET_NUM.holyMul - 1) * 100)}%。`,
     three: '3件套：圣光技能命中时有概率降下小型审判光柱。',
     pieces: [
-      { setId: 'judgment', classId: 'priest', slot: 'weapon', name: '审判之锤·裁决战锤', rarity: 'unique', flavor: '锤头里的圣光核心从未熄灭。', base: { patk: 98, intel: 22, critRate: 0.03, critDmg: 0.06 }, special: 'skill_explosion' },
-      { setId: 'judgment', classId: 'priest', slot: 'bracelet', name: '审判之锤·圣痕护腕', rarity: 'unique', flavor: '护腕内侧刻着审判祷言。', base: { patk: 12, critRate: 0.03, intel: 24 }, special: 'chain_lightning' },
-      { setId: 'judgment', classId: 'priest', slot: 'ring', name: '审判之锤·天平指环', rarity: 'epic', flavor: '天平倾斜的那一刻，审判落下。', base: { critRate: 0.04, critDmg: 0.12, intel: 14 }, special: 'execute' },
+      { setId: 'judgment', classId: 'priest', slot: 'weapon', name: '审判之光·裁决十字架', rarity: 'unique', flavor: '十字架上的圣光核心从未熄灭。', base: { patk: 98, intel: 22, critRate: 0.03, critDmg: 0.06 }, special: 'skill_explosion' },
+      { setId: 'judgment', classId: 'priest', slot: 'bracelet', name: '审判之光·圣痕护腕', rarity: 'unique', flavor: '护腕内侧刻着祝福祷言。', base: { patk: 12, critRate: 0.03, intel: 24 }, special: 'chain_lightning' },
+      { setId: 'judgment', classId: 'priest', slot: 'ring', name: '审判之光·天平指环', rarity: 'epic', flavor: '天平倾斜的那一刻，审判落下。', base: { critRate: 0.04, critDmg: 0.12, intel: 14 }, special: 'execute' },
     ],
   },
   {
@@ -241,7 +241,7 @@ export const SETS: SetDef[] = [
   },
   {
     id: 'epic_launcher', classId: 'launcher', name: '惊雷重火', epic: true,
-    two: '2件套：力量 +30，技能攻击力 +5%，伤害增加 +3%（黄字）。',
+    two: '2件套：智力 +30，技能攻击力 +5%，伤害增加 +3%（黄字）。',
     three: '3件套：重火器技能攻击力 +12%，重火器冷却 -10%。',
     five: '5件套：全部伤害 +10%，附加伤害 +4%（白字）。重火器命中时召唤追踪导弹追加爆炸（45% 伤害，4 秒内冷）。',
     pieces: [
@@ -255,7 +255,7 @@ export const SETS: SetDef[] = [
   {
     id: 'epic_priest', classId: 'priest', name: '圣光裁决', epic: true,
     two: '2件套：智力 +30，技能攻击力 +5%，伤害增加 +3%（黄字）。',
-    three: '3件套：治疗量 +20%，守护徽章护盾量 +30%，荣誉祝福期间伤害 +8%。',
+    three: '3件套：治疗量 +20%，圣光守护护盾量 +30%，勇气祝福期间伤害 +8%。',
     five: '5件套：全部伤害 +10%，附加伤害 +4%（白字）。圣光技能命中时降下裁决光柱追加伤害并获得护盾（3 秒内冷）。',
     pieces: [
       { setId: 'epic_priest', classId: 'priest', slot: 'shoulder', name: '圣光裁决·白银肩甲', rarity: 'epic', flavor: '肩甲上的十字会在祈祷时发热。', base: { hp: 180, defense: 22, intel: 26 }, special: 'holy_shield' },
@@ -267,7 +267,7 @@ export const SETS: SetDef[] = [
   },
   {
     id: 'epic_berserker', classId: 'berserker', name: '血怒誓约', epic: true,
-    two: '2件套：力量 +30，技能攻击力 +5%，伤害增加 +3%（黄字）。',
+    two: '2件套：智力 +30，技能攻击力 +5%，伤害增加 +3%（黄字）。',
     three: '3件套：血气技能伤害 +12%，攻击命中吸血 +2%。',
     five: '5件套：全部伤害 +10%，附加伤害 +4%（白字）。生命低于 50% 时技能命中引发血爆追加伤害并吸血（3 秒内冷），暴走/狂暴之力持续 +20%。',
     pieces: [

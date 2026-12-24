@@ -187,6 +187,8 @@ export class Game implements AiCtx {
   deadT = 0
   buffT = 0
   blessT = 0
+  revengeCd = 0
+  priestZones: { x: number; z: number; t: number; tick: number; coeff: number; radius: number; skillId: string; follow: boolean; burn: number }[] = []
   healT = 0
   guardT = 0
   shield = 0
@@ -364,6 +366,8 @@ export class Game implements AiCtx {
     this.maxCombo = 0
     this.buffT = 0
     this.blessT = 0
+    this.revengeCd = 0
+    this.priestZones = []
     this.healT = 0
     this.guardT = 0
     this.shield = 0
@@ -433,7 +437,7 @@ export class Game implements AiCtx {
       dungeon.id === 'anton'
         ? '安图恩攻坚战：七个机制房，3 枚复活币。黑雾之源打碎三颗属性球，留一颗给吞噬魔吃破防！'
         : this.isPriest()
-        ? '先开天籁之音、荣誉祝福和守护徽章，再用圣光十字、圣光球和正义审判清场。'
+        ? '先开勇气祝福、守护祝福与光之复仇，再用神光十字、胜利之矛和圣洁之翼以圣光清场。'
         : this.isBerserker()
           ? '先开暴走、狂暴之力和嗜血，崩山击贴脸，怒气爆发解围，血量越低血气唤醒越强。'
           : '路线已重排。红圈落地前走开，先打掉萨满、维修机和狙击',
@@ -499,8 +503,8 @@ export class Game implements AiCtx {
       if (n > 1) return `nen.channel.${Math.min(n - 1, Math.floor(clamp(a.t / 1.5, 0, 0.999) * n))}`
       return 'nen.channel'
     }
-    if (a && ['kick','hstrike','hbasic','hpillar','hcross','horb','bbasic','bmountain','bcross','bhand','brage','bblade','bcrash','nbasic','nlotus','nroar','nwave','nsky','final','hjudge','bdoom'].includes(a.skillId)) {
-      const heavy = (body === 'priest' && ['hstrike','hpillar','hcross','horb','hjudge'].includes(a.skillId)) || ((body === 'berserker' || body === 'berserkerDual') && ['bmountain','brage','bcrash','bdoom'].includes(a.skillId)) || (body === 'nen' && ['ntiger','nroar'].includes(a.skillId))
+    if (a && ['kick','hstrike','hbasic','hpillar','hcross','horb','hfort','hheal','hguard','haura','hswift','hmight','hhonor','bbasic','bmountain','bcross','bhand','brage','bblade','bcrash','nbasic','nlotus','nroar','nwave','nsky','final','hjudge','bdoom'].includes(a.skillId)) {
+      const heavy = (body === 'priest' && ['hstrike','hpillar','hcross','horb','hfort','haura','hhonor','hjudge'].includes(a.skillId)) || ((body === 'berserker' || body === 'berserkerDual') && ['bmountain','brage','bcrash','bdoom'].includes(a.skillId)) || (body === 'nen' && ['ntiger','nroar'].includes(a.skillId))
       if (body === 'nen' && a.skillId === 'nbasic') {
         const u = clamp(a.t / Math.max(0.01, a.dur), 0, 0.999)
         const row = this.tigerT > 0 && assets.has('nenTiger.kick.0') ? 'nenTiger.kick' : 'nen.kick'
@@ -538,7 +542,7 @@ export class Game implements AiCtx {
       }
       return 'player.bare'
     }
-    if (a && ((body === 'priest' && ['hbless','hheal','hguard','hfort','hswift','hmight','hhonor','haura'].includes(a.skillId)) || ((body === 'berserker' || body === 'berserkerDual') && ['bfrenzy','bfury','bblood','bdeath'].includes(a.skillId)) || (body === 'nen' && ['nblade','nwind','norbit','ntiger'].includes(a.skillId)))) {
+    if (a && ((body === 'priest' && ['hbless','hheal','hguard','hfort','hswift'].includes(a.skillId)) || ((body === 'berserker' || body === 'berserkerDual') && ['bfrenzy','bfury','bblood','bdeath'].includes(a.skillId)) || (body === 'nen' && ['nblade','nwind','norbit','ntiger'].includes(a.skillId)))) {
       const n = rowLen(`${body}.channel`)
       if (n > 1) return `${body}.channel.${Math.min(n - 1, Math.floor((a.t / Math.max(0.01, a.dur)) * n))}`
       return `${body}.channel`
@@ -580,7 +584,7 @@ export class Game implements AiCtx {
     if (this.action?.superArmor) return true
     if (this.player.saTimer > 0) return true
     if (this.computed.mods.affixes.has('low_hp_sa') && this.player.hp < this.player.maxHp * AFFIX_NUM.lowHp) return true
-    if (this.fortT > 0 || this.deathT > 0 || this.domeT > 0) return true
+    if (this.deathT > 0 || this.domeT > 0) return true
     return false
   }
 
@@ -680,7 +684,7 @@ export class Game implements AiCtx {
       hint:
         this.phase === 'dungeon' && this.roomIndex === 0 && this.roomTime < 7
           ? this.isPriest()
-            ? '先开天籁之音、荣誉祝福和守护徽章，正义审判会落在前方敌人脚下'
+            ? '空格勇气祝福，D 守护祝福，R 光之复仇，F 神光十字延长祝福'
             : this.isNen()
               ? '空格光之兵刃，W 风之气息，Z 龙虎拳突进，D 念力环绕，S 狮子吼解围，F 聚念气功波收尾'
               : this.isBerserker()
@@ -720,10 +724,10 @@ export class Game implements AiCtx {
     const p = this.player
     // 通关结算已触发后不再受伤：残留红圈/机制爆炸不能把胜利打成死亡屏。
     if (!p || p.dead || p.invuln > 0 || this.phase !== 'dungeon' || this.victoryStarted) return
-    const defense = this.computed.stats.defense + (this.blessT > 0 ? HOLY.bless.defense : 0)
+    const defense = this.computed.stats.defense + (this.isPriest() && this.fortT > 0 ? HOLY.guardian.defense : 0)
     let dmg = trueDamage ? amount : amount * (100 / (100 + defense))
+    if (this.isPriest() && this.fortT > 0) dmg *= 1 - HOLY.guardian.dr
     if (this.computed.mods.affixes.has('low_hp_sa') && p.hp < p.maxHp * AFFIX_NUM.lowHp) dmg *= 1 - AFFIX_NUM.lowDr
-    if (this.fortT > 0) dmg *= HOLY.fort.dr
     if (this.deathT > 0) dmg *= 0.55
     let dealt = Math.max(1, Math.round(dmg))
     if (this.shield > 0) {
@@ -763,6 +767,7 @@ export class Game implements AiCtx {
       }
     }
     this.onPlayerHitPassives()
+    this.triggerRevenge()
     if (this.computed.mods.affixes.has('thorns')) {
       let best: Actor | null = null
       let bd = 1e9
@@ -1116,7 +1121,7 @@ export class Game implements AiCtx {
         // 魔能释放结束：魔能爆炸轰击周围敌人（按职业面板攻击结算，
         // 女气功走魔法混合基础值、圣职走 priestPower；吃安图恩护盾/破防窗口）。
         const s = this.computed.stats
-        const panel = this.isPriest() ? priestPower(s, this.honorT > 0)
+        const panel = this.isPriest() ? priestPower(s)
           : this.isNen() ? nenHybridBase(s, profile.level, 'anton_magic').total
             : attackPower(s)
         this.floatText(p.x, p.z, p.y + 96, '魔能爆炸！', '#ff7a3a', 20)
@@ -1512,10 +1517,10 @@ export class Game implements AiCtx {
       const cx = id === 'bdoom' ? p.x + p.facing * 60 : clamp(p.x + p.facing * (id === 'final' ? 190 : 0), 80, ROOM_W - 80)
       const radius = last ? cfg.radius : cfg.radius * (0.45 + 0.5 * (a.shot / ticks))
       this.explode(cx, p.z, radius, {
-        coeff: cfg.coeff * frac, element: id === 'final' ? 'fire' : id === 'hjudge' ? 'light' : 'phys',
+        coeff: cfg.coeff * frac, element: id === 'bdoom' ? 'phys' : id === 'hjudge' ? 'light' : 'fire',
         skillId: id, heavy: true, knock: last ? 460 : 160, launch: last ? 720 : 300,
         hitstun: last ? 0.9 : 0.55, hitstop: last ? 0.2 : 0.05, shake: last ? 1.4 : 0.55,
-        burn: id === 'bdoom' ? 5 : id === 'final' ? 3.5 : 0, pierceSa: last,
+        burn: id === 'hjudge' ? 0 : id === 'bdoom' ? 5 : 3.5, pierceSa: last,
       })
       if (id === 'final') {
         // 火箭覆盖→火神炮扫射→激光终结
@@ -1526,11 +1531,11 @@ export class Game implements AiCtx {
         this.beams.push({ x: cx + rand(-radius, radius) * 0.55, z: p.z + rand(-30, 30), y: 0, len: last ? 460 : 340, dir: 1, thick: last ? 90 : 44, life: 0.55, max: 0.55, color: '#fff6d0', tx: cx, tz: p.z, vertical: true, style: 'judgment' })
         this.stamp('ring', p.x, p.z, p.y + 46, 0.6, 1.4 + a.shot * 0.16, true, p.facing)
         if (last) {
-          const heal = Math.round(p.maxHp * 0.2)
+          const heal = Math.round(p.maxHp * 0.2 * this.computed.mods.healMul)
           p.hp = Math.min(p.maxHp, p.hp + heal)
-          this.shield = Math.max(this.shield, Math.round(p.maxHp * 0.25))
+          this.shield = Math.max(this.shield, Math.round(p.maxHp * 0.25 * this.computed.mods.guardMul))
           this.guardT = Math.max(this.guardT, 10)
-          this.floatText(p.x, p.z, p.y + 96, `圣座庇护 +${heal}`, '#8dffb0', 17)
+          this.floatText(p.x, p.z, p.y + 96, `天堂赞歌 +${heal}`, '#8dffb0', 17)
         }
       } else {
         this.stamp(a.shot % 2 ? 'blood-cross-v' : 'blood-cross-h', cx, p.z, p.y + 66, 0.4, last ? 1.7 : 1.05, true, p.facing)
@@ -2164,6 +2169,7 @@ export class Game implements AiCtx {
       // 脱离僵直、落地且宽限过期后连击计数清零，下一次连击重新递减。
       if (e.hitstun <= 0 && e.y <= 1 && (e.stunGuardT ?? 0) <= 0 && (e.stunChainT ?? 0) <= 0) e.stunChain = 0
       if (e.shock > 0) e.shock -= dt
+      if (e.essenceT > 0) e.essenceT -= dt
       if (e.burn > 0 && !e.dead) {
         e.burn -= dt
         e.burnTick -= dt
@@ -2337,33 +2343,6 @@ export class Game implements AiCtx {
       b.x += b.vx * dt
       b.z += b.vz * dt
       b.y += b.vy * dt
-      if (b.skillId === 'hcross' || b.skillId === 'horb') {
-        this.fx({
-          x: b.x,
-          z: b.z,
-          y: b.y,
-          color: b.skillId === 'horb' ? '#fff6d0' : '#ffe08a',
-          life: 0.14,
-          size: b.skillId === 'horb' ? 4 : 3,
-        })
-      }
-      if (b.skillId === 'horb') {
-        const hit = this.actors.some(
-          (e) => !e.dead && Math.abs(b.x - e.x) < b.radius + e.radius && Math.abs(b.z - e.z) < 33 + e.radius * 0.45 && e.y < 168,
-        )
-        if (hit || b.life <= 0) {
-          const victim = this.actors.find(
-            (e) => !e.dead && Math.abs(b.x - e.x) < b.radius + e.radius + 8 && Math.abs(b.z - e.z) < 42 + e.radius * 0.45,
-          )
-          if (victim) {
-            b.x = victim.x
-            b.z = victim.z
-          }
-          this.burstHolyOrb(b)
-          b.life = -1
-        }
-        continue
-      }
       this.touchBullet(b)
     }
     if (this.bullets.length > 90) this.bullets.splice(0, this.bullets.length - 90)
@@ -3544,6 +3523,7 @@ export class Game implements AiCtx {
       dead: false,
       deathT: 0,
       burn: 0,
+      essenceT: 0,
       burnDps: 0,
       burnTick: 0.4,
       shock: 0,
@@ -3696,7 +3676,7 @@ export class Game implements AiCtx {
     } else {
       // 女气功混合伤害：百分比权重×魔法攻击 + 固伤权重×固伤单位(受智力影响)，增伤倍率作用于总和。
       const basePower = this.isPriest()
-        ? priestPower(s, this.honorT > 0)
+        ? priestPower(s)
         : this.isNen()
           ? nenHybridBase(s, profile.level, spec.skillId).total
           : attackPower(s)
@@ -3727,12 +3707,13 @@ export class Game implements AiCtx {
       if (!spec.basic) {
         let skill = s.skillAtk + (spec.heavy ? mods.heavySkill : 0)
         if (this.buffT > 0) skill += TUNE.buff.skillAtk
-        if (this.blessT > 0) skill += HOLY.bless.skillAtk
+        if (this.blessT > 0 && this.isPriest()) skill += HOLY.courage.skillAtk
         dmg *= 1 + skill
         if (spec.skillId === 'gatling') dmg *= mods.gatlingMul
         if (spec.heavy && (this.buffT > 0 || this.bladeT > 0 || this.honorT > 0 || this.blessT > 0 || this.frenzyT > 0 || this.furyT > 0) && mods.affixes.has('overcharge')) dmg *= 1 + AFFIX_NUM.overcharge
       }
-      if (this.mightT > 0) dmg *= 1 + HOLY.might.power
+      if (this.isPriest() && this.honorT > 0) dmg *= 1 + HOLY.apocalypse.power
+      if (this.isPriest() && this.blessT > 0 && (e.elite || e.boss)) dmg *= 1 + 0.08 * this.pScale('p_judgment_light')
       // 职业被动伤害倍率（静态部分；叠层在命中后结算，见下方 proc 区）。
       if (this.isNen()) {
         dmg *= 1 + this.nenFlowers * sanhuaStats(profile.passiveLevel('p_sanhua')).dmgPerFlower
@@ -3753,14 +3734,13 @@ export class Game implements AiCtx {
       if (this.furyT > 0) dmg *= 1 + BLOOD.fury.power
         if (this.bloodT > 0) dmg *= 1 + BLOOD.bloodlust.power
       }
-      if (this.auraT > 0 && spec.basic) dmg *= 1 + HOLY.aura.basic
       if (this.isNen() && this.bladeT > 0) dmg *= 1 + NEN.blade.power
-      // 史诗套 3 件核心技能强化：女气功光之兵刃/风之气息、圣职荣誉祝福期间增伤。
+      // 史诗套 3 件核心技能强化：女气功光之兵刃/风之气息、女圣骑士勇气祝福期间增伤。
       if (this.isNen() && mods.epicNen >= 3 && (this.bladeT > 0 || this.windT > 0)) dmg *= 1.08
-      if (this.isPriest() && mods.epicPriest >= 3 && this.honorT > 0) dmg *= 1.08
+      if (this.isPriest() && mods.epicPriest >= 3 && this.blessT > 0) dmg *= 1.08
       if (this.isBerserker() && !spec.basic) dmg *= mods.bloodMul
       if (this.isBerserker() && spec.basic && this.furyT > 0) dmg *= mods.dualBasicMul
-      if (this.isPriest() && ['hstrike', 'hpillar', 'hcross', 'hjudge'].includes(spec.skillId)) dmg *= mods.holyMul
+      if (this.isPriest() && ['hstrike', 'hpillar', 'hcross', 'horb', 'hmight', 'haura', 'hhonor', 'hjudge'].includes(spec.skillId)) dmg *= mods.holyMul
       if (mods.affixes.has('execute') && e.hp < e.maxHp * AFFIX_NUM.executeHp) dmg *= AFFIX_NUM.executeMul
       // 神话·处刑：对 30% 血量以下敌人，技能变为处决形态 +35%。
       if (mods.affixes.has('mythic_executioner') && !spec.basic && e.hp < e.maxHp * 0.3) dmg *= 1.35
@@ -3769,7 +3749,7 @@ export class Game implements AiCtx {
       if (e.shock > 0) dmg *= 1.12 + mods.shockBonus
       if (!spec.noCrit) {
         const chance = clamp(
-          s.critRate + (this.buffT > 0 && !spec.basic ? TUNE.buff.crit : 0) + (this.mightT > 0 ? HOLY.might.crit : 0) + (this.frenzyT > 0 ? BLOOD.frenzy.crit : 0) + (this.furyT > 0 ? BLOOD.fury.crit : 0) + (this.isBerserker() ? (1 - this.player.hp / Math.max(1, this.player.maxHp)) * BLOOD_AWAKEN.maxCrit * this.pScale('p_blood_awaken') : 0) + (this.bladeT > 0 ? NEN.blade.crit + this.computed.mods.bladeCrit : 0),
+          s.critRate + (this.buffT > 0 && !spec.basic ? TUNE.buff.crit : 0) + (this.isPriest() && this.blessT > 0 ? HOLY.courage.crit : 0) + (this.frenzyT > 0 ? BLOOD.frenzy.crit : 0) + (this.furyT > 0 ? BLOOD.fury.crit : 0) + (this.isBerserker() ? (1 - this.player.hp / Math.max(1, this.player.maxHp)) * BLOOD_AWAKEN.maxCrit * this.pScale('p_blood_awaken') : 0) + (this.bladeT > 0 ? NEN.blade.crit + this.computed.mods.bladeCrit : 0),
           0,
           0.9,
         )
@@ -3838,6 +3818,7 @@ export class Game implements AiCtx {
         }
       }
     }
+    if (spec.proc !== false && this.isPriest() && spec.skillId !== 'hswift') this.triggerRevenge(e)
     if (spec.proc !== false && mods.judgmentPillar && this.isPriest() && !spec.basic && Math.random() < 0.22 && e.hp > 0) {
       this.stamp('bolt', e.x, e.z, 0, 0.45, 0.9, true, 1)
       this.hurtEnemy(e, { flat: Math.max(1, amount * 0.5), element: 'light', skillId: 'judgment', proc: false, noCrit: true })
@@ -3999,7 +3980,7 @@ export class Game implements AiCtx {
     this.floatText(e.x + rand(-6, 6), e.z, e.y + e.height + 8, `${label}${amount}`, color, crit || counter ? 18 : 14)
     if (spec.burn) {
       let dur = spec.burn
-      let dps = attackPower(s) * 0.22 * mods.burnMul
+      let dps = (this.isPriest() ? priestPower(s) : attackPower(s)) * 0.22 * mods.burnMul
       if (mods.affixes.has('burn_master')) {
         dur *= AFFIX_NUM.burnDur
         dps *= AFFIX_NUM.burnDmg
@@ -4461,6 +4442,7 @@ export class Game implements AiCtx {
       dead: false,
       deathT: 0,
       burn: 0,
+      essenceT: 0,
       burnDps: 0,
       burnTick: 0,
       shock: 0,
@@ -4889,29 +4871,53 @@ export class Game implements AiCtx {
         this.explode(p.x, p.z, NEN.orbit.radius + this.computed.mods.orbitRadius, { coeff: NEN.orbit.coeff * this.computed.mods.orbitMul, element: 'light', skillId: 'norbit', knock: 30, hitstun: 0.18, hitstop: 0, shake: 0.06 })
       }
     }
+    if (this.revengeCd > 0) this.revengeCd -= dt
     if (this.guardT > 0) {
       this.guardT -= dt
-      if (this.guardT <= 0) this.shield = 0
+      if (this.guardT <= 0) {
+        this.shield = 0
+        // 圣光守护结束爆开（原版护盾爆炸）；仅女圣骑士自身护盾走此路。
+        if (this.isPriest() && this.phase === 'dungeon') {
+          this.explode(p.x, p.z, HOLY.guard.radius, { coeff: HOLY.guard.burst, element: 'light', skillId: 'hguard', heavy: true, knock: 160, launch: 300, hitstop: 0.05, shake: 0.4 })
+          this.booms.push({ x: p.x, z: p.z, r: HOLY.guard.radius, life: 0.35, max: 0.35, color: '#9ad7ff' })
+          this.floatText(p.x, p.z, p.y + 84, '圣光守护爆开', '#9ad7ff', 14)
+        }
+      }
       if (this.shieldCd > 0) this.shieldCd -= dt
     }
-    if (this.healT > 0 && p.hp > 0 && p.hp < p.maxHp) {
+    if (this.healT > 0) {
       this.healT -= dt
-      p.hp = Math.min(p.maxHp, p.hp + p.maxHp * HOLY.heal.regen * this.computed.mods.healMul * dt)
-    } else if (this.healT > 0) this.healT -= dt
-    if (this.auraT > 0 && p.hp > 0 && p.hp < p.maxHp) {
-      this.auraT -= dt
-      p.hp = Math.min(p.maxHp, p.hp + p.maxHp * HOLY.aura.regen * dt)
-    } else if (this.auraT > 0) this.auraT -= dt
+      if (p.hp > 0 && p.hp < p.maxHp) p.hp = Math.min(p.maxHp, p.hp + p.maxHp * HOLY.heal.regen * this.computed.mods.healMul * dt)
+    }
+    if (this.honorT > 0 && this.isPriest() && p.hp > 0 && p.hp < p.maxHp) {
+      p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.008 * this.computed.mods.healMul * dt)
+    }
+    if (this.blessT > 0 && this.isPriest() && Math.random() < 0.7) {
+      this.fx({ x: p.x + rand(-26, 26), z: p.z + rand(-10, 10), y: rand(4, 84), vx: rand(-24, 24), vy: rand(60, 170), color: Math.random() > 0.4 ? '#ffd36a' : '#fff6d0', life: 0.32, size: 3 })
+    }
+    // 圣光天启持续光域
+    for (const zn of this.priestZones) {
+      zn.t -= dt; zn.tick -= dt
+      if (zn.follow) { zn.x = p.x; zn.z = p.z }
+      if (Math.random() < 0.8) this.fx({ x: zn.x + rand(-zn.radius, zn.radius) * 0.8, z: zn.z + rand(-40, 40), y: rand(2, 90), vx: rand(-30, 30), vy: rand(70, 200), color: Math.random() > 0.35 ? '#ffd36a' : '#fff6d0', life: 0.36, size: 3 })
+      if (zn.tick <= 0 && zn.t > 0) {
+        zn.tick = 0.42
+        this.explode(zn.x, zn.z, zn.radius, { coeff: zn.coeff, element: 'light', skillId: zn.skillId, heavy: true, knock: 26, hitstun: 0.22, hitstop: 0.02, shake: 0.18 })
+        this.beams.push({ x: zn.x + rand(-zn.radius, zn.radius) * 0.5, z: zn.z + rand(-24, 24), y: 0, len: 300, dir: 1, thick: 30, life: 0.4, max: 0.4, color: '#fff6d0', tx: zn.x, tz: zn.z, vertical: true, style: 'judgment' })
+        this.booms.push({ x: zn.x, z: zn.z, r: zn.radius * 0.42, life: 0.3, max: 0.3, color: '#ffe9a8' })
+      }
+    }
+    this.priestZones = this.priestZones.filter((zn) => zn.t > 0)
   }
 
   private holyAuras(): { id: string; name: string; t: number; color: string }[] {
     const rows = [
-      { id: 'hbless', name: '天籁之音', t: this.blessT, color: '#ffe08a' },
-      { id: 'hhonor', name: '荣誉祝福', t: this.honorT, color: '#ffd36a' },
-      { id: 'hguard', name: '守护徽章', t: this.guardT, color: '#9ad7ff' },
-      { id: 'hfort', name: '圣佑结界', t: this.fortT, color: '#ffd35a' },
-      { id: 'haura', name: '圣愈之风', t: this.auraT, color: '#fff6d0' },
-      { id: 'hheal', name: '生命源泉', t: this.healT, color: '#7dffb0' },
+      { id: 'hbless', name: '勇气祝福', t: this.blessT, color: '#ffe08a' },
+      { id: 'hfort', name: '守护祝福', t: this.fortT, color: '#9ad7ff' },
+      { id: 'hguard', name: '圣光守护', t: this.guardT, color: '#bfe3ff' },
+      { id: 'hswift', name: '光之复仇', t: this.mightT, color: '#fff3bf' },
+      { id: 'haura', name: '圣光天启', t: this.honorT, color: '#ffd36a' },
+      { id: 'hheal', name: '治愈祈祷', t: this.healT, color: '#7dffb0' },
       { id: 'bfrenzy', name: '暴走', t: this.frenzyT, color: '#ff3344' },
       { id: 'bfury', name: '狂暴之力', t: this.furyT, color: '#ff2233' },
       { id: 'bblood', name: '嗜血', t: this.bloodT, color: '#c1122f' },
@@ -5104,43 +5110,52 @@ export class Game implements AiCtx {
     if (a.t >= a.dur) this.action = null
   }
 
-  private castHoly(id: string): void {
-    if (id === 'hbasic') {
-      this.wantHolyBasic()
-      return
-    }
-    if (id === 'hstrike') {
-      this.wantHolyStrike()
-      return
-    }
-    if (id === 'hbless') {
-      this.applyHolyBuff(id, () => {
-        this.blessT = HOLY.bless.dur
-      })
-      return
-    }
-    if (id === 'hpillar') {
-      this.beginPillar()
-      return
-    }
-    if (id === 'hjudge') {
-      // 与其他圣职技能一致的门控：硬直/死亡不可放，非可取消动作中只缓冲，
-      // 不能靠三觉打断任意动作或硬直脱身。
-      if (this.player.hitstun > 0 || this.player.dead) return
-      if (this.action && !this.action.cancelable) {
-        this.buf = 'hjudge'
-        this.bufT = 0.28
-        return
+  /** 光之复仇：buff 期间攻击命中/受击召唤圣光雷电（内冷 HOLY.revenge.icd）。 */
+  private triggerRevenge(target?: Actor): void {
+    if (!this.isPriest() || this.mightT <= 0 || this.revengeCd > 0 || this.phase !== 'dungeon') return
+    const p = this.player
+    let e = target && !target.dead ? target : null
+    if (!e) {
+      let bd = 420
+      for (const o of this.actors) {
+        if (o.dead || o.team !== 'enemy') continue
+        const d = dist2(o.x, o.z, p.x, p.z)
+        if (d < bd) { bd = d; e = o }
       }
-      this.beginThird(id)
-      return
     }
-    if (id === 'hcross') {
-      this.beginHolyShot('hcross')
-      return
+    if (!e) return
+    this.revengeCd = HOLY.revenge.icd
+    this.stamp('lightning', e.x, e.z, 0, 0.4, 1.05, true, 1)
+    this.beams.push({ x: e.x, z: e.z, y: 0, len: 320, dir: 1, thick: 26, life: 0.32, max: 0.32, color: '#fff3bf', tx: e.x, tz: e.z, vertical: true, style: 'judgment' })
+    this.hurtEnemy(e, { coeff: HOLY.revenge.coeff, element: 'light', skillId: 'hswift', heavy: false, proc: false, knock: 30, hitstun: 0.2, hitstop: 0.02, shake: 0.15 })
+  }
+
+  private priestGate(id: string): boolean {
+    if (this.player.hitstun > 0 || this.player.dead) return false
+    if (this.action && !this.action.cancelable) { this.buf = id; this.bufT = 0.28; return false }
+    const def = SKILLS[id]
+    if (!def || (this.cooldowns[id] ?? 0) > 0) return false
+    if (!this.spend(def.mp)) return false
+    this.startCd(id, def.cd)
+    if (def.heavy) this.maybeMissiles()
+    return true
+  }
+
+  private priestAction(id: string, dur = 0.32): void {
+    this.action = { kind: 'recoil', skillId: id, t: 0, dur, step: 0, fired: true, queue: false, cancelable: false, allowJump: false, allowMove: false, superArmor: true, shot: 0 }
+  }
+
+  private castHoly(id: string): void {
+    if (id === 'hbasic') { this.wantHolyBasic(); return }
+    if (id === 'hstrike') { this.wantHolyStrike(); return }
+    if (id === 'hjudge') {
+      if (this.player.hitstun > 0 || this.player.dead) return
+      if (this.action && !this.action.cancelable) { this.buf = 'hjudge'; this.bufT = 0.28; return }
+      this.beginThird(id); return
     }
-    if (id === 'horb') {
-      this.beginHolyShot('horb')
+    // buff 技能：勇气祝福 / 治愈祈祷 / 圣光守护 / 守护祝福 / 光之复仇
+    if (id === 'hbless') {
+      this.applyHolyBuff(id, () => { this.blessT = HOLY.courage.dur })
       return
     }
     if (id === 'hheal') {
@@ -5154,40 +5169,100 @@ export class Game implements AiCtx {
     }
     if (id === 'hguard') {
       this.applyHolyBuff(id, () => {
-        this.shield = Math.round(this.player.maxHp * HOLY.guard.absorb * this.computed.mods.guardMul)
+        this.shield = Math.max(this.shield, Math.round(this.player.maxHp * HOLY.guard.absorb * this.computed.mods.guardMul))
         this.guardT = HOLY.guard.dur
+        this.stamp('ring', this.player.x, this.player.z, this.player.y + 48, 0.55, 1.2, true, 1)
       })
       return
     }
     if (id === 'hfort') {
-      this.applyHolyBuff(id, () => {
-        this.fortT = HOLY.fort.dur
-        this.player.saTimer = Math.max(this.player.saTimer, 0.4)
-      })
+      this.applyHolyBuff(id, () => { this.fortT = HOLY.guardian.dur })
       return
     }
     if (id === 'hswift') {
-      this.applyHolyBuff(id, () => {
-        this.swiftT = HOLY.swift.dur
-      })
+      this.applyHolyBuff(id, () => { this.mightT = HOLY.revenge.dur; this.revengeCd = 0 })
       return
     }
-    if (id === 'hmight') {
-      this.applyHolyBuff(id, () => {
-        this.mightT = HOLY.might.dur
-      })
-      return
+    if (!this.priestGate(id)) return
+    const p = this.player
+    if (id === 'hcross') {
+      // 神光十字：十字架砸地光晕爆发，命中延长全部祝福 buff（原版机制）
+      const tx = clamp(p.x + p.facing * 130, 100, ROOM_W - 100)
+      const before = this.actors.filter((e) => !e.dead && e.team === 'enemy').reduce((a, e) => a + e.hp, 0)
+      this.explode(tx, p.z, HOLY.divineCross.radius, { coeff: HOLY.divineCross.coeff, element: 'light', skillId: id, heavy: true, knock: 180, launch: 420, hitstop: 0.09, shake: 0.7, pierceSa: true })
+      const after = this.actors.filter((e) => !e.dead && e.team === 'enemy').reduce((a, e) => a + e.hp, 0)
+      if (after < before) {
+        const ext = HOLY.divineCross.extend
+        if (this.blessT > 0) this.blessT += ext
+        if (this.fortT > 0) this.fortT += ext
+        if (this.mightT > 0) this.mightT += ext
+        if (this.honorT > 0) this.honorT += ext
+        this.floatText(p.x, p.z, p.y + 92, `祝福延长 +${ext}s`, '#ffe08a', 15)
+      }
+      this.beams.push({ x: tx, z: p.z, y: 0, len: 380, dir: 1, thick: 64, life: 0.5, max: 0.5, color: '#fff6d0', tx, tz: p.z, vertical: true, style: 'judgment' })
+      this.booms.push({ x: tx, z: p.z, r: HOLY.divineCross.radius, life: 0.45, max: 0.45, color: '#ffe9a8' })
+      this.stamp('ring', tx, p.z, 30, 0.55, 1.7, true, 1)
+      this.priestAction(id, 0.42); audio.explosion(true); return
+    }
+    if (id === 'hpillar') {
+      // 圣光烬盾：盾墙推进后爆开
+      for (let i = 0; i < 3; i++) {
+        const wx = clamp(p.x + p.facing * (90 + i * 110), 90, ROOM_W - 90)
+        const last = i === 2
+        this.warn({ x: wx, z: p.z, rx: HOLY.shieldWall.radius, rz: 84, delay: 0.08 + i * 0.14, followPlayer: false, followId: 0, color: '#9ad7ff',
+          onFire: () => {
+            this.explode(wx, p.z, HOLY.shieldWall.radius, { coeff: HOLY.shieldWall.coeff / (last ? 2 : 4), element: 'light', skillId: id, heavy: true, knock: last ? 240 : 90, launch: last ? 380 : 120, hitstop: 0.05, shake: last ? 0.55 : 0.3 })
+            this.booms.push({ x: wx, z: p.z, r: HOLY.shieldWall.radius * 0.8, life: 0.32, max: 0.32, color: '#bfe3ff' })
+            this.stamp('ring', wx, p.z, 52, 0.4, 1.25, true, p.facing)
+          } })
+      }
+      this.priestAction(id, 0.4); audio.explosion(false); return
+    }
+    if (id === 'horb') {
+      // 胜利之矛：投掷光矛贯穿并钉住，矛身爆开
+      const tx = clamp(p.x + p.facing * 330, 100, ROOM_W - 100)
+      this.beams.push({ x: p.x + p.facing * 40, z: p.z, y: p.y + 58, len: 360, dir: p.facing, thick: 30, life: 0.3, max: 0.3, color: '#fff3bf', tx, tz: p.z, vertical: false, style: 'nenbeam' })
+      this.warn({ x: tx, z: p.z, rx: 120, rz: 76, delay: 0.22, followPlayer: false, followId: 0, color: '#ffe08a',
+        onFire: () => {
+          this.explode(tx, p.z, 128, { coeff: HOLY.spear.coeff, element: 'light', skillId: id, heavy: true, knock: 40, launch: 200, hitstun: 0.65, hitstop: 0.08, shake: 0.55, pierceSa: true })
+          this.beams.push({ x: tx, z: p.z, y: 0, len: 340, dir: 1, thick: 40, life: 0.45, max: 0.45, color: '#fff6d0', tx, tz: p.z, vertical: true, style: 'judgment' })
+          audio.explosion(false)
+        } })
+      // 沿途贯穿
+      this.holySwing(360, 64, { coeff: HOLY.spear.coeff * 0.35, element: 'light', skillId: id, heavy: true, knock: 30, hitstun: 0.3, hitstop: 0.02, shake: 0.15 })
+      this.priestAction(id, 0.36); audio.kick(); return
     }
     if (id === 'haura') {
-      this.applyHolyBuff(id, () => {
-        this.auraT = HOLY.aura.dur
-      })
-      return
+      // 圣光天启（一觉）：十字架落下持续光域 + 自身增伤回血窗口
+      const tx = clamp(p.x + p.facing * 150, 120, ROOM_W - 120)
+      this.priestZones.push({ x: tx, z: p.z, t: HOLY.apocalypse.ticks * 0.42, tick: 0.01, coeff: HOLY.apocalypse.coeff, radius: HOLY.apocalypse.radius, skillId: id, follow: false, burn: 0 })
+      this.honorT = HOLY.apocalypse.window
+      this.floatText(p.x, p.z, p.y + 96, '圣光天启', '#ffe08a', 18)
+      this.beams.push({ x: tx, z: p.z, y: 0, len: 460, dir: 1, thick: 80, life: 0.6, max: 0.6, color: '#fff6d0', tx, tz: p.z, vertical: true, style: 'judgment' })
+      this.priestAction(id, 0.5); audio.explosion(true); return
+    }
+    if (id === 'hmight') {
+      // 圣洁之翼：光羽大范围 + 移速
+      this.explode(p.x, p.z, HOLY.wings.radius, { coeff: HOLY.wings.coeff, element: 'light', skillId: id, heavy: true, knock: 200, launch: 360, hitstop: 0.08, shake: 0.6 })
+      this.swiftT = 6
+      this.stamp('ring', p.x, p.z, p.y + 60, 0.6, 1.9, true, 1)
+      for (let i = 0; i < 18; i++) this.fx({ x: p.x + rand(-190, 190), z: p.z + rand(-46, 46), y: rand(30, 190), vx: rand(-50, 50), vy: rand(-90, -20), color: i % 3 ? '#fff6d0' : '#ffd36a', life: rand(0.4, 0.8), size: 3 })
+      this.floatText(p.x, p.z, p.y + 96, '圣洁之翼', '#fff3bf', 17)
+      this.priestAction(id, 0.42); audio.explosion(false); return
     }
     if (id === 'hhonor') {
-      this.applyHolyBuff(id, () => {
-        this.honorT = HOLY.honor.dur
-      })
+      // 救赎彼岸：惩戒圣枪（二觉）：圣枪天降大半屏
+      const tx = clamp(p.x + p.facing * 170, 130, ROOM_W - 130)
+      this.warn({ x: tx, z: p.z, rx: HOLY.salvation.radius, rz: HOLY.salvation.radius * 0.62, delay: 0.45, followPlayer: false, followId: 0, color: '#ffe08a',
+        onFire: () => {
+          this.explode(tx, p.z, HOLY.salvation.radius, { coeff: HOLY.salvation.coeff, element: 'light', skillId: id, heavy: true, knock: 260, launch: 640, hitstun: 0.8, hitstop: 0.16, shake: 1.1, pierceSa: true })
+          this.beams.push({ x: tx, z: p.z, y: 0, len: 500, dir: 1, thick: 96, life: 0.65, max: 0.65, color: '#fff6d0', tx, tz: p.z, vertical: true, style: 'judgment' })
+          for (let i = 0; i < 6; i++) this.beams.push({ x: tx + rand(-260, 260), z: p.z + rand(-40, 40), y: 0, len: 360, dir: 1, thick: 34, life: 0.5, max: 0.5, color: '#ffe9a8', tx, tz: p.z, vertical: true, style: 'judgment' })
+          this.flash = Math.max(this.flash, 0.55)
+          audio.explosion(true)
+        } })
+      this.floatText(p.x, p.z, p.y + 96, '救赎彼岸：惩戒圣枪', '#ffe08a', 18)
+      this.priestAction(id, 0.55); audio.kick(); return
     }
   }
 
@@ -5202,155 +5277,6 @@ export class Game implements AiCtx {
     this.buffPop = 0.28
     audio.buff()
     this.floatText(this.player.x, this.player.z, this.player.y + 64, def.name, '#fff3bf', 15)
-  }
-
-  private beginPillar(): void {
-    if (this.player.hitstun > 0 || this.player.dead) return
-    if (this.action && !this.action.cancelable) {
-      this.buf = 'hpillar'
-      this.bufT = 0.28
-      return
-    }
-    const def = SKILLS.hpillar
-    if ((this.cooldowns.hpillar ?? 0) > 0) return
-    if (!this.spend(def.mp)) return
-    this.startCd('hpillar', def.cd)
-    this.maybeMissiles()
-    const p = this.player
-    const radius = HOLY.pillar.radius
-    let target: Actor | null = null
-    let best = 460
-    for (const e of this.actors) {
-      if (e.dead || e.team !== 'enemy') continue
-      const ahead = (e.x - p.x) * p.facing
-      if (ahead < -40) continue
-      const d = dist2(p.x, p.z, e.x, e.z)
-      if (d < best) {
-        best = d
-        target = e
-      }
-    }
-    const x = clamp(target ? target.x : p.x + p.facing * 180, 120, ROOM_W - 120)
-    const z = target ? target.z : p.z
-    this.warn({
-      x,
-      z,
-      rx: radius,
-      rz: radius * 0.62,
-      delay: HOLY.pillar.delay,
-      followPlayer: false,
-      followId: 0,
-      color: '#fff3bf',
-      onFire: () => {
-        this.explode(x, z, radius, {
-          coeff: HOLY.pillar.coeff,
-          element: 'light',
-          skillId: 'hpillar', heavy: true,
-          launch: 520,
-          knock: 40,
-          hitstop: 0.1,
-          shake: 0.7,
-          hitstun: 0.4,
-        })
-        this.beams.push({
-          x,
-          z,
-          y: 0,
-          len: 320,
-          dir: 1,
-          thick: 46,
-          life: 0.55,
-          max: 0.55,
-          color: '#fff6d0',
-          tx: x,
-          tz: z,
-          vertical: true,
-          style: 'judgment',
-        })
-        audio.explosion(false)
-      },
-    })
-    this.action = {
-      kind: 'recoil',
-      skillId: 'hpillar',
-      t: 0,
-      dur: 0.28,
-      step: 0,
-      fired: true,
-      queue: false,
-      cancelable: false,
-      allowJump: false,
-      allowMove: false,
-      superArmor: true,
-      shot: 0,
-    }
-    audio.kick()
-  }
-
-  private beginHolyShot(id: 'hcross' | 'horb'): void {
-    if (this.player.hitstun > 0 || this.player.dead) return
-    if (this.action && !this.action.cancelable) {
-      this.buf = id
-      this.bufT = 0.28
-      return
-    }
-    const def = SKILLS[id]
-    if ((this.cooldowns[id] ?? 0) > 0) return
-    if (!this.spend(def.mp)) return
-    this.startCd(id, def.cd)
-    this.maybeMissiles()
-    const p = this.player
-    const orb = id === 'horb'
-    this.bullets.push(
-      this.makeBullet({
-        kind: 'pellet',
-        x: p.x + p.facing * 36,
-        z: p.z,
-        y: orb ? 34 : 30,
-        vx: p.facing * (orb ? HOLY.orb.speed : HOLY.cross.speed),
-        life: orb ? HOLY.orb.life : HOLY.cross.life,
-        radius: orb ? 22 : 26,
-        coeff: orb ? HOLY.orb.coeff : HOLY.cross.coeff,
-        element: 'light',
-        skillId: id, heavy: true,
-        pierce: orb ? 1 : HOLY.cross.pierce,
-        knock: orb ? 20 : 48,
-        launch: orb ? 180 : 80,
-        hitstop: orb ? 0.04 : 0.03,
-        shake: orb ? 0.2 : 0.16,
-        hitstun: 0.22,
-        explodeR: orb ? HOLY.orb.radius : 0,
-      }),
-    )
-    this.action = {
-      kind: 'recoil',
-      skillId: id,
-      t: 0,
-      dur: 0.26,
-      step: 0,
-      fired: true,
-      queue: false,
-      cancelable: false,
-      allowJump: false,
-      allowMove: false,
-      superArmor: true,
-      shot: 0,
-    }
-    audio.kick()
-  }
-
-  private burstHolyOrb(b: Bullet): void {
-    this.explode(b.x, b.z, b.explodeR || HOLY.orb.radius, {
-      coeff: b.coeff,
-      element: 'light',
-      skillId: 'horb', heavy: true,
-      launch: 360,
-      knock: 28,
-      hitstop: 0.08,
-      shake: 0.48,
-      hitstun: 0.3,
-    })
-    audio.explosion(false)
   }
 
   private holySwing(reach: number, width: number, spec: HitSpec): void {
@@ -5370,7 +5296,7 @@ export class Game implements AiCtx {
       r: reach * 0.7,
       life: 0.16,
       max: 0.16,
-      color: this.auraT > 0 ? '#fff6d0' : '#ffe08a',
+      color: this.blessT > 0 ? '#ffe08a' : '#fff3bf',
     })
     for (let i = 0; i < 6; i++) {
       this.fx({
@@ -5379,7 +5305,7 @@ export class Game implements AiCtx {
         y: rand(8, 36),
         vx: p.facing * rand(40, 120),
         vy: rand(10, 50),
-        color: i % 2 ? '#fff6d0' : '#ffe08a',
+        color: i % 2 ? '#ffd36a' : '#fff6d0',
         life: 0.16,
         size: 2,
       })
@@ -5990,12 +5916,12 @@ export class Game implements AiCtx {
   private atkMul(): number {
     const passiveAtk =
       (this.isBerserker() ? (1 - this.player.hp / Math.max(1, this.player.maxHp)) * BLOOD_AWAKEN.maxAtkSpeed * this.pScale('p_blood_awaken') : 0)
-    return clamp(1 + this.computed.stats.atkSpeed + passiveAtk + (this.buffT > 0 ? 0.08 : 0) + (this.swiftT > 0 ? HOLY.swift.atk : 0) + (this.frenzyT > 0 ? BLOOD.frenzy.atk : 0) + (this.furyT > 0 ? BLOOD.fury.atk : 0) + (this.windT > 0 ? NEN.wind.atk : 0), 0.75, 1.95)
+    return clamp(1 + this.computed.stats.atkSpeed + passiveAtk + (this.buffT > 0 ? 0.08 : 0) + (this.frenzyT > 0 ? BLOOD.frenzy.atk : 0) + (this.furyT > 0 ? BLOOD.fury.atk : 0) + (this.windT > 0 ? NEN.wind.atk : 0) + (this.isPriest() && this.blessT > 0 ? HOLY.courage.atk : 0), 0.75, 1.95)
   }
 
   private moveMul(): number {
     return clamp(
-      1 + this.computed.stats.moveSpeed + (this.isNen() && this.nenToggleCount() >= 4 ? NEN_AFFINITY.allOnMove * this.pScale('p_nen_affinity') : 0) + (this.killHaste > 0 ? AFFIX_NUM.killHaste : 0) + (this.swiftT > 0 ? HOLY.swift.move : 0) + (this.frenzyT > 0 ? BLOOD.frenzy.move : 0) + (this.furyT > 0 ? BLOOD.fury.move : 0) + (this.windT > 0 ? NEN.wind.move : 0) + (this.magicReleaseT > 0 ? 0.1 : 0),
+      1 + this.computed.stats.moveSpeed + (this.isNen() && this.nenToggleCount() >= 4 ? NEN_AFFINITY.allOnMove * this.pScale('p_nen_affinity') : 0) + (this.killHaste > 0 ? AFFIX_NUM.killHaste : 0) + (this.frenzyT > 0 ? BLOOD.frenzy.move : 0) + (this.furyT > 0 ? BLOOD.fury.move : 0) + (this.windT > 0 ? NEN.wind.move : 0) + (this.magicReleaseT > 0 ? 0.1 : 0) + (this.isPriest() && this.swiftT > 0 ? 0.18 : 0),
       0.7,
       1.7,
     )

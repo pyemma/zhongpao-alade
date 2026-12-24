@@ -26,11 +26,11 @@ const PREFIX: Record<Rarity, string[]> = {
   infinite: ['无限'],
 }
 
-export const CLASS_LABEL: Record<string, string> = { launcher: '枪炮师', berserker: '狂战士', priest: '圣职', nen: '女气功师' }
+export const CLASS_LABEL: Record<string, string> = { launcher: '枪炮师', berserker: '狂战士', priest: '女圣骑士', nen: '女气功师' }
 const WEAPON_NOUN: Record<string, string[]> = {
   launcher: ['手炮', '加农炮', '粒子炮', '重炮'],
   berserker: ['巨剑', '太刀', '钝器', '血刃'],
-  priest: ['战锤', '十字架', '图腾', '圣槌'],
+  priest: ['十字架', '圣光十字架', '祝福十字架', '天启十字架'],
   nen: ['手套', '臂铠', '东方棍', '念气手套'],
 }
 const NOUN: Record<EquipSlot, string[]> = {
@@ -311,7 +311,7 @@ export function createRandomItem(opts: {
   }
   const noun = slot === 'weapon' ? pick(rng, WEAPON_NOUN[dropClass]) : pick(rng, NOUN[slot])
   const EPIC_NAME: Record<EquipSlot, string> = {
-    weapon: { launcher: '史诗·裁决重炮', berserker: '史诗·裁决巨剑', priest: '史诗·裁决战锤', nen: '史诗·裁决臂铠' }[dropClass] ?? '史诗·裁决之器', top: '史诗·荣耀战衣', bottom: '史诗·铁壁护腿', shoes: '史诗·疾风之翼',
+    weapon: { launcher: '史诗·裁决重炮', berserker: '史诗·裁决巨剑', priest: '史诗·裁决十字架', nen: '史诗·裁决臂铠' }[dropClass] ?? '史诗·裁决之器', top: '史诗·荣耀战衣', bottom: '史诗·铁壁护腿', shoes: '史诗·疾风之翼',
     bracelet: '史诗·血玉手镯', necklace: '史诗·深海之心', ring: '史诗·翡翠君王',
     shoulder: '史诗·苍穹护肩', belt: '史诗·星环腰带', sub: '史诗·增幅核心',
   }

@@ -341,11 +341,9 @@ export function nenHybridBase(
 }
 
 /** Priest damage. Intelligence only feeds the priest; launcher still uses attackPower. */
-export function priestPower(stats: StatBlock, honor = false): number {
-  const patk = stats.patk + (honor ? HOLY.honor.patk : 0)
-  const str = stats.str + (honor ? HOLY.honor.str : 0)
-  const intel = stats.intel + (honor ? HOLY.honor.intel : 0)
-  return patk + str * 0.35 + intel * 0.4
+export function priestPower(stats: StatBlock): number {
+  // 女圣骑士为智力百分比职业：智力主导，力量少量转化（旧圣职装备不贬值）。
+  return stats.patk + stats.intel * 0.45 + stats.str * 0.2
 }
 
 /**
@@ -363,6 +361,9 @@ export function skillCoeffRange(skillId: string): { min: number; max: number; hi
     case 'grenade': return { min: TUNE.grenade.coeff * TUNE.grenade.shots, max: TUNE.grenade.coeff * TUNE.grenade.shots, hits: TUNE.grenade.shots }
     case 'satellite': return { min: TUNE.satellite.coeff * TUNE.satellite.ticks, max: TUNE.satellite.coeff * TUNE.satellite.ticks, hits: TUNE.satellite.ticks }
     case 'hbasic': return { min: sum(HOLY.basic), max: sum(HOLY.basic), hits: HOLY.basic.length }
+    case 'hguard': return { min: 0, max: 0, hits: 1 }
+    case 'haura': return { min: HOLY.apocalypse.coeff * HOLY.apocalypse.ticks, max: HOLY.apocalypse.coeff * HOLY.apocalypse.ticks, hits: HOLY.apocalypse.ticks }
+    case 'hswift': return { min: 0, max: 0, hits: 1 }
     case 'bbasic': return { min: sum(BLOOD.basic), max: sum(BLOOD.basic), hits: BLOOD.basic.length }
     case 'bcross': return { min: BLOOD.cross.coeff * BLOOD.cross.ticks, max: BLOOD.cross.coeff * BLOOD.cross.ticks, hits: BLOOD.cross.ticks }
     case 'bcrash': return { min: BLOOD.crash.coeff * 1.32, max: BLOOD.crash.coeff * 1.32, hits: 2 }
@@ -416,7 +417,7 @@ export function estimateSkillDamage(
     mul *= 1 + s.skillAtk + (def.heavy ? mods.heavySkill : 0)
     if (skillId === 'gatling') mul *= mods.gatlingMul
     if (classId === 'berserker') mul *= mods.bloodMul
-    if (classId === 'priest' && ['hstrike', 'hpillar', 'hcross', 'hjudge'].includes(skillId)) mul *= mods.holyMul
+    if (classId === 'priest' && ['hstrike', 'hpillar', 'hcross', 'horb', 'hmight', 'haura', 'hhonor', 'hjudge'].includes(skillId)) mul *= mods.holyMul
     if (classId === 'nen' && ['nroar', 'nwave', 'nsky', 'nlotus'].includes(skillId)) mul *= mods.nenHeavyMul
   }
   if (skillId === 'ntiger') mul *= mods.tigerMul

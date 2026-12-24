@@ -199,6 +199,7 @@ export interface Actor {
   dead: boolean
   deathT: number
   burn: number
+  essenceT: number
   burnDps: number
   burnTick: number
   shock: number
