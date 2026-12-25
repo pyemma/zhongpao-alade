@@ -3265,7 +3265,8 @@ export class Game implements AiCtx {
           if (filled.length === 3) {
             if (filled.every((c) => c.word === filled[0].word)) {
               const names: Record<string, string> = { 金: '金之阿托尔', 土: '土之梅尔塔', 血: '血之邪念体', 风: '风之熔岩虫' }
-              this.spawnEnemy('anton_creef', 1050, 150)
+              const eliteSprites: Record<string, string> = { 金: 'anton_krat', 土: 'anton_turtle', 血: 'anton_taioli', 风: 'anton_worm' }
+              this.spawnEnemy(eliteSprites[filled[0].word] ?? 'anton_creef', 1050, 150)
               const elite = this.actors[this.actors.length - 1]
               elite.name = names[filled[0].word] ?? '孵化精英'
               elite.hp = elite.maxHp = Math.round(boss.maxHp * 0.16)
@@ -3423,7 +3424,7 @@ export class Game implements AiCtx {
       factory: { elites: ['mech_guard', 'aegis_mech', 'furnace_flamer'], fodder: ['suicide', 'sentry', 'arc_drone', 'mine_pod'], boss: 'boss_mech' },
       frost: { elites: ['frost_golem', 'frost_assassin', 'frost_shaman'], fodder: ['frost_spear', 'frost_wolf', 'frost_archer'], boss: 'boss_frost' },
       ember: { elites: ['ember_brute', 'ember_flamer', 'ember_aegis'], fodder: ['ember_imp', 'ember_gunner', 'ember_drone'], boss: 'boss_ember' },
-      anton: { elites: ['ember_brute', 'ember_flamer', 'ember_aegis'], fodder: ['ember_imp', 'ember_gunner', 'ember_drone'], boss: 'boss_ember' },
+      anton: { elites: ['anton_creef', 'anton_turtle', 'anton_zombie'], fodder: ['anton_imp', 'anton_gunner', 'anton_zombie'], boss: 'anton_taioli' },
     }
     const kit = kits[this.theme] ?? kits.forest
     const elites = kit.elites
