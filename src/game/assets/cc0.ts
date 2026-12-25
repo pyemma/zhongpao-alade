@@ -457,10 +457,18 @@ async function installMonsters(): Promise<void> {
     { file: 'anton-pillar', key: 'enemy.anton_pillar', id: 'anton_pillar', target: 170, radius: 30 },
     { file: 'anton-matega', key: 'enemy.anton_matega', id: 'anton_matega', target: 204, radius: 44 },
     { file: 'anton-heart', key: 'enemy.anton_heart', id: 'anton_heart', target: 216, radius: 48 },
+    { file: 'anton-taioli', key: 'enemy.anton_taioli', id: 'anton_taioli', target: 196, radius: 38 },
+    { file: 'anton-egale', key: 'enemy.anton_egale', id: 'anton_egale', target: 196, radius: 42 },
+    { file: 'anton-worm', key: 'enemy.anton_worm', id: 'anton_worm', target: 132, radius: 40 },
+    { file: 'anton-turtle', key: 'enemy.anton_turtle', id: 'anton_turtle', target: 150, radius: 36 },
+    { file: 'anton-zombie', key: 'enemy.anton_zombie', id: 'anton_zombie', target: 118, radius: 20 },
+    { file: 'anton-orb', key: 'enemy.anton_orb', id: 'anton_orb', target: 84, radius: 26 },
+    { file: 'anton-imp', key: 'enemy.anton_imp', id: 'anton_imp', target: 96, radius: 16 },
+    { file: 'anton-gunner', key: 'enemy.anton_gunner', id: 'anton_gunner', target: 116, radius: 16 },
   ] as const
   let sheets: HTMLImageElement[]
   try {
-    sheets = await Promise.all(specs.map((spec) => loadImage(`/assets/enemies-v2/${spec.file}.png`)))
+    sheets = await Promise.all(specs.map((spec) => loadImage(`/assets/enemies-v2/${spec.file}.png?v=2`)))
   } catch {
     return
   }

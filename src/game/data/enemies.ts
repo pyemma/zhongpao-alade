@@ -241,13 +241,15 @@ export const ENEMIES: Record<string, EnemyDef> = {
   anton_pillar: { id: 'anton_pillar', name: '能量传送柱', ai: 'golem', hp: 5200, atk: 18, defense: 40, speed: 0, radius: 30, height: 64, elite: true, sprite: 'enemy.anton_pillar', scale: 1.9 },
   anton_matega: { id: 'anton_matega', name: '全能之玛特伽', ai: 'boss_mech', hp: 24000, atk: 138, defense: 66, speed: 78, radius: 44, height: 78, boss: true, elite: true, breakMax: 200, sprite: 'enemy.anton_matega', scale: 2.2 },
   anton_heart: { id: 'anton_heart', name: '安图恩的心脏', ai: 'boss_goblin', hp: 30000, atk: 132, defense: 58, speed: 40, radius: 48, height: 84, boss: true, elite: true, breakMax: 220, sprite: 'enemy.anton_heart', scale: 2.3 },
-  // 安图恩原版精英（2026-12-22 按旧攻略重做机制，精灵复用现有安图恩/熔火图+染色区分）
-  anton_taioli: { id: 'anton_taioli', name: '毁灭之塔伊奥利', ai: 'boss_mech', hp: 9500, atk: 124, defense: 54, speed: 76, radius: 38, height: 70, boss: true, elite: true, breakMax: 170, sprite: 'enemy.anton_krat', scale: 2.05, tint: '#c99aff' },
-  anton_egale: { id: 'anton_egale', name: '吞噬之厄伽勒', ai: 'boss_goblin', hp: 17000, atk: 130, defense: 60, speed: 70, radius: 42, height: 76, boss: true, elite: true, breakMax: 190, sprite: 'enemy.anton_devour', scale: 2.15, tint: '#ffb15a' },
-  anton_worm: { id: 'anton_worm', name: '熔岩虫', ai: 'charger', hp: 11500, atk: 126, defense: 50, speed: 82, radius: 40, height: 62, boss: true, elite: true, breakMax: 170, sprite: 'enemy.boss_ember', scale: 2.0, tint: '#8dff9a' },
-  anton_turtle: { id: 'anton_turtle', name: '熔岩巨龟', ai: 'golem', hp: 2600, atk: 60, defense: 44, speed: 42, radius: 36, height: 54, elite: true, sprite: 'enemy.golem', scale: 1.9, tint: '#ffb15a' },
-  anton_zombie: { id: 'anton_zombie', name: '克瑞夫的僵尸', ai: 'charger', hp: 950, atk: 66, defense: 20, speed: 58, radius: 20, height: 44, sprite: 'enemy.ember_imp', scale: 1.9, tint: '#8dff9a' },
-  anton_orb: { id: 'anton_orb', name: '属性球', ai: 'golem', hp: 900, atk: 0, defense: 10, speed: 0, radius: 26, height: 48, sprite: 'enemy.anton_pillar', scale: 1.1 },
+  // 安图恩原版精英（机制按旧攻略；2026-12-24 每只独立精灵，不再复用染色）
+  anton_taioli: { id: 'anton_taioli', name: '毁灭之塔伊奥利', ai: 'boss_mech', hp: 9500, atk: 124, defense: 54, speed: 76, radius: 38, height: 70, boss: true, elite: true, breakMax: 170, sprite: 'enemy.anton_taioli', scale: 2.05 },
+  anton_egale: { id: 'anton_egale', name: '吞噬之厄伽勒', ai: 'boss_goblin', hp: 17000, atk: 130, defense: 60, speed: 70, radius: 42, height: 76, boss: true, elite: true, breakMax: 190, sprite: 'enemy.anton_egale', scale: 2.15 },
+  anton_worm: { id: 'anton_worm', name: '熔岩虫', ai: 'charger', hp: 11500, atk: 126, defense: 50, speed: 82, radius: 40, height: 62, boss: true, elite: true, breakMax: 170, sprite: 'enemy.anton_worm', scale: 2.0 },
+  anton_turtle: { id: 'anton_turtle', name: '熔岩巨龟', ai: 'golem', hp: 2600, atk: 60, defense: 44, speed: 42, radius: 36, height: 54, elite: true, sprite: 'enemy.anton_turtle', scale: 1.9 },
+  anton_zombie: { id: 'anton_zombie', name: '克瑞夫的僵尸', ai: 'charger', hp: 950, atk: 66, defense: 20, speed: 58, radius: 20, height: 44, sprite: 'enemy.anton_zombie', scale: 1.9 },
+  anton_orb: { id: 'anton_orb', name: '属性球', ai: 'golem', hp: 900, atk: 0, defense: 10, speed: 0, radius: 26, height: 48, sprite: 'enemy.anton_orb', scale: 1.1 },
+  anton_imp: { id: 'anton_imp', name: '安图恩小鬼', ai: 'suicide', hp: 700, atk: 210, defense: 10, speed: 132, radius: 16, height: 30, sprite: 'enemy.anton_imp', scale: 1.85 },
+  anton_gunner: { id: 'anton_gunner', name: '安图恩炮手', ai: 'mortar', hp: 900, atk: 96, defense: 16, speed: 66, radius: 16, height: 36, sprite: 'enemy.anton_gunner', scale: 1.75 },
 }
 
 export function getEnemy(id: string): EnemyDef {

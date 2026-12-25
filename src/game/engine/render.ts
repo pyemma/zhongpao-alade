@@ -148,6 +148,55 @@ function blitKey(
   blit(ctx, bodyTint ? assets.shade(key, bodyTint) : assets.get(key), sx, feet, scale, flip)
 }
 
+/**
+ * HD-2D grounding pass for a character sprite: glossy ground reflection
+ * (flipped, squashed, fading with depth) + warm rim light from the key
+ * light (upper-left). Drawn before the sprite itself; the soft contact
+ * shadow is drawn separately by shadow().
+ */
+let reflCanvas: HTMLCanvasElement | null = null
+function groundReflection(ctx: CanvasRenderingContext2D, key: string, sx: number, feet: number, scale: number, flip: boolean, strength = 0.13): void {
+  const spr = assets.get(key)
+  const w = Math.ceil(spr.image.width * scale)
+  const h = Math.ceil(spr.ay * scale * 0.58)
+  if (w < 4 || h < 4) return
+  if (!reflCanvas) reflCanvas = document.createElement('canvas')
+  if (reflCanvas.width < w || reflCanvas.height < h) {
+    reflCanvas.width = Math.max(reflCanvas.width, w)
+    reflCanvas.height = Math.max(reflCanvas.height, h)
+  }
+  const r = reflCanvas.getContext('2d')
+  if (!r) return
+  r.setTransform(1, 0, 0, 1, 0, 0)
+  r.clearRect(0, 0, w, h)
+  r.imageSmoothingEnabled = false
+  r.save()
+  r.translate(flip ? w - spr.ax * scale : spr.ax * scale, 0)
+  r.scale((flip ? -1 : 1) * scale, -scale * 0.58)
+  r.drawImage(spr.image, Math.round(-spr.ax), Math.round(-spr.ay))
+  r.restore()
+  // Fade with depth on the offscreen buffer only (never erase the ground).
+  r.globalCompositeOperation = 'destination-out'
+  const fade = r.createLinearGradient(0, 0, 0, h)
+  fade.addColorStop(0, 'rgba(0,0,0,0.25)')
+  fade.addColorStop(1, 'rgba(0,0,0,1)')
+  r.fillStyle = fade
+  r.fillRect(0, 0, w, h)
+  r.globalCompositeOperation = 'source-over'
+  ctx.save()
+  ctx.globalAlpha = strength
+  ctx.drawImage(reflCanvas, 0, 0, w, h, Math.round(sx - (flip ? w - spr.ax * scale : spr.ax * scale)), Math.round(feet + 2), w, h)
+  ctx.restore()
+}
+
+function rimLight(ctx: CanvasRenderingContext2D, key: string, sx: number, feet: number, scale: number, flip: boolean, warm = '#ffd9a0'): void {
+  ctx.save()
+  ctx.globalAlpha = 0.15
+  ctx.globalCompositeOperation = 'lighter'
+  blit(ctx, assets.tint(key, warm), sx - 2, feet - 2, scale, flip)
+  ctx.restore()
+}
+
 
 // ---- HD-2D scene art (generated pixel backdrops / ground / props / foreground) ----
 const sceneImgs = new Map<string, HTMLImageElement>()
@@ -180,9 +229,10 @@ function drawSceneBackdrop(ctx: CanvasRenderingContext2D, theme: 'forest' | 'fac
     ctx.restore()
   }
   // Atmospheric haze where backdrop meets ground.
-  const haze = ctx.createLinearGradient(0, GROUND_FAR - 46, 0, GROUND_FAR + 26)
+  const haze = ctx.createLinearGradient(0, GROUND_FAR - 60, 0, GROUND_FAR + 26)
   haze.addColorStop(0, 'rgba(10,16,26,0)')
-  haze.addColorStop(1, theme === 'forest' ? 'rgba(16,26,30,0.55)' : 'rgba(14,16,22,0.55)')
+  haze.addColorStop(0.7, theme === 'forest' ? 'rgba(120,140,130,0.20)' : 'rgba(150,110,80,0.18)')
+  haze.addColorStop(1, theme === 'forest' ? 'rgba(16,26,30,0.5)' : 'rgba(14,16,22,0.5)')
   ctx.fillStyle = haze
   ctx.fillRect(0, GROUND_FAR - 46, VIEW_W, 72)
 }
@@ -211,6 +261,33 @@ function drawTexturedGround(ctx: CanvasRenderingContext2D, cam: number, theme: '
     ctx.fillStyle = `rgba(8,10,18,${(1 - i / bands) * 0.34})`
     ctx.fillRect(0, a.gy - 1, VIEW_W, b.gy - a.gy + 2)
   }
+  // HD-2D ground light: cool atmospheric depth far away melting into a
+  // warm key-light wash near the camera, plus a soft specular sheen so
+  // the floor reads glossy instead of a flat high-contrast texture.
+  const wash = ctx.createLinearGradient(0, far.gy, 0, VIEW_H)
+  if (theme === 'forest') {
+    wash.addColorStop(0, 'rgba(38,58,84,0.42)')
+    wash.addColorStop(0.45, 'rgba(52,64,52,0.18)')
+    wash.addColorStop(1, 'rgba(255,196,128,0.10)')
+  } else if (theme === 'anton' || theme === 'ember') {
+    wash.addColorStop(0, 'rgba(40,18,22,0.40)')
+    wash.addColorStop(0.5, 'rgba(90,36,24,0.16)')
+    wash.addColorStop(1, 'rgba(255,150,80,0.10)')
+  } else {
+    wash.addColorStop(0, 'rgba(30,42,66,0.40)')
+    wash.addColorStop(0.5, 'rgba(44,52,64,0.16)')
+    wash.addColorStop(1, 'rgba(255,190,120,0.09)')
+  }
+  ctx.fillStyle = wash
+  ctx.fillRect(0, far.gy, VIEW_W, VIEW_H - far.gy)
+  const sheen = ctx.createRadialGradient(VIEW_W * 0.38, GROUND_NEAR - 30, 20, VIEW_W * 0.42, GROUND_NEAR + 30, 420)
+  sheen.addColorStop(0, 'rgba(255,224,170,0.13)')
+  sheen.addColorStop(1, 'rgba(255,224,170,0)')
+  ctx.save()
+  ctx.globalCompositeOperation = 'lighter'
+  ctx.fillStyle = sheen
+  ctx.fillRect(0, far.gy, VIEW_W, VIEW_H - far.gy)
+  ctx.restore()
   const fog = ctx.createLinearGradient(0, VIEW_H - 90, 0, VIEW_H)
   fog.addColorStop(0, 'rgba(0,0,0,0)')
   fog.addColorStop(1, 'rgba(0,0,0,0.32)')
@@ -228,8 +305,7 @@ function drawProps(ctx: CanvasRenderingContext2D, cam: number, theme: 'forest' |
     [520, ROOM_Z0 + 10, 0.3],
     [900, ROOM_Z0 + 16, 0.38],
     [1280, ROOM_Z0 + 12, 0.32],
-    [300, ROOM_Z1 - 8, 0.5],
-    [1080, ROOM_Z1 - 6, 0.55],
+    // 近景 props 已删除（前景遮挡），只留远景。
   ]
   const segW = img.naturalWidth / 5
   spots.forEach(([wx, z, sc], i) => {
@@ -243,28 +319,6 @@ function drawProps(ctx: CanvasRenderingContext2D, cam: number, theme: 'forest' |
     ctx.drawImage(img, seg * segW, 0, segW, img.naturalHeight, p.sx - w / 2, p.gy - h, w, h)
     ctx.restore()
   })
-}
-
-function drawSceneForeground(ctx: CanvasRenderingContext2D, cam: number, theme: 'forest' | 'factory' | 'frost' | 'ember' | 'anton'): void {
-  const img = sceneImg(`${theme === 'frost' ? 'forest' : theme === 'ember' || theme === 'anton' ? 'factory' : theme}-foreground`)
-  if (!img.complete || !img.naturalWidth) return
-  const w = 1200
-  const off = -(((cam * 1.18) % (w * 2)) + w * 2) % (w * 2)
-  ctx.save()
-  ctx.globalAlpha = 0.9
-  for (let i = -1; i < 3; i++) {
-    const x = off + i * w
-    if (i % 2 !== 0) {
-      ctx.save()
-      ctx.translate(x + w, 0)
-      ctx.scale(-1, 1)
-      ctx.drawImage(img, 0, 0, w, VIEW_H)
-      ctx.restore()
-    } else {
-      ctx.drawImage(img, x, 0, w, VIEW_H)
-    }
-  }
-  ctx.restore()
 }
 
 export function renderGame(canvas: HTMLCanvasElement, g: Game): void {
@@ -286,7 +340,7 @@ export function renderGame(canvas: HTMLCanvasElement, g: Game): void {
   drawProps(ctx, cam, g.theme, g.roomIndex)
   if (g.theme === 'frost' || g.theme === 'ember' || g.theme === 'anton') {
     // 安图恩：熔岩火山色调（比熔火洞窟更深的红橙）。
-    ctx.fillStyle = g.theme === 'frost' ? 'rgba(120,190,255,0.20)' : g.theme === 'anton' ? 'rgba(255,64,24,0.24)' : 'rgba(255,110,40,0.18)'
+    ctx.fillStyle = g.theme === 'frost' ? 'rgba(120,190,255,0.12)' : g.theme === 'anton' ? 'rgba(255,64,24,0.13)' : 'rgba(255,110,40,0.11)'
     ctx.fillRect(0, 0, VIEW_W, VIEW_H)
   }
   // 安图恩机制视觉：属性球（四角发光球）与安全区（绿圈）。
@@ -371,7 +425,7 @@ export function renderGame(canvas: HTMLCanvasElement, g: Game): void {
   for (const d of drawables) d.draw()
   // 机制状态牌在演员之后画：此前在演员之前，大体型 Boss 精灵会把牌子盖住。
   drawAntonMechHud(ctx, g, cam)
-  drawSceneForeground(ctx, cam, g.theme)
+  // 前景遮挡层已删除：保证怪物与技能全程可见（用户反馈挡视线）。
   for (const b of g.bullets) {
     if (b.skillId === 'hcross' || b.skillId === 'horb') drawBullet(ctx, b, cam, g.time)
   }
@@ -595,39 +649,78 @@ function drawHd2d(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, g: G
   t.clearRect(0, 0, hdTemp.width, hdTemp.height)
   t.drawImage(canvas, 0, 0, hdTemp.width, hdTemp.height)
   ctx.save()
-  // Bloom: soft additive glow from bright skill effects and lights.
+  // Colour grade base: gentle saturation/contrast lift (Octopath scenes are
+  // rich but never neon; our raw sprites read flat and cold without it).
+  ctx.globalAlpha = 0.20
+  ctx.filter = 'saturate(1.18) contrast(1.05) brightness(1.02)'
+  ctx.drawImage(hdTemp, 0, 0, VIEW_W, VIEW_H)
+  ctx.filter = 'none'
+  ctx.globalAlpha = 1
+  // Bloom, two octaves: tight glow on bright FX + wide atmospheric halo.
+  // Contrast in the filter acts as a soft threshold so only highlights bloom.
   ctx.globalCompositeOperation = 'lighter'
-  ctx.globalAlpha = 0.16
-  ctx.filter = 'blur(6px) brightness(1.15)'
+  ctx.globalAlpha = 0.10
+  ctx.filter = 'blur(5px) brightness(1.12) contrast(1.35) saturate(1.2)'
+  ctx.drawImage(hdTemp, 0, 0, VIEW_W, VIEW_H)
+  ctx.globalAlpha = 0.06
+  ctx.filter = 'blur(16px) brightness(1.1) contrast(1.3)'
   ctx.drawImage(hdTemp, 0, 0, VIEW_W, VIEW_H)
   ctx.filter = 'none'
   ctx.globalAlpha = 1
   ctx.globalCompositeOperation = 'source-over'
-  // Tilt-shift: blur far background (top) and near foreground (bottom).
-  for (const [y0, y1, flip] of [[0, 150, false], [VIEW_H - 90, VIEW_H, true]] as const) {
+  // Tilt-shift depth of field: far background melts away; only the very
+  // bottom strip (below the play field) blurs near-side, so monsters and
+  // skills stay readable (foreground occlusion was removed for that).
+  for (const [y0, y1, flip] of [[0, 170, false], [VIEW_H - 44, VIEW_H, true]] as const) {
     b.setTransform(1, 0, 0, 1, 0, 0)
     b.clearRect(0, 0, hdBand.width, hdBand.height)
-    b.filter = 'blur(3px)'
+    b.filter = flip ? 'blur(2.5px)' : 'blur(4px)'
     b.drawImage(hdTemp, 0, 0)
     b.filter = 'none'
     b.globalCompositeOperation = 'destination-in'
     const grad = b.createLinearGradient(0, flip ? hdBand.height : 0, 0, flip ? hdBand.height - (y1 - y0) / 2 : (y1 - y0) / 2)
-    grad.addColorStop(0, 'rgba(0,0,0,0.92)')
+    grad.addColorStop(0, flip ? 'rgba(0,0,0,0.75)' : 'rgba(0,0,0,0.94)')
     grad.addColorStop(1, 'rgba(0,0,0,0)')
     b.fillStyle = grad
     b.fillRect(0, 0, hdBand.width, hdBand.height)
     b.globalCompositeOperation = 'source-over'
     ctx.drawImage(hdBand, 0, 0, VIEW_W, VIEW_H)
   }
-  // Warm light pool following the player, like a lantern in HD-2D scenes.
+  // Volumetric light shafts slanting from the upper-left key light.
+  ctx.globalCompositeOperation = 'lighter'
+  const shaftCol = g.theme === 'frost' ? '190,225,255' : g.theme === 'anton' || g.theme === 'ember' ? '255,160,90' : '255,222,170'
+  for (let i = 0; i < 3; i++) {
+    const drift = Math.sin(g.time * 0.07 + i * 2.1) * 26
+    const x0 = 90 + i * 300 + drift
+    const grad = ctx.createLinearGradient(x0, 0, x0 + 190, VIEW_H * 0.82)
+    grad.addColorStop(0, `rgba(${shaftCol},${0.042 - i * 0.010})`)
+    grad.addColorStop(1, `rgba(${shaftCol},0)`)
+    ctx.fillStyle = grad
+    ctx.beginPath()
+    ctx.moveTo(x0, -10)
+    ctx.lineTo(x0 + 92, -10)
+    ctx.lineTo(x0 + 300, VIEW_H * 0.82)
+    ctx.lineTo(x0 + 130, VIEW_H * 0.82)
+    ctx.closePath()
+    ctx.fill()
+  }
+  ctx.globalCompositeOperation = 'source-over'
+  // Warm light pool following the player, like a lantern in HD-2D scenes,
+  // plus a faint cool counter-fill so shadows keep colour.
   if (g.player && g.phase !== 'town') {
     const pr = project(g.player.x, g.player.z, 40, cam)
-    const pool = ctx.createRadialGradient(pr.sx, pr.sy, 10, pr.sx, pr.sy, 190)
-    pool.addColorStop(0, g.theme === 'forest' ? 'rgba(255,214,150,0.20)' : 'rgba(255,170,100,0.18)')
+    const pool = ctx.createRadialGradient(pr.sx, pr.sy, 10, pr.sx, pr.sy, 215)
+    pool.addColorStop(0, g.theme === 'forest' ? 'rgba(255,214,150,0.07)' : 'rgba(255,170,100,0.06)')
+    pool.addColorStop(0.55, 'rgba(255,190,120,0.05)')
     pool.addColorStop(1, 'rgba(0,0,0,0)')
     ctx.globalCompositeOperation = 'lighter'
     ctx.fillStyle = pool
-    ctx.fillRect(pr.sx - 200, pr.sy - 200, 400, 400)
+    ctx.fillRect(pr.sx - 225, pr.sy - 225, 450, 450)
+    const fill = ctx.createRadialGradient(VIEW_W * 0.92, 60, 10, VIEW_W * 0.92, 60, 420)
+    fill.addColorStop(0, 'rgba(120,160,220,0.10)')
+    fill.addColorStop(1, 'rgba(120,160,220,0)')
+    ctx.fillStyle = fill
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H)
     ctx.globalCompositeOperation = 'source-over'
   }
   ctx.restore()
@@ -635,23 +728,58 @@ function drawHd2d(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, g: G
 
 function drawGrade(ctx: CanvasRenderingContext2D, theme: 'forest' | 'factory' | 'frost' | 'ember' | 'anton', time: number): void {
   ctx.save()
+  // Split-tone grade: warm highlights from the key light, cool teal shadows.
+  // This warm/cool contrast is the core of the Octopath HD-2D look.
+  ctx.globalCompositeOperation = 'overlay'
+  const split = ctx.createLinearGradient(0, 0, 0, VIEW_H)
+  split.addColorStop(0, theme === 'frost' ? 'rgba(150,200,255,0.18)' : 'rgba(255,190,120,0.20)')
+  split.addColorStop(0.5, 'rgba(128,128,140,0.10)')
+  split.addColorStop(1, 'rgba(28,64,84,0.24)')
+  ctx.fillStyle = split
+  ctx.fillRect(0, 0, VIEW_W, VIEW_H)
+  ctx.globalCompositeOperation = 'source-over'
+  // Lift the blacks a touch so shadow detail survives (no muddy corners).
+  ctx.globalCompositeOperation = 'screen'
+  ctx.fillStyle = 'rgba(18,16,26,0.07)'
+  ctx.fillRect(0, 0, VIEW_W, VIEW_H)
+  ctx.globalCompositeOperation = 'source-over'
   const spot = ctx.createRadialGradient(VIEW_W * 0.4, 280, 30, VIEW_W * 0.42, 300, 260)
   spot.addColorStop(0, theme === 'forest' ? 'rgba(255, 214, 160, 0.14)' : 'rgba(255, 150, 80, 0.12)')
   spot.addColorStop(1, 'rgba(0,0,0,0)')
   ctx.fillStyle = spot
   ctx.fillRect(0, GROUND_FAR, VIEW_W, VIEW_H - GROUND_FAR)
-  for (let i = 0; i < 16; i++) {
-    const x = (i * 149 + time * 14) % (VIEW_W + 24) - 12
-    const y = 90 + ((i * 67) % 250) + Math.sin(time * 0.7 + i) * 5
-    ctx.globalAlpha = 0.12 + (i % 4) * 0.06
-    ctx.fillStyle = theme === 'forest' ? '#fff1c4' : '#ffd0a4'
-    ctx.fillRect(x, y, i % 3 === 0 ? 2 : 1, i % 3 === 0 ? 2 : 1)
+  // Floating dust motes catching the light + a few large out-of-focus
+  // bokeh orbs at the frame edges for depth (kept faint, never occluding).
+  ctx.globalCompositeOperation = 'lighter'
+  for (let i = 0; i < 26; i++) {
+    const x = (i * 149 + time * (10 + (i % 5) * 3)) % (VIEW_W + 24) - 12
+    const y = 70 + ((i * 67) % 330) + Math.sin(time * 0.7 + i) * 6
+    ctx.globalAlpha = 0.10 + (i % 4) * 0.05
+    ctx.fillStyle = theme === 'frost' ? '#dff2ff' : theme === 'forest' ? '#fff1c4' : '#ffd0a4'
+    const s = i % 4 === 0 ? 2.4 : 1.4
+    ctx.beginPath()
+    ctx.arc(x, y, s, 0, Math.PI * 2)
+    ctx.fill()
+  }
+  for (let i = 0; i < 5; i++) {
+    const x = ((i * 263 + time * 6) % (VIEW_W + 160)) - 80
+    const y = 40 + ((i * 113) % 130) + Math.sin(time * 0.4 + i * 2) * 8
+    const r = 16 + (i % 3) * 9
+    const orb = ctx.createRadialGradient(x, y, 0, x, y, r)
+    orb.addColorStop(0, theme === 'frost' ? 'rgba(200,230,255,0.07)' : 'rgba(255,226,180,0.07)')
+    orb.addColorStop(1, 'rgba(255,226,180,0)')
+    ctx.globalAlpha = 1
+    ctx.fillStyle = orb
+    ctx.beginPath()
+    ctx.arc(x, y, r, 0, Math.PI * 2)
+    ctx.fill()
   }
   ctx.globalAlpha = 1
-  const vig = ctx.createRadialGradient(VIEW_W / 2, 230, 140, VIEW_W / 2, 250, 640)
+  ctx.globalCompositeOperation = 'source-over'
+  const vig = ctx.createRadialGradient(VIEW_W / 2, 235, 170, VIEW_W / 2, 255, 660)
   vig.addColorStop(0, 'rgba(0,0,0,0)')
-  vig.addColorStop(0.62, 'rgba(0,0,0,0.05)')
-  vig.addColorStop(1, 'rgba(6, 4, 10, 0.62)')
+  vig.addColorStop(0.66, 'rgba(10,6,14,0.06)')
+  vig.addColorStop(1, 'rgba(8, 5, 12, 0.46)')
   ctx.fillStyle = vig
   ctx.fillRect(0, 0, VIEW_W, VIEW_H)
   ctx.restore()
@@ -925,6 +1053,10 @@ function drawActor(ctx: CanvasRenderingContext2D, a: Actor, cam: number, time: n
   else if (a.attackT > 0) pose = a.swung || a.attackT < 0.16 ? 'strike' : 'windup'
   else if (a.telegraph > 0 && !moving) pose = 'windup'
   const sprite = enemyFrame(a.sprite, time, a.id, pose)
+  if (!a.dead) {
+    groundReflection(ctx, sprite, p.sx + jitter, p.gy, scale, a.facing < 0, a.boss || a.elite ? 0.15 : 0.11)
+    if (!outline) rimLight(ctx, sprite, p.sx + jitter, p.sy, scale, a.facing < 0)
+  }
   blitKey(ctx, sprite, p.sx + jitter, p.sy, scale, a.facing < 0, outline, a.tint)
   if (!a.dead) {
     const w = a.boss ? 64 : 36
@@ -1008,6 +1140,8 @@ function drawPlayer(ctx: CanvasRenderingContext2D, g: Game, cam: number): void {
     blit(ctx, assets.tint(pose, '#ffb43a'), p.sx - a.facing * 10, p.sy, scale, a.facing < 0)
     ctx.restore()
   }
+  groundReflection(ctx, pose, p.sx - kick, p.gy, scale, a.facing < 0, 0.16)
+  if (!outline) rimLight(ctx, pose, p.sx - kick, p.sy, scale, a.facing < 0)
   blitKey(ctx, pose, p.sx - kick, p.sy, scale, a.facing < 0, outline)
   if (profile.classId === 'priest' && !priestArt()) {
     drawCross(ctx, barrelTip(p.sx - kick, p.sy, a.facing, scale), a.facing)
@@ -1078,12 +1212,25 @@ function barrelTip(sx: number, feet: number, facing: number, scale: number): { x
 }
 
 function shadow(ctx: CanvasRenderingContext2D, sx: number, gy: number, rx: number): void {
+  // Soft HD-2D contact shadow: wide faint penumbra + darker core, offset
+  // away from the upper-left key light so characters sit IN the scene.
   ctx.save()
-  ctx.translate(sx, gy)
-  ctx.scale(1, 0.45)
-  ctx.fillStyle = 'rgba(0,0,0,0.35)'
+  ctx.translate(sx + rx * 0.14, gy + 2)
+  ctx.scale(1, 0.42)
+  const pen = ctx.createRadialGradient(0, 0, rx * 0.1, 0, 0, rx * 1.55)
+  pen.addColorStop(0, 'rgba(8,6,14,0.42)')
+  pen.addColorStop(0.55, 'rgba(8,6,14,0.26)')
+  pen.addColorStop(1, 'rgba(8,6,14,0)')
+  ctx.fillStyle = pen
   ctx.beginPath()
-  ctx.ellipse(0, 0, rx, rx * 0.7, 0, 0, Math.PI * 2)
+  ctx.arc(0, 0, rx * 1.55, 0, Math.PI * 2)
+  ctx.fill()
+  const core = ctx.createRadialGradient(0, 0, 0, 0, 0, rx * 0.72)
+  core.addColorStop(0, 'rgba(4,3,10,0.5)')
+  core.addColorStop(1, 'rgba(4,3,10,0)')
+  ctx.fillStyle = core
+  ctx.beginPath()
+  ctx.arc(0, 0, rx * 0.72, 0, Math.PI * 2)
   ctx.fill()
   ctx.restore()
 }
