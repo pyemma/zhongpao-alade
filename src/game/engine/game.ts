@@ -20,7 +20,30 @@ import {
 } from '../consts'
 import { AFFIX_NUM } from '../data/affixes'
 import { getDungeon } from '../data/dungeons'
-import { rollRoute } from '../data/route'
+import {
+  ABYSS_TICKET_COST,
+  CHALLENGE_RIFT_CHANCE,
+  CLEAR_EXP,
+  CLEAR_GOLD,
+  FARMING_RIFT_CHANCE,
+  MATERIAL_DROP,
+  diffWallet,
+  flipCards,
+  formatWallet,
+  itemDropChance,
+  killGoldForEnemy,
+  materialScale,
+  riftChest,
+  routeClearBundle,
+  routeName,
+  targetProgress,
+  type DungeonMode,
+  type FarmingRoute,
+  type FlipCard,
+  type TargetDef,
+  type Wallet,
+} from '../data/farming'
+import { rollFarmingRoute, rollRoute } from '../data/route'
 import { getEnemy } from '../data/enemies'
 import { antonWeaponFor, createAntonWeapon, createRandomItem, randomAntonGreed } from '../data/items'
 import { getClass } from '../data/classes'
@@ -49,6 +72,18 @@ import { Input, binds, labelFor } from './input'
 import { renderGame } from './render'
 import { attackPower, elemFactor, nenCastSpeed, nenChargeSpeed, nenHybridBase, priestPower, type Computed } from './stats'
 
+export interface DungeonEntryOptions {
+  mode?: DungeonMode
+  route?: FarmingRoute
+  useTicket?: boolean
+}
+
+export interface RewardTargetProgress {
+  target: TargetDef
+  before: number
+  after: number
+}
+
 export interface RewardInfo {
   rank: string
   score: number
@@ -62,6 +97,15 @@ export interface RewardInfo {
   dungeonName: string
   diffName: string
   leveled: boolean
+  mode: DungeonMode
+  route: FarmingRoute | null
+  /** 入场快照差分：击杀/裂缝/通关/满包自动分解/翻牌的实际净变化。 */
+  materials: Wallet
+  flipCards: FlipCard[]
+  claimedFlipId: FlipCard['id'] | null
+  ticketSpent: number
+  guaranteedRift: boolean
+  targetProgress: RewardTargetProgress | null
 }
 
 export interface SkillHud {
@@ -263,6 +307,15 @@ export class Game implements AiCtx {
   riftT = 0
   riftX = 1050
   private riftOriginLoots: Loot[] = []
+  runMode: DungeonMode = 'challenge'
+  runRoute: FarmingRoute | null = null
+  private entryWallet: Wallet | null = null
+  private entryTarget: TargetDef | null = null
+  private entryTargetProgress = 0
+  private ticketSpent = 0
+  private guaranteedRift = false
+  private riftSeen = false
+  private killTickets = 0
   computed: Computed
   reward: RewardInfo | null = null
   fps = 60
@@ -349,17 +402,62 @@ export class Game implements AiCtx {
     if (window.__LAUNCHER__ === this) delete window.__LAUNCHER__
   }
 
-  enterDungeon(dungeonId: string, diffId: string): void {
+  enterDungeon(dungeonId: string, diffId: string, options: DungeonEntryOptions = {}): boolean {
+    // 重复点击/重复调用不能重复扣门票或重置正在进行的副本；retry 走内部入口。
+    if (this.phase !== 'town') return false
+    return this.enterDungeonInternal(dungeonId, diffId, options, false)
+  }
+
+  private enterDungeonInternal(
+    dungeonId: string,
+    diffId: string,
+    options: DungeonEntryOptions,
+    retrying: boolean,
+  ): boolean {
     audio.unlock()
     const dungeon = getDungeon(dungeonId)
     const diff = dungeon.difficulties.find((d) => d.id === diffId) ?? dungeon.difficulties[0]
+    const mode: DungeonMode = dungeon.id === 'anton' ? 'challenge' : options.mode ?? 'challenge'
+    const route: FarmingRoute | null = mode === 'farming' ? options.route ?? 'materials' : null
+
+    // 入场快照在扣门票之前，结算差分才能如实显示门票净变化与目标进度。
+    const entryWallet = profile.wallet()
+    const entryTarget = profile.trackedTarget()
+    let ticketSpent = 0
+    let guaranteedRift = false
+    if (dungeon.id !== 'anton' && options.useTicket) {
+      // retry 且保证裂缝尚未遇到：沿用已付费保证，不再扣费。
+      if (retrying && this.guaranteedRift && !this.riftSeen) {
+        guaranteedRift = true
+      } else {
+        const spent = profile.spendForGuaranteedRift()
+        if (spent < 0) {
+          profile.notice = `深渊门票不足：保证裂缝需要 ${ABYSS_TICKET_COST} 张，当前 ${profile.abyssTickets} 张`
+          profile.touch(false)
+          this.onChange()
+          return false
+        }
+        ticketSpent = spent
+        guaranteedRift = true
+      }
+    }
+
     this.dungeonId = dungeon.id
     this.diff = diff
     this.aggression = diff.luck
+    this.runMode = mode
+    this.runRoute = route
+    this.entryWallet = entryWallet
+    this.entryTarget = entryTarget
+    this.entryTargetProgress = entryTarget ? targetProgress(entryTarget.cost, entryWallet) : 0
+    this.ticketSpent = ticketSpent
+    this.guaranteedRift = guaranteedRift
+    this.riftSeen = false
+    this.killTickets = 0
     this.dungeonName = dungeon.name
-    this.diffName = diff.name
+    this.diffName = mode === 'farming' && route ? `${diff.name} · 搬砖 · ${routeName(route)}` : diff.name
     this.theme = dungeon.theme
-    this.route = rollRoute(dungeon.id, diff.id)
+    this.route = mode === 'farming' && route ? rollFarmingRoute(dungeon.id, route) : rollRoute(dungeon.id, diff.id)
     this.roomCount = this.route.length
     this.computed = profile.stats()
     this.player = this.makePlayer(this.computed)
@@ -428,30 +526,43 @@ export class Game implements AiCtx {
     this.victoryT = 0
     this.reward = null
     this.session = { time: 0, dmgTaken: 0, dmgDealt: 0, maxCombo: 0, kills: 0, gold: 0, exp: 0 }
-    // 深渊裂缝：每局最多1个，随机落在某个普通房间（?rift=1 调试强制出现于第一房）。
-    const riftChance = [0.3, 0.45, 0.6][diff.luck] ?? 0.3
+    // 深渊裂缝：每局最多1个。门票保证时落在第一房；随机裂缝保留。
+    // 搬砖局更短，随机概率低于挑战模式，主动门票是主要来源。
+    const riftChance = (mode === 'farming' ? FARMING_RIFT_CHANCE : CHALLENGE_RIFT_CHANCE)[diff.luck] ?? 0.3
     const forceRift = typeof location !== 'undefined' && new URLSearchParams(location.search).get('rift') === '1'
     this.riftState = 'none'
     this.riftT = 0
     this.riftOriginLoots = []
-    this.riftRoom = dungeon.id === 'anton' ? -1 : forceRift ? 0 : Math.random() < riftChance ? Math.floor(Math.random() * Math.max(1, this.route.length - 1)) : -1
+    this.riftRoom = dungeon.id === 'anton'
+      ? -1
+      : guaranteedRift || forceRift
+        ? 0
+        : Math.random() < riftChance
+          ? Math.floor(Math.random() * Math.max(1, this.route.length - 1))
+          : -1
     this.phase = 'dungeon'
     this.enterRoom(0)
     this.say(
       dungeon.id === 'anton'
         ? '安图恩攻坚战：七个机制房，3 枚复活币。黑雾之源打碎三颗属性球，留一颗给吞噬魔吃破防！'
-        : this.isPriest()
-        ? '先开四祝福（勇气/守护/智慧/天使），再用光明之锤、神光十字、正义裁决和胜利之矛以圣光清场。'
-        : this.isBerserker()
-          ? '先开暴走、狂暴之力和嗜血，崩山击贴脸，怒气爆发解围，血量越低血气唤醒越强。'
-          : '路线已重排。红圈落地前走开，先打掉萨满、维修机和狙击',
+        : guaranteedRift
+          ? `深渊门票已生效：清完第一房保证出现深渊裂缝${ticketSpent ? `（消耗 ${ticketSpent} 张）` : '（兑现已保留的保证）'}`
+          : mode === 'farming' && route
+            ? `搬砖模式 · ${routeName(route)}：3 个高密度战斗房 + Boss，通关翻牌三选一`
+            : this.isPriest()
+              ? '先开四祝福（勇气/守护/智慧/天使），再用光明之锤、神光十字、正义裁决和胜利之矛以圣光清场。'
+              : this.isBerserker()
+                ? '先开暴走、狂暴之力和嗜血，崩山击贴脸，怒气爆发解围，血量越低血气唤醒越强。'
+                : '路线已重排。红圈落地前走开，先打掉萨满、维修机和狙击',
     )
     this.onChange()
+    return true
   }
 
   returnTown(): void {
     audio.setCharge(false, 0)
     audio.setFlame(false)
+    const refundGuarantee = this.guaranteedRift && !this.riftSeen && this.phase !== 'reward'
     this.phase = 'town'
     this.riftState = 'none'
     this.riftRoom = -1
@@ -459,17 +570,60 @@ export class Game implements AiCtx {
     this.action = null
     this.bullets = []
     this.warnings = []
-    if (!this.victoryStarted && this.session && this.session.exp > 0) {
+    if (refundGuarantee) {
+      profile.restorePendingRift()
+    } else if (!this.victoryStarted && this.session && this.session.exp > 0) {
       profile.notice = '提前返回，通关经验未结算'
       profile.touch(false)
     }
+    this.guaranteedRift = false
+    this.riftSeen = false
     this.session = null
     this.onChange()
   }
 
   retry(): void {
     if (!this.dungeonId || !this.diff) return
-    this.enterDungeon(this.dungeonId, this.diff.id)
+    this.enterDungeonInternal(
+      this.dungeonId,
+      this.diff.id,
+      {
+        mode: this.runMode,
+        route: this.runRoute ?? undefined,
+        // 保证裂缝尚未遇到时沿用已付费保证；已遇到/已通关则不再自动扣门票。
+        useTicket: this.guaranteedRift && !this.riftSeen,
+      },
+      true,
+    )
+  }
+
+  /** 通关翻牌领取：只能领一次，重复点击/重渲染/返回城镇都不能重复入账。 */
+  claimFlipCard(cardId: FlipCard['id']): boolean {
+    const reward = this.reward
+    if (!reward || reward.claimedFlipId) return false
+    const card = reward.flipCards.find((c) => c.id === cardId)
+    if (!card) return false
+    reward.claimedFlipId = cardId
+    profile.addWallet(card.wallet)
+    if (card.coreChance > 0 && Math.random() < card.coreChance) {
+      profile.addWallet({ cores: 1 })
+    }
+    this.refreshRewardLedger()
+    audio.epic()
+    this.onChange()
+    return true
+  }
+
+  private refreshRewardLedger(): void {
+    if (!this.reward || !this.entryWallet) return
+    this.reward.materials = diffWallet(profile.wallet(), this.entryWallet)
+    if (this.entryTarget) {
+      this.reward.targetProgress = {
+        target: this.entryTarget,
+        before: this.entryTargetProgress,
+        after: targetProgress(this.entryTarget.cost, profile.wallet()),
+      }
+    }
   }
 
   togglePause(): void {
@@ -2566,6 +2720,7 @@ export class Game implements AiCtx {
         this.player.mp = Math.min(this.player.maxMp, this.player.mp + this.player.maxMp * 0.22)
         if (this.riftState === 'none' && this.roomIndex === this.riftRoom) {
           this.riftState = 'available'
+          this.riftSeen = true
           this.say('深渊裂缝出现了！走近按 G 进入（可选），或走右侧传送门继续')
           audio.epic()
         } else {
@@ -3394,7 +3549,7 @@ export class Game implements AiCtx {
     }
   }
 
-  /** 进入深渊裂缝房：高密度精英 + 影子Boss，限时90秒，材料翻倍。 */
+  /** 进入深渊裂缝房：高密度精英 + 影子Boss，限时90秒，材料集中在宝箱结算。 */
   private enterRift(): void {
     this.riftOriginLoots = this.loots
     this.riftState = 'inside'
@@ -3429,8 +3584,8 @@ export class Game implements AiCtx {
     const kit = kits[this.theme] ?? kits.forest
     const elites = kit.elites
     const fodder = kit.fodder
-    const base = this.route[this.roomIndex]?.spawns.length ?? 7
-    const count = Math.round(base * 1.5)
+    // 与期望模型构成一致：10 精英 + 8 普通 + 影子 Boss。
+    const count = 18
     for (let i = 0; i < count; i++) {
       const id = Math.random() < 0.55 ? elites[i % elites.length] : fodder[i % fodder.length]
       this.spawnEnemy(id, 620 + (i % 6) * 190 + rand(-40, 40), 84 + (i % 4) * 52)
@@ -3447,18 +3602,19 @@ export class Game implements AiCtx {
       shadow.tint = '#8a5cff'
     }
     this.flash = Math.max(this.flash, 0.4)
-    this.say('深渊裂缝：90秒内清完拿宝箱，材料掉落翻倍！')
+    this.say('深渊裂缝：90秒内清完拿宝箱，材料集中结算！')
     audio.epic()
   }
 
   private riftReward(): void {
-    const cores = (this.diff?.luck ?? 0) >= 2 ? 2 : 1
-    const gold = 1200 + (this.diff?.luck ?? 0) * 600
-    profile.addMaterials(10, cores, { void: 3 + (this.diff?.luck ?? 0) * 2 })
-    profile.addGold(gold)
-    if (this.session) this.session.gold += gold
-    this.floatText(this.player.x, this.player.z, this.player.y + 110, `裂缝宝箱：神话碎片 +10 无限核心 +${cores} 虚空残片 +${3 + (this.diff?.luck ?? 0) * 2} 金币 +${gold}`, '#c99aff', 18)
-    this.say(`裂缝宝箱开启：神话碎片 +10、无限核心 +${cores}、金币 +${gold}`)
+    const chest = riftChest(this.dungeonId, this.diff?.luck ?? 0)
+    const gotCore = Math.random() < chest.coreChance
+    profile.addWallet(chest.wallet)
+    if (gotCore) profile.addWallet({ cores: 1 })
+    if (this.session) this.session.gold += chest.wallet.gold
+    const text = formatWallet({ ...chest.wallet, cores: gotCore ? 1 : 0 }, { signed: true })
+    this.floatText(this.player.x, this.player.z, this.player.y + 110, `裂缝宝箱：${text}`, '#c99aff', 18)
+    this.say(`裂缝宝箱开启：${text}`)
     audio.epic()
   }
 
@@ -3504,7 +3660,8 @@ export class Game implements AiCtx {
     // （普攻约9%血、AI技能1.25-1.65倍约12-15%、机制技能2.2-3倍约22-30%），
     // 小怪 ×4（自爆/炮手约2-5%），传送柱/球/僵尸不吃精英倍率。
     const antonElite = this.dungeonId === 'anton' && def.id.startsWith('anton_') && !!def.elite && def.id !== 'anton_pillar'
-    const atkMul = (this.diff?.atk ?? 1) * 1.08 * (antonElite ? 12 : this.dungeonId === 'anton' ? 4 : 1)
+    const eliteRouteMul = this.runMode === 'farming' && this.runRoute === 'elite' && this.dungeonId !== 'anton' ? 1.15 : 1
+    const atkMul = (this.diff?.atk ?? 1) * 1.08 * (antonElite ? 12 : this.dungeonId === 'anton' ? 4 : 1) * eliteRouteMul
     const actor: Actor = {
       id: this.nid++,
       team: 'enemy',
@@ -3565,7 +3722,8 @@ export class Game implements AiCtx {
     // 精英随机强化词缀：疾风/吸血/护盾/爆裂（难度越高越常见）。
     // 安图恩机制精英不吃随机词缀：吸血克瑞夫/护盾传送柱会让机制计时随机变难，
     // 玛特伽召唤精英还会把词缀藏在改名之后（实测 60 只机制精英 54 只带词缀）。
-    if (def.elite && !def.boss && !def.id.startsWith('anton_') && Math.random() < 0.5 + this.aggression * 0.18) {
+    const affixChance = 0.5 + this.aggression * 0.18 + (this.runMode === 'farming' && this.runRoute === 'elite' ? 0.25 : 0)
+    if (def.elite && !def.boss && !def.id.startsWith('anton_') && Math.random() < affixChance) {
       const affixes = [
         { id: 'swift', label: '疾风' },
         { id: 'vampiric', label: '吸血' },
@@ -3587,12 +3745,21 @@ export class Game implements AiCtx {
     const session = this.session!
     const rank = this.calcRank()
     const mult = RANK_MULT[rank] ?? 1
-    const tierGold: Record<string, number> = { forest: 950, factory: 2100, frost: 2600, ember: 3200, anton: 9000 }
-    const tierExp: Record<string, number> = { forest: 190, factory: 430, frost: 540, ember: 660, anton: 1600 }
-    const clearGold = Math.round((tierGold[this.dungeonId] ?? 950) * (this.diff.id === 'abyss' ? 1.35 : this.diff.id === 'hard' ? 1.15 : 1) * mult)
-    const clearExp = Math.round((tierExp[this.dungeonId] ?? 190) * (this.diff.id === 'abyss' ? 1.35 : this.diff.id === 'hard' ? 1.15 : 1) * mult)
+    const diffMul = this.diff.id === 'abyss' ? 1.35 : this.diff.id === 'hard' ? 1.15 : 1
+    const clearGold = Math.round((CLEAR_GOLD[this.dungeonId] ?? CLEAR_GOLD.forest) * diffMul * mult)
+    const clearExp = Math.round((CLEAR_EXP[this.dungeonId] ?? CLEAR_EXP.forest) * diffMul * mult)
     const exp = session.exp + clearExp
     profile.addGold(clearGold)
+    if (this.dungeonId !== 'anton') {
+      // 非安图恩通关稳定产出 1 张深渊门票；搬砖路线再发路线通关包。
+      profile.addWallet({ tickets: 1 })
+      if (this.runMode === 'farming' && this.runRoute) {
+        const bundle = routeClearBundle(this.dungeonId, this.diff.luck, this.runRoute)
+        profile.addWallet(bundle.wallet)
+        if (bundle.coreChance > 0 && Math.random() < bundle.coreChance) profile.addWallet({ cores: 1 })
+        if (bundle.wallet.gold) session.gold += bundle.wallet.gold
+      }
+    }
     const leveled = profile.gainExp(exp)
     if (leveled) audio.level()
     const luck = this.diff.luck
@@ -3630,6 +3797,7 @@ export class Game implements AiCtx {
       })
     }
     profile.noteRank(`${this.dungeonId}|${this.diff.id}`, rank)
+    const entryWallet = this.entryWallet ?? profile.wallet()
     this.reward = {
       rank,
       score: this.rankScore(),
@@ -3643,6 +3811,20 @@ export class Game implements AiCtx {
       dungeonName: this.dungeonName,
       diffName: this.diffName,
       leveled,
+      mode: this.runMode,
+      route: this.runRoute,
+      materials: diffWallet(profile.wallet(), entryWallet),
+      flipCards: this.dungeonId === 'anton' ? [] : flipCards(this.dungeonId, this.diff.luck, this.runRoute),
+      claimedFlipId: null,
+      ticketSpent: this.ticketSpent,
+      guaranteedRift: this.guaranteedRift,
+      targetProgress: this.entryTarget
+        ? {
+            target: this.entryTarget,
+            before: this.entryTargetProgress,
+            after: targetProgress(this.entryTarget.cost, profile.wallet()),
+          }
+        : null,
     }
     audio.fanfare()
   }
@@ -4198,7 +4380,15 @@ export class Game implements AiCtx {
       this.session.exp += e.boss ? 60 : e.elite ? 22 : 9
     }
     if (!e.boss && !mechObject) {
-      const gold = Math.round((14 + e.maxHp * 0.012) * (e.elite ? 1.6 : 1))
+      // 击杀金币走 farming.ts 同源公式：只看怪物基础 HP，绝不吃缩放后 maxHp
+      // （HP×10 与难度/房间/四池倍率曾让单只精英掉数千金币，经济失真）。
+      const gold = killGoldForEnemy(getEnemy(e.defId), {
+        dungeonId: this.dungeonId,
+        luck: this.diff?.luck ?? 0,
+        mode: this.runMode,
+        route: this.runRoute,
+        inRift: this.riftState === 'inside',
+      })
       profile.addGold(gold)
       if (this.session) this.session.gold += gold
       this.floatText(e.x, e.z, e.y + 36, `+${gold} 金币`, '#ffd56a', 12)
@@ -4221,37 +4411,44 @@ export class Game implements AiCtx {
       if (this.player.y < 60 && dist2(this.player.x, this.player.z, e.x, e.z) < 110) this.hurtPlayer(Math.round(e.atk * 0.9), e.x)
     }
     if (!mechObject) this.dropMaterials(e)
-    const chance = mechObject ? 0 : e.boss ? 1 : e.elite ? 0.5 : 0.32
+    const chance = mechObject ? 0 : itemDropChance(this.runMode, this.runRoute, !!e.elite, !!e.boss)
     if (Math.random() < chance) this.dropItem(e.x + rand(-8, 8), e.z, !!e.boss)
   }
 
   /** 制造材料掉落：普通怪小概率碎片、精英较高、Boss 必掉碎片+概率核心，luck 越高越多。 */
   private dropMaterials(e: Actor): void {
-    const luck = (this.diff?.luck ?? 0) + (this.riftState === 'inside' ? 1 : 0)
+    const inRift = this.riftState === 'inside'
+    const luck = (this.diff?.luck ?? 0) + (inRift ? 1 : 0)
+    const d = MATERIAL_DROP
     let shards = 0
     let cores = 0
     let ice = 0
     let ember = 0
     let void_ = 0
     if (e.boss) {
-      shards = 4 + luck * 2
-      if (Math.random() < 0.35 + luck * 0.25) cores = 1 + (luck >= 2 && Math.random() < 0.5 ? 1 : 0)
+      shards = d.bossShards(luck)
+      if (Math.random() < d.bossCoreChance(luck)) {
+        cores = 1 + (Math.random() < d.bossCoreExtraChance(luck) ? 1 : 0)
+      }
     } else if (e.elite) {
-      if (Math.random() < 0.55 + luck * 0.12) shards = 1 + (Math.random() < 0.35 + luck * 0.15 ? 1 : 0)
-      if (luck >= 2 && Math.random() < 0.06) cores = 1
-    } else if (Math.random() < 0.06 + luck * 0.03) {
+      if (Math.random() < d.eliteShardChance(luck)) {
+        shards = 1 + (Math.random() < d.eliteShardExtraChance(luck) ? 1 : 0)
+      }
+      if (Math.random() < d.eliteCoreChance(luck)) cores = 1
+    } else if (Math.random() < d.normalShardChance(luck)) {
       shards = 1
     }
     // 特色材料按地下城产出：冰雪→冰晶核心，熔火→熔火精华，裂缝→虚空残片。
     const themed = this.dungeonId === 'frost' ? 'ice' : this.dungeonId === 'ember' ? 'ember' : ''
     let themedN = 0
     if (themed) {
-      if (e.boss) themedN = 3 + luck
-      else if (e.elite && Math.random() < 0.5 + luck * 0.1) themedN = 1 + (Math.random() < 0.4 ? 1 : 0)
-      else if (Math.random() < 0.09 + luck * 0.02) themedN = 1
+      if (e.boss) themedN = d.bossThemed(luck)
+      else if (e.elite && Math.random() < d.eliteThemedChance(luck)) {
+        themedN = 1 + (Math.random() < d.eliteThemedExtraChance ? 1 : 0)
+      } else if (Math.random() < d.normalThemedChance(luck)) themedN = 1
       if (themed === 'ice') ice = themedN
       else ember = themedN
-      if (e.boss) void_ += 2
+      if (e.boss) void_ += d.bossVoid
     }
     let magic = 0
     if (this.dungeonId === 'anton') {
@@ -4261,13 +4458,41 @@ export class Game implements AiCtx {
       else if (e.elite) magic = Math.random() < 0.03 ? 1 : 0
       else if (Math.random() < 0.005) magic = 1
     }
-    if (this.riftState === 'inside') {
-      shards *= 2; cores *= 2; ice *= 2; ember *= 2
-      if (Math.random() < 0.3) void_ += 1
-      if (e.boss) void_ += 2
+    if (this.dungeonId !== 'anton') {
+      // 全模式统一材料保留率：材料路线最高，挑战接近但不反超，精英路线
+      // 靠结晶/核心/门票定位；裂缝材料集中在宝箱，击杀不再翻倍。
+      // 安图恩魔能石不走此缩放，保持团本稀缺节奏。
+      const scale = materialScale(this.runMode, this.runRoute, inRift)
+      const keep = (n: number) => {
+        let kept = 0
+        for (let i = 0; i < n; i++) if (Math.random() < scale) kept++
+        return kept
+      }
+      shards = keep(shards); cores = keep(cores); ice = keep(ice); ember = keep(ember); void_ = keep(void_)
+      if (inRift) {
+        if (Math.random() < d.riftVoidChance * scale) void_ += 1
+        if (e.boss && Math.random() < scale) void_ += d.riftBossVoid
+      }
     }
-    if (shards <= 0 && cores <= 0 && ice <= 0 && ember <= 0 && void_ <= 0 && magic <= 0) return
-    profile.addMaterials(shards, cores, { ice, ember, void: void_, magic })
+    // 深渊门票：非安图恩、非裂缝内产出，击杀上限 2 张/局，通关再保底 1 张。
+    let tickets = 0
+    if (this.dungeonId !== 'anton' && !inRift && this.killTickets < d.ticketKillCap) {
+      const chance = e.boss
+        ? this.runMode === 'farming' ? d.ticketBossChance : d.ticketChallengeBossChance
+        : e.elite
+          ? this.runMode !== 'farming'
+            ? d.ticketChallengeEliteChance
+            : this.runRoute === 'elite'
+              ? d.ticketEliteRouteChance
+              : d.ticketEliteChance
+          : 0
+      if (chance > 0 && Math.random() < chance) {
+        tickets = 1
+        this.killTickets++
+      }
+    }
+    if (shards <= 0 && cores <= 0 && ice <= 0 && ember <= 0 && void_ <= 0 && magic <= 0 && tickets <= 0) return
+    profile.addMaterials(shards, cores, { ice, ember, void: void_, magic, tickets })
     const parts = [
       shards ? `神话碎片 +${shards}` : '',
       cores ? `无限核心 +${cores}` : '',
@@ -4275,8 +4500,9 @@ export class Game implements AiCtx {
       ember ? `熔火精华 +${ember}` : '',
       void_ ? `虚空残片 +${void_}` : '',
       magic ? `魔能石 +${magic}` : '',
+      tickets ? `深渊门票 +${tickets}` : '',
     ].filter(Boolean).join(' ')
-    this.floatText(e.x, e.z, e.y + 58, parts, magic ? '#ff7a3a' : void_ ? '#c99aff' : cores ? '#7dffd4' : ice ? '#9ad7ff' : ember ? '#ffb15a' : '#ff8a8a', 14)
+    this.floatText(e.x, e.z, e.y + 58, parts, magic ? '#ff7a3a' : tickets ? '#c99aff' : void_ ? '#c99aff' : cores ? '#7dffd4' : ice ? '#9ad7ff' : ember ? '#ffb15a' : '#ff8a8a', 14)
   }
 
   private dropItem(x: number, z: number, boss: boolean): void {

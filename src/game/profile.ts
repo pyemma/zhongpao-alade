@@ -6,6 +6,18 @@ import type { SetPiece } from './data/sets'
 import { computeStats, type Computed } from './engine/stats'
 import { ANTON_GREED_COST, ANTON_WEAPON_COST, LEVEL_MILESTONES, infinityCraftCost, milestonePoints, mythicCraftCost, POINTS_PER_LEVEL, SKILL_LV_MAX, type AntonWeaponDef, type CraftCost, type MythicDef } from './data/progression'
 import { PASSIVE_LV_MAX } from './data/passives'
+import {
+  ABYSS_TICKET_COST,
+  EXCHANGE_OFFERS,
+  applyExchange,
+  canExchange,
+  EPIC_CRAFT_COST,
+  formatWallet,
+  resolveTarget,
+  type ExchangeOffer,
+  type TargetDef,
+  type Wallet,
+} from './data/farming'
 import type { EquipSlot, Item, Rarity } from './types'
 import { SLOT_ORDER } from './types'
 
@@ -46,6 +58,14 @@ export interface SaveData {
   voidShards?: number
   /** 安图恩魔能石（旧存档无此字段，默认 0） */
   magicStones?: number
+  /** 深渊门票（共享材料；旧存档默认 0） */
+  abyssTickets?: number
+  /** 已付费但尚未遇到的保证裂缝（提前返回/失败时保留，下一次非安图恩副本兑现） */
+  pendingAbyssRift?: boolean
+  /** 追踪的目标装备 id（旧存档默认无） */
+  trackedTargetId?: string | null
+  /** 制造周期拉长时的一次性材料重置标记；无标记的旧存档首次载入清材料。 */
+  materialResetV1?: boolean
 }
 
 const RANK_ORDER = ['C', 'B', 'A', 'S', 'SS', 'SSS']
@@ -144,6 +164,10 @@ export class Profile {
   emberEssence = 0
   voidShards = 0
   magicStones = 0
+  abyssTickets = 0
+  pendingAbyssRift = false
+  trackedTargetId: string | null = null
+  materialResetV1 = false
   /** 每职业独立装备包（穿戴+背包）。金币/材料/等级/技能点仍全职业共享。 */
   gear: Record<string, GearPack> = Object.fromEntries(PLAYABLE_CLASSES.map((id) => [id, emptyPack()]))
   /** 当前职业装备包。 */
@@ -225,6 +249,11 @@ export class Profile {
     this.emberEssence = 0
     this.voidShards = 0
     this.magicStones = 0
+    this.abyssTickets = 0
+    this.pendingAbyssRift = false
+    this.trackedTargetId = null
+    // 新档直接带重置标记：保留新手初始强化石/净化结晶，之后获得的材料不清。
+    this.materialResetV1 = true
     this.settings = defaultSettings()
     this.clears = {}
     this.bestRank = {}
@@ -542,20 +571,133 @@ export class Profile {
     return yield_
   }
 
-  /** 地下城击杀掉落的制造材料直接入账。 */
-  addMaterials(shards: number, cores: number, extra?: { ice?: number; ember?: number; void?: number; magic?: number }): void {
-    const ice = extra?.ice ?? 0
-    const ember = extra?.ember ?? 0
-    const void_ = extra?.void ?? 0
-    const magic = extra?.magic ?? 0
-    if (shards <= 0 && cores <= 0 && ice <= 0 && ember <= 0 && void_ <= 0 && magic <= 0) return
-    this.mythicShards += shards
-    this.infinityCores += cores
-    this.iceCores += ice
-    this.emberEssence += ember
-    this.voidShards += void_
-    this.magicStones += magic
+  /** 全部共享货币快照：结算差分、目标进度、兑换校验共用。 */
+  wallet(): Wallet {
+    return {
+      gold: this.gold,
+      stones: this.stones,
+      cubes: this.cubes,
+      shards: this.mythicShards,
+      cores: this.infinityCores,
+      ice: this.iceCores,
+      ember: this.emberEssence,
+      void: this.voidShards,
+      magic: this.magicStones,
+      tickets: this.abyssTickets,
+    }
+  }
+
+  private setWallet(wallet: Wallet): void {
+    this.gold = Math.max(0, Math.floor(wallet.gold))
+    this.stones = Math.max(0, Math.floor(wallet.stones))
+    this.cubes = Math.max(0, Math.floor(wallet.cubes))
+    this.mythicShards = Math.max(0, Math.floor(wallet.shards))
+    this.infinityCores = Math.max(0, Math.floor(wallet.cores))
+    this.iceCores = Math.max(0, Math.floor(wallet.ice))
+    this.emberEssence = Math.max(0, Math.floor(wallet.ember))
+    this.voidShards = Math.max(0, Math.floor(wallet.void))
+    this.magicStones = Math.max(0, Math.floor(wallet.magic))
+    this.abyssTickets = Math.max(0, Math.floor(wallet.tickets))
+  }
+
+  /** 通用入账（翻牌/路线通关包/裂缝宝箱）：只接受非负增量。 */
+  addWallet(delta: Partial<Wallet>): void {
+    const wallet = this.wallet()
+    let changed = false
+    for (const key of Object.keys(wallet) as (keyof Wallet)[]) {
+      const value = Math.max(0, Math.floor(delta[key] ?? 0))
+      if (value > 0) {
+        wallet[key] += value
+        changed = true
+      }
+    }
+    if (!changed) return
+    this.setWallet(wallet)
     this.touch()
+  }
+
+  /** 地下城击杀掉落的制造材料直接入账。 */
+  addMaterials(
+    shards: number,
+    cores: number,
+    extra?: { ice?: number; ember?: number; void?: number; magic?: number; tickets?: number },
+  ): void {
+    this.addWallet({
+      shards,
+      cores,
+      ice: extra?.ice ?? 0,
+      ember: extra?.ember ?? 0,
+      void: extra?.void ?? 0,
+      magic: extra?.magic ?? 0,
+      tickets: extra?.tickets ?? 0,
+    })
+  }
+
+  /**
+   * 保证裂缝扣费：优先兑现已付费的 pending，其次原子扣除门票。
+   * 返回本次实际扣除的门票数；余额不足返回 -1 且不扣任何东西。
+   */
+  spendForGuaranteedRift(): number {
+    if (this.pendingAbyssRift) {
+      this.pendingAbyssRift = false
+      this.touch()
+      return 0
+    }
+    if (this.abyssTickets < ABYSS_TICKET_COST) return -1
+    this.abyssTickets -= ABYSS_TICKET_COST
+    this.touch()
+    return ABYSS_TICKET_COST
+  }
+
+  /** 保证裂缝尚未遇到就提前返回/失败：把已付费保证保留到下一次非安图恩副本。 */
+  restorePendingRift(): void {
+    if (this.pendingAbyssRift) return
+    this.pendingAbyssRift = true
+    this.notice = '保证深渊裂缝尚未遇到，已保留到下一次非安图恩副本'
+    this.touch()
+  }
+
+  setTrackedTarget(id: string | null): void {
+    this.trackedTargetId = id && resolveTarget(id) ? id : null
+    const target = resolveTarget(this.trackedTargetId)
+    this.notice = target ? `已追踪目标：${target.name}` : '已取消目标追踪'
+    this.touch()
+  }
+
+  trackedTarget(): TargetDef | null {
+    return resolveTarget(this.trackedTargetId)
+  }
+
+  /** 目标是否已拥有：职业专属只查对应装备包，通用件查全部装备包并返回所在职业。 */
+  ownedTarget(target: TargetDef): string | null {
+    const classIds = target.classId ? [target.classId] : PLAYABLE_CLASSES
+    for (const classId of classIds) {
+      const pack = this.pack(classId)
+      const items = [...Object.values(pack.equip).filter((i): i is Item => !!i), ...pack.bag]
+      if (items.some((item) => item.name === target.name)) return classId
+    }
+    return null
+  }
+
+  exchange(offerId: string, times = 1): boolean {
+    const offer: ExchangeOffer | undefined = EXCHANGE_OFFERS.find((o) => o.id === offerId)
+    if (!offer || !canExchange(this.wallet(), offer, times)) {
+      this.notice = '兑换材料不足'
+      this.touch(false)
+      return false
+    }
+    const next = applyExchange(this.wallet(), offer, times)
+    if (!next) {
+      this.notice = '兑换材料不足'
+      this.touch(false)
+      return false
+    }
+    this.setWallet(next)
+    const cost = Object.fromEntries(Object.entries(offer.cost).map(([k, v]) => [k, (v ?? 0) * times]))
+    const gain = Object.fromEntries(Object.entries(offer.gain).map(([k, v]) => [k, (v ?? 0) * times]))
+    this.notice = `兑换成功：${formatWallet(cost)} → ${formatWallet(gain)}`
+    this.touch()
+    return true
   }
 
   canAfford(c: CraftCost): boolean {
@@ -605,9 +747,9 @@ export class Profile {
     return item
   }
 
-  /** 史诗套件制造：神话碎片 12 + 强化石 10 + 金币 3000（掉落为主要来源，制造补齐缺件）。 */
+  /** 史诗套件制造：神话碎片 30 + 强化石 25 + 金币 8000（掉落为主要来源，制造补齐缺件）。 */
   epicCraftCost(): CraftCost {
-    return { shards: 12, cores: 0, stones: 10, gold: 3000, ice: 0, ember: 0, void: 0, magic: 0 }
+    return { ...EPIC_CRAFT_COST }
   }
   canCraftEpic(): boolean { return this.canAfford(this.epicCraftCost()) }
   craftEpic(piece: SetPiece): Item | null {
@@ -747,6 +889,10 @@ export class Profile {
       emberEssence: this.emberEssence,
       voidShards: this.voidShards,
       magicStones: this.magicStones,
+      abyssTickets: this.abyssTickets,
+      pendingAbyssRift: this.pendingAbyssRift,
+      trackedTargetId: this.trackedTargetId,
+      materialResetV1: this.materialResetV1,
     }
   }
 
@@ -755,7 +901,8 @@ export class Profile {
       const data = JSON.parse(text) as SaveData
       if (!data || data.version !== 1 || (!data.gear && (!data.equip || !Array.isArray(data.bag)))) return false
       this.apply(data)
-      this.notice = '存档已导入'
+      const migrationNotice = this.notice
+      this.notice = migrationNotice ? `存档已导入；${migrationNotice}` : '存档已导入'
       this.touch()
       return true
     } catch {
@@ -806,6 +953,7 @@ export class Profile {
   }
 
   private apply(data: SaveData): void {
+    this.notice = ''
     this.classId = data.classId || 'launcher'
     this.level = data.level || 1
     this.exp = data.exp || 0
@@ -831,12 +979,37 @@ export class Profile {
     }
     this.skillLevels = cleanLevels(data.skillLevels, SKILL_LV_MAX)
     this.passiveLevels = cleanLevels(data.passiveLevels, PASSIVE_LV_MAX - 1)
-    this.mythicShards = data.mythicShards ?? 0
-    this.infinityCores = data.infinityCores ?? 0
-    this.iceCores = data.iceCores ?? 0
-    this.emberEssence = data.emberEssence ?? 0
-    this.voidShards = data.voidShards ?? 0
-    this.magicStones = data.magicStones ?? 0
+    const cleanCount = (value: number | undefined) =>
+      typeof value === 'number' && Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0
+    this.mythicShards = cleanCount(data.mythicShards)
+    this.infinityCores = cleanCount(data.infinityCores)
+    this.iceCores = cleanCount(data.iceCores)
+    this.emberEssence = cleanCount(data.emberEssence)
+    this.voidShards = cleanCount(data.voidShards)
+    this.magicStones = cleanCount(data.magicStones)
+    this.abyssTickets = cleanCount(data.abyssTickets)
+    this.pendingAbyssRift = data.pendingAbyssRift === true
+    this.trackedTargetId = typeof data.trackedTargetId === 'string' && resolveTarget(data.trackedTargetId)
+      ? data.trackedTargetId
+      : null
+    // 一次性材料重置：制造周期拉长后，旧存档材料清零重新攒；
+    // 金币、等级、装备、技能与目标追踪保留。标记落盘后不再重复清。
+    this.materialResetV1 = data.materialResetV1 === true
+    if (!this.materialResetV1) {
+      this.stones = 0
+      this.cubes = 0
+      this.mythicShards = 0
+      this.infinityCores = 0
+      this.iceCores = 0
+      this.emberEssence = 0
+      this.voidShards = 0
+      this.magicStones = 0
+      this.abyssTickets = 0
+      this.pendingAbyssRift = false
+      this.materialResetV1 = true
+      const resetNotice = '制造周期已调整，现有材料已重置；金币与装备保留'
+      this.notice = this.notice ? `${this.notice}；${resetNotice}` : resetNotice
+    }
     // Skill renames: carry invested points to the replacement skill instead of trapping them.
     // 女圣骑士技能精简：旧技能点迁移到对应新技能，其余删除即自动退还点数。
     const priestLevels = this.skillLevels.priest
@@ -874,6 +1047,8 @@ export class Profile {
       const data = JSON.parse(raw) as SaveData
       if (!data || data.version !== 1 || (!data.gear && !data.equip)) return false
       this.apply(data)
+      // 迁移（装备拆包/材料重置）立即落盘，避免关页面后重复迁移或重复清材料。
+      this.save()
       this.rev++
       return true
     } catch {

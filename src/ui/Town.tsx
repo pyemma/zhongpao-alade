@@ -1,11 +1,34 @@
-import { useState, useSyncExternalStore } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { audio } from '../game/audio/Synth'
 import { CLASSES } from '../game/data/classes'
 import { AFFIXES, AFFIX_NUM, affixById } from '../game/data/affixes'
 import { SETS } from '../game/data/sets'
 import { ANTON_GREED_COST, ANTON_GREED_DESC, ANTON_GREED_PIECES, ANTON_MAGIC_DESC, ANTON_WEAPON_COST, ANTON_WEAPONS, INFINITY_DESC, INFINITY_PIECES, INFINITY_VOID_DESC, INFINITY_VOID_PIECES, LEVEL_MILESTONES, MYTHIC_SPECIAL_DESC, MYTHICS, SKILL_LV_DMG, SKILL_LV_MAX, SYNERGY_PER_LV, infinityCraftCost, milestoneDmg, milestonePoints, mythicCraftCost, nextMilestone, synergiesFor, type CraftCost } from '../game/data/progression'
 import { displayName, dismantleYield, enhanceCost, iconFor, itemStats, rerollCost, randomSpecial } from '../game/data/items'
-import { DUNGEONS } from '../game/data/dungeons'
+import { DUNGEONS, getDungeon } from '../game/data/dungeons'
+import {
+  ABYSS_TICKET_COST,
+  CURRENCY_COLOR,
+  CURRENCY_LABEL,
+  EXCHANGE_OFFERS,
+  FARMING_ROUTES,
+  antonGreedTargetId,
+  antonWeaponTargetId,
+  canAffordCost,
+  canExchange,
+  epicTargetId,
+  estimateTargetPlan,
+  formatWallet,
+  infinityTargetId,
+  mythicTargetId,
+  resolveTarget,
+  routeName,
+  targetMissing,
+  targetProgress,
+  type CurrencyKey,
+  type DungeonMode,
+  type FarmingRoute,
+} from '../game/data/farming'
 import { BLOOD, ELEMENT_LABEL, HOLY, SKILLS } from '../game/data/skills'
 import { NEN_MASTERY, PASSIVES, PASSIVE_LV_MAX, PASSIVE_LV_STEP, SANHUA, passiveLevelMul, passiveScale, sanhuaStats } from '../game/data/passives'
 import { api } from '../game/engine/api'
@@ -24,7 +47,7 @@ import {
 } from '../game/types'
 import { HeroStage, PixIcon } from './pix'
 
-type Tab = 'gear' | 'skill' | 'forge' | 'craft' | 'dungeon' | 'settings'
+type Tab = 'gear' | 'skill' | 'forge' | 'craft' | 'merchant' | 'dungeon' | 'settings'
 type Filter = 'all' | 'weapon' | 'armor' | 'jewel' | 'set'
 
 const RARITY_RANK: Record<Item['rarity'], number> = { infinite: 7, mythic: 6, epic: 5, unique: 4, rare: 3, advanced: 2, common: 1 }
@@ -80,13 +103,17 @@ export function Town({ initialTab }: { initialTab: Tab }) {
           </span>
           <span>金币 {profile.gold}</span>
           <span>强化石 {profile.stones}</span>
-          <span>净化结晶 {profile.cubes}</span>
-          <span style={{ color: RARITY_COLOR.mythic }}>神话碎片 {profile.mythicShards}</span>
-          <span style={{ color: RARITY_COLOR.infinite }}>无限核心 {profile.infinityCores}</span>
+          <span>结晶 {profile.cubes}</span>
+          <span style={{ color: RARITY_COLOR.mythic }}>碎片 {profile.mythicShards}</span>
+          <span style={{ color: RARITY_COLOR.infinite }}>核心 {profile.infinityCores}</span>
           <span style={{ color: '#9ad7ff' }}>冰晶 {profile.iceCores}</span>
           <span style={{ color: '#ffb15a' }}>熔火 {profile.emberEssence}</span>
-          <span style={{ color: '#c99aff' }}>虚空残片 {profile.voidShards}</span>
+          <span style={{ color: '#c99aff' }}>虚空 {profile.voidShards}</span>
           <span style={{ color: '#ff7a3a' }}>魔能石 {profile.magicStones}</span>
+          <span className="ticket-resource" style={{ color: '#c99aff' }}>
+            <PixIcon id="item.abyss-ticket" size={22} /> 门票 {profile.abyssTickets}
+            {profile.pendingAbyssRift ? ' · 保证裂缝已保留' : ''}
+          </span>
           <span className="power">战斗力 {stats.power}</span>
         </div>
       </header>
@@ -215,6 +242,7 @@ export function Town({ initialTab }: { initialTab: Tab }) {
                 ['skill', '技能'],
                 ['forge', '强化洗练'],
                 ['craft', '制造'],
+                ['merchant', '兑换'],
                 ['dungeon', '选择地下城'],
                 ['settings', '设置'],
               ] as [Tab, string][]
@@ -233,6 +261,7 @@ export function Town({ initialTab }: { initialTab: Tab }) {
             ))}
           </nav>
           {profile.notice && <p className="notice-line">{profile.notice}</p>}
+          <TargetCard onOpenCraft={() => setTab('craft')} onOpenDungeon={() => setTab('dungeon')} />
           {tab === 'gear' && (
             <div className="gear">
               <p className="meta gear-pack-note">{job.name}装备包（每职业独立穿戴与背包；金币/材料共享，掉落恒为当前职业装备）</p>
@@ -331,11 +360,166 @@ export function Town({ initialTab }: { initialTab: Tab }) {
           {tab === 'skill' && <SkillBook stats={stats} />}
           {tab === 'forge' && <Forge sel={sel} onSelect={setSel} msg={forgeMsg} setMsg={setForgeMsg} />}
           {tab === 'craft' && <CraftBoard onCrafted={setSel} />}
+          {tab === 'merchant' && <MerchantBoard />}
           {tab === 'dungeon' && <DungeonBoard />}
           {tab === 'settings' && <Settings armReset={armReset} setArmReset={setArmReset} />}
         </section>
       </div>
     </div>
+  )
+}
+
+
+function TargetCard({ onOpenCraft, onOpenDungeon }: { onOpenCraft: () => void; onOpenDungeon: () => void }) {
+  const target = profile.trackedTarget()
+  if (!target) {
+    return (
+      <section className="target-card empty-target">
+        <div>
+          <b>目标装备</b>
+          <span>在制造页点「追踪」，这里会常驻显示材料进度、推荐搬砖路线和预计局数。</span>
+        </div>
+        <button type="button" onClick={() => { clickSound(); onOpenCraft() }}>去选择目标</button>
+      </section>
+    )
+  }
+  const wallet = profile.wallet()
+  const progress = targetProgress(target.cost, wallet)
+  const missing = targetMissing(target.cost, wallet)
+  const plan = estimateTargetPlan(target, wallet, profile.level)
+  const ownedClass = profile.ownedTarget(target)
+  const ownedName = ownedClass ? CLASSES.find((c) => c.id === ownedClass)?.name ?? ownedClass : null
+  const wrongClass = !!target.classId && target.classId !== profile.classId
+  const targetClassName = target.classId ? CLASSES.find((c) => c.id === target.classId)?.name ?? target.classId : null
+  const affordable = canAffordCost(target.cost, wallet)
+  const rec = plan.recommendation
+  const recDungeon = rec ? getDungeon(rec.dungeonId) : null
+  const recDiff = recDungeon?.difficulties.find((d) => d.id === rec?.diffId)
+  const rows = (Object.keys(target.cost) as CurrencyKey[])
+    .filter((key) => (target.cost[key] ?? 0) > 0)
+    .map((key) => ({ key, have: wallet[key], need: target.cost[key] ?? 0 }))
+  return (
+    <section className="target-card">
+      <PixIcon id={`item.${target.icon}`} size={44} />
+      <div className="target-main">
+        <header>
+          <b>{target.name}</b>
+          <span>{({ mythic: '神话', infinity: '无限套', epic: '史诗套', 'anton-weapon': '荒古武器', 'anton-greed': '贪食套' } as Record<string, string>)[target.kind]} · {SLOT_LABEL[target.slot as EquipSlot]}{targetClassName ? ` · ${targetClassName}` : ''}</span>
+          <strong>{Math.floor(progress * 100)}%</strong>
+        </header>
+        <div className="target-progress"><i style={{ width: `${Math.min(100, progress * 100)}%` }} /></div>
+        <div className="target-materials">
+          {rows.map((row) => (
+            <span key={row.key} className={row.have >= row.need ? 'ok' : 'lack'} style={{ color: CURRENCY_COLOR[row.key] }}>
+              {CURRENCY_LABEL[row.key]} {row.have}/{row.need}
+            </span>
+          ))}
+        </div>
+        <p>
+          {ownedClass
+            ? `已拥有（${ownedName}装备包）`
+            : affordable
+              ? profile.bag.length >= 60
+                ? '材料已齐，可制造/兑换；但当前职业背包已满，先清理背包'
+                : '材料已齐，可制造/兑换'
+              : `还差 ${formatWallet(missing)}`}
+          {wrongClass && !ownedClass ? ` · 需切回${targetClassName}再制造，避免进错装备包` : ''}
+        </p>
+        <p className="target-plan">
+          {ownedClass
+            ? '目标已达成，可以在制造页换一个新目标继续搬砖。'
+            : plan.runs === 0
+              ? `材料已齐${plan.note ? `（${plan.note}）` : ''}`
+              : rec && recDungeon
+                ? `推荐：${recDungeon.name} · ${recDiff?.name ?? rec.diffId}${rec.mode === 'farming' && rec.route ? ` · 搬砖 · ${routeName(rec.route)}` : ' · 挑战'}${rec.flipTitle ? ` · 翻${rec.flipTitle}` : ''} · 预计还需 ${plan.runs} 局`
+                : `预计还需 ${plan.runs} 局`}
+          {!ownedClass && plan.runs > 0 && plan.reason ? <span>（{plan.reason}）</span> : null}
+        </p>
+      </div>
+      <div className="target-actions">
+        <button type="button" onClick={() => { clickSound(); onOpenDungeon() }}>去搬砖</button>
+        <button type="button" onClick={() => { clickSound(); onOpenCraft() }}>制造页</button>
+        <button type="button" onClick={() => { clickSound(); profile.setTrackedTarget(null) }}>取消追踪</button>
+      </div>
+    </section>
+  )
+}
+
+function MerchantBoard() {
+  const [armBatch, setArmBatch] = useState<string | null>(null)
+  const wallet = profile.wallet()
+  const groups: { title: string; ids: string[] }[] = [
+    { title: '特色材料互换（3 换 1）', ids: EXCHANGE_OFFERS.filter((o) => o.id.startsWith('themed-')).map((o) => o.id) },
+    { title: '神话碎片 / 无限核心（折价互换）', ids: ['shards-core', 'core-shards'] },
+    { title: '金币购买', ids: ['gold-stone', 'gold-cube'] },
+  ]
+  return (
+    <div className="merchant-book">
+      <div className="merchant-head">
+        <PixIcon id="item.abyss-ticket" size={42} />
+        <div>
+          <b>材料兑换商人</b>
+          <p>特色材料 3 换 1；碎片与核心折价互换；金币可买强化石与净化结晶。魔能石不可兑换/购买，深渊门票不出售，只能刷图产出。</p>
+          <p className="meta">当前：金币 {wallet.gold} · 强化石 {wallet.stones} · 净化结晶 {wallet.cubes} · 神话碎片 {wallet.shards} · 无限核心 {wallet.cores} · 冰晶 {wallet.ice} · 熔火 {wallet.ember} · 虚空残片 {wallet.void} · 深渊门票 {wallet.tickets}</p>
+        </div>
+      </div>
+      {groups.map((group) => (
+        <section key={group.title} className="merchant-group">
+          <h3>{group.title}</h3>
+          <div className="merchant-grid">
+            {group.ids.map((id) => {
+              const offer = EXCHANGE_OFFERS.find((o) => o.id === id)!
+              const can1 = canExchange(wallet, offer, 1)
+              const can5 = canExchange(wallet, offer, 5)
+              const armed = armBatch === offer.id
+              return (
+                <article key={offer.id} className="merchant-row">
+                  <div>
+                    <b>{offer.name}</b>
+                    <span>{formatWallet(offer.cost)} → {formatWallet(offer.gain)}</span>
+                  </div>
+                  <div className="merchant-actions">
+                    <button type="button" disabled={!can1} onClick={() => { clickSound(); setArmBatch(null); profile.exchange(offer.id, 1) }}>兑换 ×1</button>
+                    <button
+                      type="button"
+                      className={armed ? 'danger-btn' : ''}
+                      disabled={!can5}
+                      title="批量兑换需二次确认"
+                      onClick={() => {
+                        clickSound()
+                        if (!armed) {
+                          setArmBatch(offer.id)
+                          return
+                        }
+                        setArmBatch(null)
+                        profile.exchange(offer.id, 5)
+                      }}
+                    >
+                      {armed ? '确认 ×5' : '批量 ×5'}
+                    </button>
+                  </div>
+                </article>
+              )
+            })}
+          </div>
+        </section>
+      ))}
+    </div>
+  )
+}
+
+function TrackButton({ targetId }: { targetId: string }) {
+  const tracked = profile.trackedTargetId === targetId
+  const target = resolveTarget(targetId)
+  return (
+    <button
+      type="button"
+      className={tracked ? 'track-btn on' : 'track-btn'}
+      title={target ? `追踪 ${target.name} 的材料进度` : '追踪目标'}
+      onClick={() => { clickSound(); profile.setTrackedTarget(tracked ? null : targetId) }}
+    >
+      {tracked ? '追踪中' : '追踪'}
+    </button>
   )
 }
 
@@ -745,15 +929,18 @@ function CostLine({ cost }: { cost: CraftCost }) {
 
 function CraftBoard({ onCrafted }: { onCrafted: (uid: string) => void }) {
   const mythics = MYTHICS.filter((m) => m.slot !== 'weapon' || m.classId === profile.classId)
-  const owned = (name: string) =>
-    Object.values(profile.equip).some((i) => i?.name === name) || profile.bag.some((i) => i.name === name)
+  const ownedTarget = (targetId: string) => {
+    const target = resolveTarget(targetId)
+    return target ? !!profile.ownedTarget(target) : false
+  }
   const infinityRow = (piece: { slot: EquipSlot; name: string; icon: string; setId?: string }, desc: string) => (
     <article key={piece.name} className="craft-row">
       <PixIcon id={`item.${piece.icon}`} size={40} />
       <div>
         <header>
           <b style={{ color: RARITY_COLOR.infinite }}>{piece.name}</b>
-          <span>{SLOT_LABEL[piece.slot]}{owned(piece.name) ? ' · 已拥有' : ''}</span>
+          <span>{SLOT_LABEL[piece.slot]}{ownedTarget(infinityTargetId(piece.setId ?? 'infinity', piece.slot)) ? ' · 已拥有' : ''}</span>
+          <TrackButton targetId={infinityTargetId(piece.setId ?? 'infinity', piece.slot)} />
           <button
             type="button"
             className="primary"
@@ -777,7 +964,7 @@ function CraftBoard({ onCrafted }: { onCrafted: (uid: string) => void }) {
         <b style={{ color: '#ffb15a' }}>熔火精华：{profile.emberEssence}</b>
         <b style={{ color: '#c99aff' }}>虚空残片：{profile.voidShards}</b>
         <b style={{ color: '#ff7a3a' }}>魔能石：{profile.magicStones}</b>
-        <span>制造装备进入当前职业装备包。来源：冰雪宫殿产冰晶核心、熔火洞窟产熔火精华、深渊裂缝产虚空残片、安图恩攻坚战产魔能石；分解对应装备也产出。制造等级 = Lv.{profile.level}，词缀随机。</span>
+        <span>制造装备进入当前职业装备包。点任意装备的「追踪」后，城镇顶部目标卡会显示材料进度与推荐搬砖路线。来源：冰雪宫殿产冰晶核心、熔火洞窟产熔火精华、深渊裂缝产虚空残片、安图恩攻坚战产魔能石；分解对应装备也产出。制造等级 = Lv.{profile.level}，词缀随机。</span>
       </div>
       <h3 className="craft-head" style={{ color: RARITY_COLOR.mythic }}>神话装备制造（无套装，单件强力特效）</h3>
       {mythics.map((def) => (
@@ -786,7 +973,8 @@ function CraftBoard({ onCrafted }: { onCrafted: (uid: string) => void }) {
           <div>
             <header>
               <b style={{ color: RARITY_COLOR.mythic }}>{def.name}</b>
-              <span>{SLOT_LABEL[def.slot]}{def.slot === 'weapon' ? ' · 本职业' : ''}{owned(def.name) ? ' · 已拥有' : ''}</span>
+              <span>{SLOT_LABEL[def.slot]}{def.slot === 'weapon' ? ' · 本职业' : ''}{ownedTarget(mythicTargetId(def.name)) ? ' · 已拥有' : ''}</span>
+              <TrackButton targetId={mythicTargetId(def.name)} />
               <button
                 type="button"
                 className="primary"
@@ -812,7 +1000,8 @@ function CraftBoard({ onCrafted }: { onCrafted: (uid: string) => void }) {
               <div>
                 <header>
                   <b style={{ color: RARITY_COLOR.epic }}>{piece.name}</b>
-                  <span>{SLOT_LABEL[piece.slot]}{owned(piece.name) ? ' · 已拥有' : ''}</span>
+                  <span>{SLOT_LABEL[piece.slot]}{ownedTarget(epicTargetId(piece.setId, piece.slot)) ? ' · 已拥有' : ''}</span>
+                  <TrackButton targetId={epicTargetId(piece.setId, piece.slot)} />
                   <button type="button" className="primary" disabled={!profile.canCraftEpic()}
                     onClick={() => { clickSound(); const it = profile.craftEpic(piece); if (it) { audio.epic(); onCrafted(it.uid) } }}>
                     制造
@@ -833,7 +1022,8 @@ function CraftBoard({ onCrafted }: { onCrafted: (uid: string) => void }) {
           <div>
             <header>
               <b style={{ color: '#ff7a3a' }}>{def.name}</b>
-              <span>武器 · 本职业{owned(def.name) ? ' · 已拥有' : ''}</span>
+              <span>武器 · 本职业{ownedTarget(antonWeaponTargetId(def.classId)) ? ' · 已拥有' : ''}</span>
+              <TrackButton targetId={antonWeaponTargetId(def.classId)} />
               <button type="button" className="primary" disabled={!profile.canCraftAntonWeapon()}
                 onClick={() => { clickSound(); const it = profile.craftAntonWeapon(def); if (it) { audio.epic(); onCrafted(it.uid) } }}>
                 兑换
@@ -851,7 +1041,8 @@ function CraftBoard({ onCrafted }: { onCrafted: (uid: string) => void }) {
           <div>
             <header>
               <b style={{ color: '#ff7a3a' }}>{piece.name}</b>
-              <span>{SLOT_LABEL[piece.slot]}{owned(piece.name) ? ' · 已拥有' : ''}</span>
+              <span>{SLOT_LABEL[piece.slot]}{ownedTarget(antonGreedTargetId(piece.slot)) ? ' · 已拥有' : ''}</span>
+              <TrackButton targetId={antonGreedTargetId(piece.slot)} />
               <button type="button" className="primary" disabled={!profile.canCraftAntonGreed()}
                 onClick={() => { clickSound(); const it = profile.craftAntonGreed(piece); if (it) { audio.epic(); onCrafted(it.uid) } }}>
                 兑换
@@ -873,50 +1064,121 @@ function CraftBoard({ onCrafted }: { onCrafted: (uid: string) => void }) {
 }
 
 function DungeonBoard() {
+  const [mode, setMode] = useState<DungeonMode>('farming')
+  const [route, setRoute] = useState<FarmingRoute>('materials')
+  const [useTicket, setUseTicket] = useState(false)
+  const ticketReady = profile.pendingAbyssRift || profile.abyssTickets >= ABYSS_TICKET_COST
   return (
-    <div className="dungeon-grid">
-      {DUNGEONS.map((dungeon) => (
-        <article key={dungeon.id} className={`dungeon-card theme-${dungeon.theme}`}>
-          <h3>{dungeon.name}</h3>
-          <p className="meta">{dungeon.subtitle}</p>
-          <p>{dungeon.desc}</p>
-          {dungeon.lootNote && <p className="meta" style={{ color: '#ffd56a' }}>{dungeon.lootNote}</p>}
-          <p className="meta">
-            {dungeon.recommend} · 每次进入都会重排路线
-            {dungeon.unlockLevel && profile.level < dungeon.unlockLevel ? ` · Lv.${dungeon.unlockLevel} 解锁` : ''}
-          </p>
-          <div className="row-actions">
-            {dungeon.difficulties.map((diff) => {
-              const key = `${dungeon.id}|${diff.id}`
-              const best = profile.bestRank[key]
-              const clears = profile.clears[key] ?? 0
-              return (
-                <button
-                  key={diff.id}
-                  type="button"
-                  className="primary"
-                  disabled={!!dungeon.unlockLevel && profile.level < dungeon.unlockLevel}
-                  onClick={() => {
-                    clickSound()
-                    api.game?.enterDungeon(dungeon.id, diff.id)
-                  }}
-                >
-                  {diff.name}
-                  {best ? ` · 最佳 ${best}` : ''}
-                  {clears ? ` · ${clears}次` : ''}
-                </button>
-              )
-            })}
+    <div className="dungeon-board">
+      <section className="farming-controls">
+        <div className="farming-control-row">
+          <b>模式</b>
+          <button type="button" className={mode === 'challenge' ? 'on' : ''} onClick={() => { clickSound(); setMode('challenge') }}>挑战</button>
+          <button type="button" className={mode === 'farming' ? 'on' : ''} onClick={() => { clickSound(); setMode('farming') }}>搬砖</button>
+          <span>{mode === 'farming' ? '3 个高密度战斗房 + Boss，材料效率最高，通关翻牌三选一；安图恩仍为挑战机制。' : '原路线，偏装备掉落、评级与通关挑战；材料效率低于搬砖，非安图恩通关同样翻牌并产出门票。'}</span>
+        </div>
+        {mode === 'farming' && (
+          <div className="farming-routes">
+            {FARMING_ROUTES.map((r) => (
+              <button
+                key={r.id}
+                type="button"
+                className={route === r.id ? 'route-card on' : 'route-card'}
+                onClick={() => { clickSound(); setRoute(r.id) }}
+              >
+                <b>{r.name}</b>
+                <span>{r.desc}</span>
+              </button>
+            ))}
           </div>
-        </article>
-      ))}
-      <p className="meta dungeon-note">每房怪物更多、组合与出生点随机（含身后伏击），精英带随机强化词缀（疾风/吸血/护盾/爆裂），首领狂暴后召唤援军+扇形弹幕。不同地下城掉落不同神话/材料，见各图特色掉落。途中返回城镇会保留金币、材料和已拾取装备。</p>
+        )}
+        <div className="farming-control-row ticket-row">
+          <PixIcon id="item.abyss-ticket" size={30} />
+          <div>
+            <b>深渊门票 {profile.abyssTickets} 张</b>
+            <span>
+              {profile.pendingAbyssRift
+                ? '已有一份保证裂缝保留中：勾选后下一次非安图恩副本第一房兑现，不再扣票。'
+                : `消耗 ${ABYSS_TICKET_COST} 张保证下一次非安图恩副本第一房出现深渊裂缝；随机裂缝仍保留。安图恩不扣票。`}
+            </span>
+          </div>
+          <button
+            type="button"
+            className={useTicket ? 'on' : ''}
+            disabled={!ticketReady && !useTicket}
+            onClick={() => { clickSound(); setUseTicket((v) => !v) }}
+          >
+            {useTicket ? '已启用保证裂缝' : ticketReady ? `消耗 ${ABYSS_TICKET_COST} 张保证裂缝` : `门票不足（需 ${ABYSS_TICKET_COST}）`}
+          </button>
+        </div>
+      </section>
+      <div className="dungeon-grid">
+        {DUNGEONS.map((dungeon) => {
+          const isAnton = dungeon.id === 'anton'
+          return (
+            <article key={dungeon.id} className={`dungeon-card theme-${dungeon.theme}`}>
+              <h3>{dungeon.name}</h3>
+              <p className="meta">{dungeon.subtitle}</p>
+              <p>{dungeon.desc}</p>
+              {dungeon.lootNote && <p className="meta" style={{ color: '#ffd56a' }}>{dungeon.lootNote}</p>}
+              <p className="meta">
+                {dungeon.recommend} · 每次进入都会重排路线
+                {dungeon.unlockLevel && profile.level < dungeon.unlockLevel ? ` · Lv.${dungeon.unlockLevel} 解锁` : ''}
+              </p>
+              <p className="meta dungeon-mode-note">
+                {isAnton
+                  ? '安图恩保持原机制与稀缺性：不使用搬砖模式、不翻牌、不扣深渊门票。'
+                  : mode === 'farming'
+                    ? `将以搬砖 · ${routeName(route)}进入${useTicket ? '，并保证深渊裂缝' : ''}。`
+                    : `将以挑战模式进入${useTicket ? '，并保证深渊裂缝' : ''}。`}
+              </p>
+              <div className="row-actions">
+                {dungeon.difficulties.map((diff) => {
+                  const key = `${dungeon.id}|${diff.id}`
+                  const best = profile.bestRank[key]
+                  const clears = profile.clears[key] ?? 0
+                  const locked = !!dungeon.unlockLevel && profile.level < dungeon.unlockLevel
+                  return (
+                    <button
+                      key={diff.id}
+                      type="button"
+                      className="primary"
+                      disabled={locked}
+                      onClick={() => {
+                        clickSound()
+                        api.game?.enterDungeon(dungeon.id, diff.id, {
+                          mode: isAnton ? 'challenge' : mode,
+                          route: !isAnton && mode === 'farming' ? route : undefined,
+                          useTicket: !isAnton && useTicket,
+                        })
+                      }}
+                    >
+                      {locked ? `Lv.${dungeon.unlockLevel} 解锁` : diff.name}
+                      {best ? ` · 最佳 ${best}` : ''}
+                      {clears ? ` · ${clears}次` : ''}
+                    </button>
+                  )
+                })}
+              </div>
+            </article>
+          )
+        })}
+        <p className="meta dungeon-note">搬砖模式怪物更密、流程更短、材料效率最高；精英路线精英更多且更危险。挑战模式保留原路线，偏装备掉落与评级，材料效率低于对应搬砖路线。途中返回城镇会保留金币、材料和已拾取装备；保证裂缝尚未遇到时提前返回，门票保证会保留到下一次非安图恩副本。</p>
+      </div>
     </div>
   )
 }
 
 function Settings({ armReset, setArmReset }: { armReset: boolean; setArmReset: (v: boolean) => void }) {
   const s = profile.settings
+  const [, setBgmTick] = useState(0)
+  useEffect(() => {
+    const onBgmSource = () => setBgmTick((n) => n + 1)
+    window.addEventListener('zhongpao-bgm-source', onBgmSource)
+    return () => window.removeEventListener('zhongpao-bgm-source', onBgmSource)
+  }, [])
+  const bgm = audio.bgmState()
+  const bgmSourceLabel = bgm.source === 'local' ? '本地 BGM' : bgm.source === 'synth' ? '合成 BGM' : '首次点击后检测'
   return (
     <div className="settings">
       <label className="slider">
@@ -947,6 +1209,9 @@ function Settings({ armReset, setArmReset }: { armReset: boolean; setArmReset: (
           }}
         />
       </label>
+      <p className="meta">
+        本地 BGM：将音频放到 public/assets/local-bgm.wav（或 .mp3/.ogg）后刷新生效；该文件已被 Git 忽略，不进仓库。当前：{bgmSourceLabel}。
+      </p>
       <label className="check">
         <input
           type="checkbox"

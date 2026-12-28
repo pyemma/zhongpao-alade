@@ -19,10 +19,27 @@ export class Synth {
   musicScene: MusicScene = 'town'
   ready = false
   private voices = 0
+  // 本地自定义 BGM：只从 public/assets/local-bgm.* 读取，该文件被
+  // .gitignore 忽略，不进仓库。探测/加载失败时回退下面的合成曲。
+  private bgmSource: 'pending' | 'local' | 'synth' = 'pending'
+  private bgmProbeStarted = false
+  private localAudio: HTMLAudioElement | null = null
+  private localSrc: string | null = null
+  private localPlayPending = false
+  private localFadeTimer: number | null = null
+  private localTargetVolume = 0
+  private static LOCAL_BGM_EXTS = ['wav', 'mp3', 'ogg'] as const
+  private static LOCAL_SCENE_GAINS: Record<MusicScene, number> = {
+    town: 0.72,
+    battle: 0.9,
+    boss: 1,
+  }
 
   unlock(): void {
     if (this.ready) {
       if (this.ctx?.state === 'suspended') void this.ctx.resume()
+      // 异步探测可能错过首次手势的自动播放窗口；后续点击/按键在这里重试。
+      if (this.bgmSource === 'local') this.playLocalBgm()
       return
     }
     const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
@@ -39,14 +56,164 @@ export class Synth {
     this.noise = buf
     this.ready = true
     this.apply()
-    this.startMusic()
+    void this.startBgm()
     if (ctx.state === 'suspended') void ctx.resume()
   }
 
   apply(): void {
-    if (!this.master || !this.ctx) return
-    const val = this.muted ? 0 : Math.max(0, Math.min(1, this.volume)) ** 1.35
-    this.master.gain.setTargetAtTime(val, this.ctx.currentTime, 0.015)
+    if (this.master && this.ctx) {
+      const val = this.muted ? 0 : Math.max(0, Math.min(1, this.volume)) ** 1.35
+      this.master.gain.setTargetAtTime(val, this.ctx.currentTime, 0.015)
+    }
+    this.applyLocalGain(0.08)
+  }
+
+  private setBgmSource(source: 'local' | 'synth'): void {
+    this.bgmSource = source
+    window.dispatchEvent(new CustomEvent('zhongpao-bgm-source', { detail: source }))
+  }
+
+  private async startBgm(): Promise<void> {
+    if (this.bgmProbeStarted) return
+    this.bgmProbeStarted = true
+    const base = import.meta.env.BASE_URL || '/'
+    const prefix = `${base.endsWith('/') ? base : `${base}/`}assets/local-bgm`
+    for (const ext of Synth.LOCAL_BGM_EXTS) {
+      const url = `${prefix}.${ext}`
+      const el = await this.probeLocalBgm(url)
+      if (!el) continue
+      this.localAudio = el
+      this.localSrc = url
+      el.addEventListener('error', () => {
+        if (this.localAudio !== el || this.bgmSource !== 'local') return
+        this.localAudio = null
+        this.localSrc = null
+        this.localPlayPending = false
+        this.setBgmSource('synth')
+        this.startMusic()
+      })
+      this.setBgmSource('local')
+      this.playLocalBgm()
+      return
+    }
+    this.setBgmSource('synth')
+    this.startMusic()
+  }
+
+  private async probeLocalBgm(url: string): Promise<HTMLAudioElement | null> {
+    try {
+      const res = await fetch(url, {
+        method: 'GET',
+        cache: 'no-store',
+        headers: { Range: 'bytes=0-0' },
+      })
+      const contentType = (res.headers.get('content-type') ?? '').split(';', 1)[0].trim().toLowerCase()
+      const responseLength = Number(res.headers.get('content-length') ?? '0')
+      // Range 探测通常只回 1 字节，SPA fallback 的 index.html 也很小；
+      // 完整消费可避免浏览器把探测请求记为 aborted。服务器若忽略 Range
+      // 返回整个大文件，则取消 body，交给 audio 元素流式加载。
+      if (!Number.isFinite(responseLength) || responseLength <= 65536) {
+        await res.arrayBuffer().catch(() => undefined)
+      } else {
+        await res.body?.cancel().catch(() => undefined)
+      }
+      if (!res.ok) return null
+      const audioTypes = new Set([
+        'audio/wav',
+        'audio/x-wav',
+        'audio/wave',
+        'audio/mpeg',
+        'audio/mp3',
+        'audio/ogg',
+        'application/ogg',
+      ])
+      // Vite SPA fallback 会对不存在的路径返回 text/html 200，不能误判为音频。
+      if (!audioTypes.has(contentType)) return null
+      const length = Number(res.headers.get('content-length') ?? '1')
+      if (Number.isFinite(length) && length <= 0) return null
+    } catch {
+      return null
+    }
+
+    const el = new Audio()
+    el.loop = true
+    el.preload = 'auto'
+    el.volume = 0
+    el.src = url
+    const playable = await new Promise<boolean>((resolve) => {
+      let settled = false
+      const done = (ok: boolean) => {
+        if (settled) return
+        settled = true
+        window.clearTimeout(timer)
+        el.removeEventListener('canplay', onCanPlay)
+        el.removeEventListener('error', onError)
+        resolve(ok)
+      }
+      const onCanPlay = () => done(true)
+      const onError = () => done(false)
+      const timer = window.setTimeout(() => done(el.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA), 5000)
+      el.addEventListener('canplay', onCanPlay)
+      el.addEventListener('error', onError)
+      el.load()
+      if (el.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) done(true)
+    })
+    if (!playable) {
+      el.removeAttribute('src')
+      el.load()
+      return null
+    }
+    return el
+  }
+
+  private localEffectiveVolume(): number {
+    if (this.muted || this.musicMuted) return 0
+    const master = Math.max(0, Math.min(1, this.volume)) ** 1.35
+    const music = Math.max(0, Math.min(1, this.musicVolume)) ** 1.35 * 0.62
+    return Math.max(0, Math.min(1, master * music * Synth.LOCAL_SCENE_GAINS[this.musicScene]))
+  }
+
+  private applyLocalGain(fade = 0.15): void {
+    const el = this.localAudio
+    if (!el) return
+    const target = this.localEffectiveVolume()
+    this.localTargetVolume = target
+    if (this.localFadeTimer !== null) {
+      window.clearInterval(this.localFadeTimer)
+      this.localFadeTimer = null
+    }
+    if (fade <= 0.01 || Math.abs(el.volume - target) < 0.001) {
+      el.volume = target
+      return
+    }
+    const startedAt = performance.now()
+    const from = el.volume
+    this.localFadeTimer = window.setInterval(() => {
+      const ratio = Math.min(1, (performance.now() - startedAt) / (fade * 1000))
+      el.volume = from + (target - from) * ratio
+      if (ratio >= 1 && this.localFadeTimer !== null) {
+        window.clearInterval(this.localFadeTimer)
+        this.localFadeTimer = null
+      }
+    }, 30)
+  }
+
+  private playLocalBgm(): void {
+    const el = this.localAudio
+    if (!el) return
+    this.applyLocalGain(0.35)
+    if (!el.paused) {
+      this.localPlayPending = false
+      return
+    }
+    void el.play().then(
+      () => {
+        this.localPlayPending = false
+      },
+      () => {
+        this.localPlayPending = true
+      },
+    )
   }
 
   private bank(key: string): boolean {
@@ -409,7 +576,8 @@ export class Synth {
   }
 
   private startMusic(): void {
-    if (!this.ctx || !this.master || this.musicTimer !== null) return
+    if (!this.ctx || !this.master || this.musicTimer !== null || this.bgmSource === 'local') return
+    if (this.bgmSource !== 'synth') this.setBgmSource('synth')
     const ctx = this.ctx
     this.musicGain = ctx.createGain()
     // 母带链：胶合压缩（慢起音保留鼓瞬态）→ 补偿增益 → 限制器兜底，
@@ -541,14 +709,15 @@ export class Synth {
     this.musicTimer = window.setInterval(() => this.scheduleMusic(), 25)
   }
 
-  /** 场景切换：图层增益淡入淡出，循环不中断 */
+  /** 场景切换：合成图层/本地音量淡入淡出，循环不中断、不重启曲目 */
   setMusicScene(scene: MusicScene): void {
-    if (scene === this.musicScene && this.musicTimer !== null) return
+    if (scene === this.musicScene && (this.musicTimer !== null || this.localAudio || this.bgmProbeStarted)) return
     this.musicScene = scene
     this.applyMusic(0.9)
   }
 
   applyMusic(fade = 0.15): void {
+    this.applyLocalGain(fade)
     if (!this.ctx || !this.musicGain) return
     const t = this.ctx.currentTime
     const vol = this.musicMuted ? 0 : Math.max(0, Math.min(1, this.musicVolume)) ** 1.35 * 0.62
@@ -567,16 +736,56 @@ export class Synth {
     }
   }
 
-  bgmState(): { playing: boolean; scene: MusicScene; ctxState: string; bar: number; step: number; scheduledNotes: number; musicMuted: boolean; musicVolume: number } {
+  bgmState(): {
+    source: 'pending' | 'local' | 'synth'
+    playing: boolean
+    synthPlaying: boolean
+    localSrc: string | null
+    currentTime: number
+    duration: number
+    loop: boolean
+    paused: boolean
+    playPending: boolean
+    scene: MusicScene
+    ctxState: string
+    bar: number
+    step: number
+    scheduledNotes: number
+    muted: boolean
+    musicMuted: boolean
+    volume: number
+    musicVolume: number
+    effectiveVolume: number
+    targetVolume: number
+  } {
+    const localPlaying = !!this.localAudio && !this.localAudio.paused && !this.localAudio.ended
+    const synthPlaying = this.musicTimer !== null && this.ctx?.state === 'running'
     return {
-      playing: this.musicTimer !== null && this.ctx?.state === 'running',
+      source: this.bgmSource,
+      playing: this.bgmSource === 'local' ? localPlaying : synthPlaying,
+      synthPlaying,
+      localSrc: this.localSrc,
+      currentTime: this.localAudio?.currentTime ?? 0,
+      duration: this.localAudio && Number.isFinite(this.localAudio.duration) ? this.localAudio.duration : 0,
+      loop: this.localAudio?.loop ?? false,
+      paused: this.localAudio?.paused ?? true,
+      playPending: this.localPlayPending,
       scene: this.musicScene,
       ctxState: this.ctx?.state ?? 'none',
       bar: Math.floor(this.step / 16) % 32,
       step: this.step,
       scheduledNotes: this.scheduledNotes,
+      muted: this.muted || this.musicMuted,
       musicMuted: this.musicMuted,
+      volume: this.volume,
       musicVolume: this.musicVolume,
+      effectiveVolume: this.bgmSource === 'local'
+        ? this.localAudio?.volume ?? 0
+        : this.muted || this.musicMuted
+          ? 0
+          : Math.max(0, Math.min(1, this.volume)) ** 1.35 *
+            (Math.max(0, Math.min(1, this.musicVolume)) ** 1.35 * 0.62),
+      targetVolume: this.bgmSource === 'local' ? this.localTargetVolume : 0,
     }
   }
 
@@ -1046,3 +1255,6 @@ export class Synth {
 export type MusicScene = 'town' | 'battle' | 'boss'
 
 export const audio = new Synth()
+if (typeof window !== 'undefined') {
+  ;(window as unknown as { __AUDIO__?: Synth }).__AUDIO__ = audio
+}
