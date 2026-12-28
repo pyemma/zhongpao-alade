@@ -16,11 +16,19 @@ export interface AiCtx {
   inZone: (x: number, z: number, rx: number, rz: number) => boolean
   /** Heal the most wounded ally in range. Returns false when nobody needs it. */
   mend: (caster: Actor, amount: number) => boolean
+  /** 磁力拉扯：把玩家朝 (x,z) 拉一小步，钳在房间内，不无限控。 */
+  pullPlayer: (x: number, z: number, speed: number, dt: number) => void
 }
+
+const NEW_ELITE_AI = new Set([
+  'canopy_spearman', 'magnet_beacon', 'jet_hammer', 'avalanche_bear',
+  'mirror_mage', 'lava_serpent', 'obsidian_executioner',
+])
 
 export function updateEnemyAI(e: Actor, ctx: AiCtx, dt: number): void {
   if (e.dead || e.hitstun > 0 || e.broken > 0) return
-  if (e.y > 8 && !e.boss) return
+  const flying = e.ai === 'ember_bat' || e.ai === 'frost_wraith' || e.ai === 'magnet_beacon' || e.ai === 'drone'
+  if (e.y > 8 && !e.boss && !flying && e.mode !== 'leap' && e.mode !== 'dive' && e.mode !== 'slam') return
   const p = ctx.player
   elitePressure(e, ctx, dt)
   const dx = p.x - e.x
@@ -80,6 +88,18 @@ export function updateEnemyAI(e: Actor, ctx: AiCtx, dt: number): void {
     case 'boss_mech':
       bossMech(e, ctx, dt, dx, dz, dist)
       break
+    case 'vine_binder': vineBinder(e, ctx, dt, dx, dz, dist); break
+    case 'spore_hound': sporeHound(e, ctx, dt, dx, dz, dist); break
+    case 'canopy_spearman': canopySpearman(e, ctx, dt, dx, dz, dist); break
+    case 'saw_runner': sawRunner(e, ctx, dt, dx, dz, dist); break
+    case 'magnet_beacon': magnetBeacon(e, ctx, dt, dx, dz, dist); break
+    case 'jet_hammer': jetHammer(e, ctx, dt, dx, dz, dist); break
+    case 'frost_wraith': frostWraith(e, ctx, dt, dx, dz, dist); break
+    case 'avalanche_bear': avalancheBear(e, ctx, dt, dx, dz, dist); break
+    case 'mirror_mage': mirrorMage(e, ctx, dt, dx, dz, dist); break
+    case 'ember_bat': emberBat(e, ctx, dt, dx, dz, dist); break
+    case 'lava_serpent': lavaSerpent(e, ctx, dt, dx, dz, dist); break
+    case 'obsidian_executioner': obsidianExecutioner(e, ctx, dt, dx, dz, dist); break
     default:
       break
   }
@@ -97,8 +117,10 @@ function cdMul(ctx: AiCtx): number {
 
 /** Warning color follows the monster faction: frost ice-blue, ember molten orange. */
 function warnColor(e: Actor, fallback: string): string {
-  if (e.defId.startsWith('frost_') || e.defId === 'boss_frost') return '#7dd7ff'
-  if (e.defId.startsWith('ember_') || e.defId === 'boss_ember') return '#ff7a2a'
+  if (e.defId.startsWith('frost_') || e.defId === 'boss_frost' || e.defId === 'avalanche_bear' || e.defId === 'mirror_mage') return '#7dd7ff'
+  if (e.defId.startsWith('ember_') || e.defId === 'boss_ember' || e.defId === 'lava_serpent' || e.defId === 'obsidian_executioner') return '#ff7a2a'
+  if (e.defId === 'vine_binder' || e.defId === 'spore_hound' || e.defId === 'canopy_spearman') return '#8dff57'
+  if (e.defId === 'magnet_beacon') return '#b78cff'
   return fallback
 }
 
@@ -141,6 +163,7 @@ function elitePressure(e: Actor, ctx: AiCtx, dt: number): void {
     }
   }
   if (!e.elite) return
+  if (NEW_ELITE_AI.has(e.ai)) return
   e.eliteT = (e.eliteT ?? 2.6 + (e.id % 5) * 0.5) - dt
   if (e.eliteT > 0) return
   const p = ctx.player
@@ -469,9 +492,11 @@ function telegraph(
   yMax: number,
   dmg: number,
   fromX: number,
+  ownerId?: number,
 ): void {
   const w: Omit<Warning, 't' | 'fired'> = {
     ...spec,
+    ownerId,
     onFire: () => {
       if (ctx.player.dead) return
       if (ctx.player.y < yMax && ctx.inZone(w.x, w.z, w.rx, w.rz)) ctx.hurtPlayer(dmg, fromX)
@@ -866,5 +891,494 @@ function aegis(e: Actor, ctx: AiCtx, dt: number, dx: number, dz: number, dist: n
     return
   }
   if (dist > e.radius + 30) chase(e, dx, dz, dist, e.speed)
+  else hold(e)
+}
+
+// ===== 怪物种类 v1：12 种新攻击模式 =====
+// 通则：大伤害都有地面预警（颜色随阵营），精英霸体、普通前摇可打断；
+// 持续区/召唤/拉扯都有数量与时长上限，预警带 ownerId，死亡即清理。
+
+function zone(
+  e: Actor, ctx: AiCtx, x: number, z: number, rx: number, rz: number,
+  delay: number, yMax: number, dmgMul: number, color: string,
+): void {
+  telegraph(
+    ctx,
+    { x: clamp(x, 70, ROOM_W - 70), z: clamp(z, 58, 258), rx, rz, delay, followPlayer: false, followId: 0, color: warnColor(e, color) },
+    yMax,
+    Math.round(e.atk * dmgMul),
+    e.x,
+    e.id,
+  )
+}
+
+function startWindup(e: Actor, t: number, cd: number, ctx: AiCtx): void {
+  e.mode = 'windup'
+  e.attackT = t
+  e.cd = cd * cdMul(ctx)
+  e.swung = false
+  hold(e)
+}
+
+function tickWindup(e: Actor, dt: number): boolean {
+  e.attackT -= dt
+  hold(e)
+  e.telegraph = Math.max(0, e.attackT)
+  return e.attackT <= 0
+}
+
+function keepRange(e: Actor, ctx: AiCtx, dx: number, dz: number, dist: number, near: number, far: number): void {
+  if (dist < near) chase(e, -dx, -dz, dist, e.speed)
+  else if (dist > far) chase(e, dx, dz, dist, e.speed)
+  else hold(e)
+  void ctx
+}
+
+/** 藤蔓缚手：十字藤蔓依次爆发，先中心后四臂，逼玩家离开十字线。 */
+function vineBinder(e: Actor, ctx: AiCtx, dt: number, dx: number, dz: number, dist: number): void {
+  if (e.mode === 'windup') {
+    if (tickWindup(e, dt)) {
+      e.mode = 'recover'
+      e.attackT = 0.5
+      const p = ctx.player
+      zone(e, ctx, p.x, p.z, 72, 48, 0.55, 46, 0.95, '#8dff57')
+      zone(e, ctx, p.x - 118, p.z, 62, 42, 0.82, 46, 0.8, '#8dff57')
+      zone(e, ctx, p.x + 118, p.z, 62, 42, 0.82, 46, 0.8, '#8dff57')
+      zone(e, ctx, p.x, p.z - 56, 62, 34, 1.08, 46, 0.8, '#8dff57')
+      zone(e, ctx, p.x, p.z + 56, 62, 34, 1.08, 46, 0.8, '#8dff57')
+    }
+    return
+  }
+  if (e.mode === 'recover') {
+    e.attackT -= dt
+    hold(e)
+    if (e.attackT <= 0) e.mode = 'chase'
+    return
+  }
+  e.cd -= dt
+  keepRange(e, ctx, dx, dz, dist, 170, 350)
+  if (e.cd <= 0 && dist < 480) startWindup(e, 0.55, 2.7, ctx)
+}
+
+/** 孢子猎犬：扑咬落点 + 身后延迟孢子爆区，回头路被封。 */
+function sporeHound(e: Actor, ctx: AiCtx, dt: number, dx: number, dz: number, dist: number): void {
+  if (e.mode === 'windup') {
+    if (tickWindup(e, dt)) {
+      const landX = clamp(ctx.player.x, 140, ROOM_W - 140)
+      e.mode = 'leap'
+      e.attackT = 0.48
+      e.vy = 840
+      e.vx = (landX - e.x) / 0.48
+      e.vz = (ctx.player.z - e.z) / 0.48
+      zone(e, ctx, landX, ctx.player.z, 60, 40, 0.48, 58, 1.05, '#b6ff8a')
+      zone(e, ctx, landX - e.facing * 104, ctx.player.z, 74, 48, 1.12, 44, 0.8, '#9dff57')
+    }
+    return
+  }
+  if (e.mode === 'leap') {
+    e.attackT -= dt
+    if (e.attackT <= 0 && e.y <= 2) {
+      e.mode = 'recover'
+      e.attackT = 0.38
+      hold(e)
+    }
+    return
+  }
+  if (e.mode === 'recover') {
+    e.attackT -= dt
+    hold(e)
+    if (e.attackT <= 0) e.mode = 'chase'
+    return
+  }
+  e.cd -= dt
+  if (e.cd <= 0 && dist > 80 && dist < 380 && ctx.player.y < 50) {
+    startWindup(e, 0.38, 2.0, ctx)
+    return
+  }
+  if (dist > e.radius + 26) chase(e, dx, dz, dist, e.speed)
+  else hold(e)
+}
+
+/** 树冠投矛手（精英）：纵深跳位换线 + 三向投矛，落点钉线预警。 */
+function canopySpearman(e: Actor, ctx: AiCtx, dt: number, dx: number, dz: number, dist: number): void {
+  e.superArmor = true
+  if (e.mode === 'windup') {
+    if (tickWindup(e, dt)) {
+      e.mode = 'recover'
+      e.attackT = 0.55
+      e.vy = 720
+      e.vz = (e.z < ctx.player.z ? 1 : -1) * 190
+      e.vx = -e.facing * 90
+      for (const jitter of [-72, 0, 72]) ctx.shoot(e, 350, jitter)
+      zone(e, ctx, ctx.player.x, ctx.player.z - 58, 150, 15, 0.78, 70, 0.8, '#8dff57')
+      zone(e, ctx, ctx.player.x, ctx.player.z + 58, 150, 15, 0.78, 70, 0.8, '#8dff57')
+    }
+    return
+  }
+  if (e.mode === 'recover') {
+    e.attackT -= dt
+    if (e.y <= 1) hold(e)
+    if (e.attackT <= 0) e.mode = 'chase'
+    return
+  }
+  e.cd -= dt
+  keepRange(e, ctx, dx, dz, dist, 190, 380)
+  if (e.cd <= 0 && dist < 540) startWindup(e, 0.5, 3.0, ctx)
+}
+
+/** 切割轮机：横向锯轮冲锋，中途纵深反弹一次，轨迹是折线。 */
+function sawRunner(e: Actor, ctx: AiCtx, dt: number, dx: number, dz: number, dist: number): void {
+  e.contactCd -= dt
+  if (e.mode === 'windup') {
+    if (tickWindup(e, dt)) {
+      e.mode = 'charge'
+      e.attackT = 0.64
+      e.pattern = 0
+      e.swung = false
+      e.vx = e.facing * 530
+      e.vz = Math.sign(dz || 1) * 165
+      zone(e, ctx, e.x + e.facing * 170, e.z + Math.sign(dz || 1) * 52, 170, 30, 0.34, 52, 0.7, '#ffb15a')
+    }
+    return
+  }
+  if (e.mode === 'charge') {
+    e.attackT -= dt
+    e.vx = e.facing * 530
+    if (e.pattern === 0 && e.attackT <= 0.32) {
+      e.pattern = 1
+      e.vz = -e.vz
+    }
+    if (!e.swung && dist < e.radius + 24 && Math.abs(dz) < 34 && ctx.player.y < 64) {
+      e.swung = true
+      ctx.hurtPlayer(Math.round(e.atk * 1.05), e.x)
+    }
+    if (e.attackT <= 0) {
+      e.mode = 'recover'
+      e.attackT = 0.5
+      hold(e)
+    }
+    return
+  }
+  if (e.mode === 'recover') {
+    e.attackT -= dt
+    hold(e)
+    if (e.attackT <= 0) e.mode = 'chase'
+    return
+  }
+  e.cd -= dt
+  if (e.cd <= 0 && dist > 70 && dist < 430 && ctx.player.y < 46) {
+    startWindup(e, 0.46, 2.3, ctx)
+    return
+  }
+  if (dist > e.radius + 30) chase(e, dx, dz, dist, e.speed)
+  else hold(e)
+}
+
+/** 磁暴信标（精英）：周期磁脉冲短拉扯 + 两道电弧落点，拉扯有上限可走出。 */
+function magnetBeacon(e: Actor, ctx: AiCtx, dt: number, dx: number, dz: number, dist: number): void {
+  e.superArmor = true
+  if (e.mode === 'windup') {
+    if (tickWindup(e, dt)) {
+      e.mode = 'pulse'
+      e.attackT = 0.55
+      zone(e, ctx, e.x, e.z, 228, 118, 0.12, 64, 0.7, '#b78cff')
+      zone(e, ctx, ctx.player.x, ctx.player.z, 66, 44, 0.42, 90, 0.85, '#b78cff')
+      zone(e, ctx, ctx.player.x + (e.id % 2 ? 96 : -96), ctx.player.z + (e.id % 3 - 1) * 44, 66, 44, 0.68, 90, 0.85, '#b78cff')
+    }
+    return
+  }
+  if (e.mode === 'pulse') {
+    e.attackT -= dt
+    hold(e)
+    e.telegraph = 0.3
+    if (dist > 92 && dist < 430 && ctx.player.y < 70) ctx.pullPlayer(e.x, e.z, 148, dt)
+    if (e.attackT <= 0) {
+      e.mode = 'recover'
+      e.attackT = 0.6
+    }
+    return
+  }
+  if (e.mode === 'recover') {
+    e.attackT -= dt
+    hold(e)
+    if (e.attackT <= 0) e.mode = 'chase'
+    return
+  }
+  e.cd -= dt
+  keepRange(e, ctx, dx, dz, dist, 210, 390)
+  if (e.cd <= 0 && dist < 520) startWindup(e, 0.62, 3.5, ctx)
+}
+
+/** 喷气锤兵（精英）：喷气跃砸落点圈 + 落地环形冲击波。 */
+function jetHammer(e: Actor, ctx: AiCtx, dt: number, dx: number, dz: number, dist: number): void {
+  e.superArmor = true
+  if (e.mode === 'windup') {
+    if (tickWindup(e, dt)) {
+      const landX = clamp(ctx.player.x, 150, ROOM_W - 150)
+      const landZ = clamp(ctx.player.z, 70, 246)
+      e.mode = 'slam'
+      e.attackT = 0.66
+      e.vy = 980
+      e.vx = (landX - e.x) / 0.66
+      e.vz = (landZ - e.z) / 0.66
+      zone(e, ctx, landX, landZ, 118, 72, 0.66, 54, 1.35, '#ffb15a')
+    }
+    return
+  }
+  if (e.mode === 'slam') {
+    e.attackT -= dt
+    if (e.attackT <= 0 && e.y <= 2) {
+      e.mode = 'recover'
+      e.attackT = 0.7
+      hold(e)
+      zone(e, ctx, e.x, e.z, 198, 108, 0.4, 36, 0.8, '#ff8a3a')
+    }
+    return
+  }
+  if (e.mode === 'recover') {
+    e.attackT -= dt
+    hold(e)
+    if (e.attackT <= 0) e.mode = 'chase'
+    return
+  }
+  e.cd -= dt
+  if (e.cd <= 0 && dist > 90 && dist < 520 && ctx.player.y < 60) {
+    startWindup(e, 0.56, 3.2, ctx)
+    return
+  }
+  if (dist > e.radius + 34) chase(e, dx, dz, dist, e.speed)
+  else hold(e)
+}
+
+/** 霜雾幽灵：侧向相位漂移，交替扇形寒息与延迟冰刺阵。 */
+function frostWraith(e: Actor, ctx: AiCtx, dt: number, dx: number, dz: number, dist: number): void {
+  if (e.mode === 'windup') {
+    if (tickWindup(e, dt)) {
+      e.mode = 'recover'
+      e.attackT = 0.55
+      e.pattern = (e.pattern + 1) % 2
+      const p = ctx.player
+      if (e.pattern === 0) {
+        for (let i = -1; i <= 1; i++) {
+          zone(e, ctx, p.x + i * 34, p.z + i * 52, 92, 36, 0.6 + Math.abs(i) * 0.16, 72, 0.85, '#7dd7ff')
+        }
+      } else {
+        const spots: [number, number][] = [[-86, -42], [0, 0], [86, 42], [0, -64]]
+        spots.forEach(([ox, oz], i) => zone(e, ctx, p.x + ox, p.z + oz, 48, 34, 0.8 + i * 0.2, 46, 0.72, '#7dd7ff'))
+      }
+      e.z = clamp(e.z + (e.id % 2 ? 66 : -66), 70, 246)
+    }
+    return
+  }
+  if (e.mode === 'recover') {
+    e.attackT -= dt
+    hold(e)
+    if (e.attackT <= 0) e.mode = 'chase'
+    return
+  }
+  e.cd -= dt
+  e.patternAge += dt
+  const strafe = Math.sin(e.patternAge * 2.6 + e.id * 1.7) > 0 ? 1 : -1
+  if (dist < 165) chase(e, -dx, -dz + strafe * 90, dist, e.speed)
+  else if (dist > 335) chase(e, dx, dz, dist, e.speed)
+  else {
+    e.vx = 0
+    e.vz = strafe * e.speed * 0.72
+    if (e.z < 76) e.vz = Math.abs(e.vz)
+    if (e.z > 240) e.vz = -Math.abs(e.vz)
+  }
+  if (e.cd <= 0 && dist < 500) startWindup(e, 0.52, 2.9, ctx)
+}
+
+/** 雪崩巨熊（精英）：滚雪球冲锋，撞停后雪球分裂三处落点。 */
+function avalancheBear(e: Actor, ctx: AiCtx, dt: number, dx: number, dz: number, dist: number): void {
+  e.superArmor = true
+  if (e.mode === 'windup') {
+    if (tickWindup(e, dt)) {
+      e.mode = 'charge'
+      e.attackT = 0.74
+      e.swung = false
+      e.vx = e.facing * 440
+      e.vz = clamp(dz, -70, 70)
+      zone(e, ctx, e.x + e.facing * 190, e.z + clamp(dz, -60, 60) * 0.5, 190, 44, 0.4, 58, 0.75, '#7dd7ff')
+    }
+    return
+  }
+  if (e.mode === 'charge') {
+    e.attackT -= dt
+    e.vx = e.facing * 440
+    if (!e.swung && dist < e.radius + 26 && Math.abs(dz) < 42 && ctx.player.y < 70) {
+      e.swung = true
+      ctx.hurtPlayer(Math.round(e.atk * 1.25), e.x)
+    }
+    if (e.attackT <= 0) {
+      e.mode = 'recover'
+      e.attackT = 0.75
+      hold(e)
+      const fx = e.x + e.facing * 92
+      zone(e, ctx, fx, e.z - 58, 66, 42, 0.45, 48, 0.9, '#7dd7ff')
+      zone(e, ctx, fx + e.facing * 56, e.z, 66, 42, 0.66, 48, 0.9, '#7dd7ff')
+      zone(e, ctx, fx, e.z + 58, 66, 42, 0.87, 48, 0.9, '#7dd7ff')
+    }
+    return
+  }
+  if (e.mode === 'recover') {
+    e.attackT -= dt
+    hold(e)
+    if (e.attackT <= 0) e.mode = 'chase'
+    return
+  }
+  e.cd -= dt
+  if (e.cd <= 0 && dist > 90 && dist < 500 && ctx.player.y < 52) {
+    startWindup(e, 0.62, 3.3, ctx)
+    return
+  }
+  if (dist > e.radius + 36) chase(e, dx, dz, dist, e.speed)
+  else hold(e)
+}
+
+/** 冰镜术士（精英）：与玩家镜像换位，随后十字冰光依次扫过。 */
+function mirrorMage(e: Actor, ctx: AiCtx, dt: number, dx: number, dz: number, dist: number): void {
+  e.superArmor = true
+  if (e.mode === 'windup') {
+    if (tickWindup(e, dt)) {
+      e.mode = 'recover'
+      e.attackT = 0.65
+      const p = ctx.player
+      e.x = clamp(2 * p.x - e.x, 130, ROOM_W - 130)
+      e.z = clamp(p.z + (e.z < p.z ? 72 : -72), 70, 246)
+      e.facing = p.x > e.x ? 1 : -1
+      zone(e, ctx, p.x, p.z, 30, 168, 0.8, 86, 1.12, '#7dd7ff')
+      zone(e, ctx, p.x, p.z, 190, 22, 1.04, 86, 0.92, '#7dd7ff')
+    }
+    return
+  }
+  if (e.mode === 'recover') {
+    e.attackT -= dt
+    hold(e)
+    if (e.attackT <= 0) e.mode = 'chase'
+    return
+  }
+  e.cd -= dt
+  keepRange(e, ctx, dx, dz, dist, 195, 375)
+  if (e.cd <= 0 && dist < 540) startWindup(e, 0.56, 3.3, ctx)
+}
+
+/** 灰烬蝠：弧线俯冲，轨迹留下三处延迟余烬落点。 */
+function emberBat(e: Actor, ctx: AiCtx, dt: number, dx: number, dz: number, dist: number): void {
+  if (e.mode === 'windup') {
+    if (tickWindup(e, dt)) {
+      e.mode = 'dive'
+      e.attackT = 0.56
+      e.swung = false
+      e.vx = clamp(dx / 0.56, -560, 560)
+      e.vz = clamp(dz / 0.56, -260, 260)
+      e.vy = -240
+      zone(e, ctx, e.x, e.z, 54, 36, 0.72, 42, 0.65, '#ff7a2a')
+      zone(e, ctx, (e.x + ctx.player.x) / 2, (e.z + ctx.player.z) / 2, 54, 36, 1.0, 42, 0.65, '#ff7a2a')
+      zone(e, ctx, ctx.player.x, ctx.player.z, 60, 40, 1.28, 42, 0.72, '#ff7a2a')
+    }
+    return
+  }
+  if (e.mode === 'dive') {
+    e.attackT -= dt
+    if (!e.swung && dist < e.radius + 24 && Math.abs(dz) < 38 && ctx.player.y < 96) {
+      e.swung = true
+      ctx.hurtPlayer(Math.round(e.atk * 1.0), e.x)
+    }
+    if (e.attackT <= 0) {
+      e.mode = 'recover'
+      e.attackT = 0.55
+      e.vy = 420
+      e.vx = -e.facing * 150
+    }
+    return
+  }
+  if (e.mode === 'recover') {
+    e.attackT -= dt
+    if (e.attackT <= 0) e.mode = 'chase'
+    return
+  }
+  e.cd -= dt
+  e.patternAge += dt
+  const strafe = Math.sin(e.patternAge * 3.1 + e.id) > 0 ? 1 : -1
+  if (dist < 150) chase(e, -dx, -dz + strafe * 80, dist, e.speed)
+  else if (dist > 330) chase(e, dx, dz, dist, e.speed)
+  else {
+    e.vx = 0
+    e.vz = strafe * e.speed * 0.8
+    if (e.z < 76) e.vz = Math.abs(e.vz)
+    if (e.z > 240) e.vz = -Math.abs(e.vz)
+  }
+  if (e.cd <= 0 && dist > 80 && dist < 460) startWindup(e, 0.42, 2.5, ctx)
+}
+
+/** 熔岩蛇（精英）：潜地追踪破土，火焰波沿朝向依次推进。 */
+function lavaSerpent(e: Actor, ctx: AiCtx, dt: number, dx: number, dz: number, dist: number): void {
+  e.superArmor = true
+  if (e.mode === 'windup') {
+    if (tickWindup(e, dt)) {
+      e.mode = 'burrow'
+      e.attackT = 1.0
+      zone(e, ctx, ctx.player.x, ctx.player.z, 104, 66, 1.06, 52, 1.3, '#ff7a2a')
+    }
+    return
+  }
+  if (e.mode === 'burrow') {
+    e.attackT -= dt
+    e.telegraph = 0.35
+    chase(e, dx, dz, dist, 168)
+    if (e.attackT <= 0) {
+      e.mode = 'recover'
+      e.attackT = 0.75
+      hold(e)
+      zone(e, ctx, e.x + e.facing * 128, e.z, 92, 52, 0.34, 48, 0.88, '#ff7a2a')
+      zone(e, ctx, e.x + e.facing * 252, e.z, 92, 52, 0.6, 48, 0.88, '#ff7a2a')
+    }
+    return
+  }
+  if (e.mode === 'recover') {
+    e.attackT -= dt
+    hold(e)
+    if (e.attackT <= 0) e.mode = 'chase'
+    return
+  }
+  e.cd -= dt
+  if (e.cd <= 0 && dist > 80 && dist < 560) {
+    startWindup(e, 0.52, 3.7, ctx)
+    return
+  }
+  if (dist > e.radius + 34) chase(e, dx, dz, dist, e.speed)
+  else hold(e)
+}
+
+/** 黑曜石处刑者（精英）：纵线巨斧劈砍，地裂向两侧依次爆发。 */
+function obsidianExecutioner(e: Actor, ctx: AiCtx, dt: number, dx: number, dz: number, dist: number): void {
+  e.superArmor = true
+  if (e.mode === 'windup') {
+    if (tickWindup(e, dt)) {
+      e.mode = 'recover'
+      e.attackT = 0.8
+      const p = ctx.player
+      zone(e, ctx, p.x, p.z, 32, 172, 0.76, 88, 1.45, '#ff7a2a')
+      zone(e, ctx, p.x - 112, p.z, 58, 72, 1.02, 50, 0.86, '#ff7a2a')
+      zone(e, ctx, p.x + 112, p.z, 58, 72, 1.02, 50, 0.86, '#ff7a2a')
+      zone(e, ctx, p.x - 224, p.z, 58, 72, 1.28, 50, 0.86, '#ff7a2a')
+      zone(e, ctx, p.x + 224, p.z, 58, 72, 1.28, 50, 0.86, '#ff7a2a')
+    }
+    return
+  }
+  if (e.mode === 'recover') {
+    e.attackT -= dt
+    hold(e)
+    if (e.attackT <= 0) e.mode = 'chase'
+    return
+  }
+  e.cd -= dt
+  if (e.cd <= 0 && dist < 520) {
+    startWindup(e, 0.66, 3.1, ctx)
+    return
+  }
+  if (dist > e.radius + 36) chase(e, dx, dz, dist, e.speed)
   else hold(e)
 }

@@ -43,7 +43,7 @@ import {
   type TargetDef,
   type Wallet,
 } from '../data/farming'
-import { rollFarmingRoute, rollRoute } from '../data/route'
+import { dungeonPools, rollFarmingRoute, rollRoute } from '../data/route'
 import { getEnemy } from '../data/enemies'
 import { antonWeaponFor, createAntonWeapon, createRandomItem, randomAntonGreed } from '../data/items'
 import { getClass } from '../data/classes'
@@ -1075,6 +1075,17 @@ export class Game implements AiCtx {
     best.hp = Math.min(best.maxHp, best.hp + heal)
     this.floatText(best.x, best.z, best.y + best.height + 12, `+${heal}`, '#8dffb0', 14)
     return true
+  }
+
+  pullPlayer(x: number, z: number, speed: number, dt: number): void {
+    const p = this.player
+    if (p.dead) return
+    const dx = x - p.x
+    const dz = z - p.z
+    const d = Math.hypot(dx, dz) || 1
+    const step = Math.min(d, speed * dt)
+    p.x = clamp(p.x + (dx / d) * step, 56, ROOM_W - 56)
+    p.z = clamp(p.z + (dz / d) * step, ROOM_Z0 + 10, ROOM_Z1 - 10)
   }
 
   private frame(now: number): void {
@@ -2386,9 +2397,18 @@ export class Game implements AiCtx {
       if (e.affix === 'vampiric' && !e.dead) {
         e.hp = Math.min(e.maxHp, e.hp + e.maxHp * 0.012 * dt)
       }
-      if (e.defId === 'arc_drone' && e.hitstun <= 0) {
-        // Drones hover; only a hard launch knocks them out of the sky.
-        e.y += (88 - e.y) * Math.min(1, dt * 3.2)
+      const hoverY = e.defId === 'arc_drone' ? 88
+        : e.defId === 'ember_bat' && e.mode !== 'dive' ? 76
+        : e.defId === 'frost_wraith' ? 54
+        : e.defId === 'magnet_beacon' ? 62
+        : 0
+      if (hoverY > 0 && e.hitstun <= 0) {
+        // 飞行怪悬停；只有硬击飞才把它们打下来。
+        e.y += (hoverY - e.y) * Math.min(1, dt * 3.2)
+        e.vy = 0
+      } else if (e.defId === 'lava_serpent' && e.mode === 'burrow' && e.hitstun <= 0) {
+        // 潜地：身体沉入地面，只留移动轨迹与破土预警。
+        e.y += (-36 - e.y) * Math.min(1, dt * 6)
         e.vy = 0
       } else {
         e.vy -= GRAVITY * dt
@@ -2636,6 +2656,10 @@ export class Game implements AiCtx {
   }
 
   private updateWarnings(dt: number): void {
+    // 新怪预警带 ownerId：施放者死亡后未触发的预警立即清理，不留死后伤害。
+    this.warnings = this.warnings.filter(
+      (w) => w.fired || !w.ownerId || this.actors.some((a) => a.id === w.ownerId && !a.dead),
+    )
     for (const w of this.warnings) {
       w.t += dt
       if (w.followPlayer && w.t < w.delay * 0.58) {
@@ -2832,6 +2856,7 @@ export class Game implements AiCtx {
     this.fade = 1
     this.cam = clamp(this.player.x - 390, 0, ROOM_W - VIEW_W)
     for (const s of room.spawns) this.spawnEnemy(s.id, s.x, s.z)
+    if (room.notice) this.say(room.notice)
     if (index > 0) {
       this.player.hp = Math.min(this.player.maxHp, this.player.hp + this.player.maxHp * 0.08)
       this.player.mp = Math.min(this.player.maxMp, this.player.mp + this.player.maxMp * 0.2)
@@ -3574,22 +3599,31 @@ export class Game implements AiCtx {
     this.player.vz = 0
     this.fade = 1
     this.cam = clamp(this.player.x - 390, 0, ROOM_W - VIEW_W)
-    const kits: Record<string, { elites: string[]; fodder: string[]; boss: string }> = {
-      forest: { elites: ['minotaur', 'rock_golem', 'shadow_assassin'], fodder: ['goblin_spear', 'goblin_leaper', 'goblin_gun', 'goblin_mortar'], boss: 'boss_goblin' },
-      factory: { elites: ['mech_guard', 'aegis_mech', 'furnace_flamer'], fodder: ['suicide', 'sentry', 'arc_drone', 'mine_pod'], boss: 'boss_mech' },
-      frost: { elites: ['frost_golem', 'frost_assassin', 'frost_shaman'], fodder: ['frost_spear', 'frost_wolf', 'frost_archer'], boss: 'boss_frost' },
-      ember: { elites: ['ember_brute', 'ember_flamer', 'ember_aegis'], fodder: ['ember_imp', 'ember_gunner', 'ember_drone'], boss: 'boss_ember' },
-      anton: { elites: ['anton_creef', 'anton_turtle', 'anton_zombie'], fodder: ['anton_imp', 'anton_gunner', 'anton_zombie'], boss: 'anton_taioli' },
-    }
-    const kit = kits[this.theme] ?? kits.forest
-    const elites = kit.elites
-    const fodder = kit.fodder
+    const antonKit = { elites: ['anton_creef', 'anton_turtle', 'anton_zombie'], fodder: ['anton_imp', 'anton_gunner', 'anton_zombie'], boss: 'anton_taioli' }
+    const kit = this.theme === 'anton' ? antonKit : (() => {
+      const pools = dungeonPools(this.dungeonId)
+      return { elites: pools.elite, fodder: pools.normal, boss: pools.boss }
+    })()
     // 与期望模型构成一致：10 精英 + 8 普通 + 影子 Boss。
-    const count = 18
-    for (let i = 0; i < count; i++) {
-      const id = Math.random() < 0.55 ? elites[i % elites.length] : fodder[i % fodder.length]
-      this.spawnEnemy(id, 620 + (i % 6) * 190 + rand(-40, 40), 84 + (i % 4) * 52)
+    // 种类轮换采样：单种精英上限 2、普通上限 3，不刷满屏同一种。
+    const sample = (pool: string[], count: number, cap: number): string[] => {
+      const deck = [...pool].sort(() => Math.random() - 0.5)
+      const out: string[] = []
+      const counts = new Map<string, number>()
+      let i = 0
+      while (out.length < count && i < count * 30) {
+        const id = deck[i++ % deck.length]
+        if ((counts.get(id) ?? 0) >= cap) continue
+        counts.set(id, (counts.get(id) ?? 0) + 1)
+        out.push(id)
+      }
+      return out
     }
+    const ids = [...sample(kit.elites, 10, 2), ...sample(kit.fodder, 8, 3)]
+      .sort(() => Math.random() - 0.5)
+    ids.forEach((id, i) => {
+      this.spawnEnemy(id, 620 + (i % 6) * 190 + rand(-40, 40), 84 + (i % 4) * 52)
+    })
     // 影子Boss：现有Boss放大血量/攻击，紫色染色区分。
     this.spawnEnemy(kit.boss, 1500, 150)
     const shadow = this.actors[this.actors.length - 1]

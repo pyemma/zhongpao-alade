@@ -12,50 +12,67 @@ interface Kit {
   rush: string[]
   elite: string[]
   support: string[]
+  /** 搬砖/裂缝完整普通池与精英池（每种怪都可达）。 */
+  normal: string[]
+  elitePool: string[]
+  /** 高威胁普通怪：单房总量受限，避免自爆/冲锋糊脸。 */
+  highThreat: string[]
   boss: string
   names: string[]
   bossName: string
 }
 
 const FOREST: Kit = {
-  fodder: ['goblin_spear', 'goblin_gun', 'goblin_leaper'],
-  ranged: ['goblin_gun', 'goblin_mortar', 'poison_bloom'],
-  rush: ['goblin_spear', 'goblin_leaper', 'shadow_assassin'],
-  elite: ['minotaur', 'rock_golem', 'shadow_assassin'],
+  fodder: ['goblin_spear', 'goblin_gun', 'goblin_leaper', 'vine_binder', 'spore_hound'],
+  ranged: ['goblin_gun', 'goblin_mortar', 'vine_binder', 'poison_bloom', 'canopy_spearman'],
+  rush: ['goblin_spear', 'goblin_leaper', 'spore_hound', 'shadow_assassin'],
+  elite: ['minotaur', 'rock_golem', 'shadow_assassin', 'poison_bloom', 'canopy_spearman'],
   support: ['goblin_shaman'],
+  normal: ['goblin_spear', 'goblin_gun', 'goblin_leaper', 'goblin_mortar', 'vine_binder', 'spore_hound'],
+  elitePool: ['minotaur', 'rock_golem', 'shadow_assassin', 'poison_bloom', 'goblin_shaman', 'canopy_spearman'],
+  highThreat: ['goblin_leaper', 'spore_hound'],
   boss: 'boss_goblin',
   names: ['藤蔓外缘', '崩塌回廊', '兽骨祭场', '雾沼岔路', '断桥哨所', '朽木坑道', '骨火空地', '低语树洞'],
   bossName: '酋长大厅',
 }
 
 const FACTORY: Kit = {
-  fodder: ['suicide', 'sentry', 'mine_pod'],
-  ranged: ['sentry', 'sentry_sniper', 'arc_drone'],
-  rush: ['suicide', 'mine_pod', 'arc_drone'],
-  elite: ['mech_guard', 'furnace_flamer', 'aegis_mech'],
-  support: ['repair_rig'],
+  fodder: ['suicide', 'sentry', 'mine_pod', 'saw_runner'],
+  ranged: ['sentry', 'sentry_sniper', 'arc_drone', 'magnet_beacon'],
+  rush: ['suicide', 'mine_pod', 'saw_runner', 'arc_drone', 'jet_hammer'],
+  elite: ['mech_guard', 'furnace_flamer', 'aegis_mech', 'sentry_sniper', 'arc_drone', 'magnet_beacon', 'jet_hammer'],
+  support: ['repair_rig', 'magnet_beacon'],
+  normal: ['suicide', 'sentry', 'mine_pod', 'saw_runner'],
+  elitePool: ['mech_guard', 'furnace_flamer', 'aegis_mech', 'sentry_sniper', 'arc_drone', 'repair_rig', 'magnet_beacon', 'jet_hammer'],
+  highThreat: ['suicide', 'mine_pod', 'saw_runner'],
   boss: 'boss_mech',
   names: ['组装通道', '熔炉回廊', '护卫机库', '冷却管井', '弹舱斜坡', '废料坡道', '加压廊', '检修夹层'],
   bossName: '领主核心',
 }
 
 const FROST: Kit = {
-  fodder: ['frost_spear', 'frost_archer', 'frost_wolf'],
-  ranged: ['frost_archer', 'frost_shaman'],
-  rush: ['frost_wolf', 'frost_spear', 'frost_assassin'],
-  elite: ['frost_golem', 'frost_assassin', 'frost_shaman'],
-  support: ['frost_shaman'],
+  fodder: ['frost_spear', 'frost_archer', 'frost_wolf', 'frost_wraith'],
+  ranged: ['frost_archer', 'frost_wraith', 'frost_shaman', 'mirror_mage'],
+  rush: ['frost_wolf', 'frost_spear', 'frost_wraith', 'frost_assassin', 'avalanche_bear'],
+  elite: ['frost_golem', 'frost_assassin', 'frost_shaman', 'avalanche_bear', 'mirror_mage'],
+  support: ['frost_shaman', 'mirror_mage'],
+  normal: ['frost_spear', 'frost_archer', 'frost_wolf', 'frost_wraith'],
+  elitePool: ['frost_golem', 'frost_assassin', 'frost_shaman', 'avalanche_bear', 'mirror_mage'],
+  highThreat: ['frost_wolf', 'frost_wraith'],
   boss: 'boss_frost',
   names: ['冰封回廊', '霜语大厅', '极寒庭院', '冰晶甬道', '女王前厅', '冻土祭坛', '寒风露台', '冰棺之间'],
   bossName: '女王王座',
 }
 
 const EMBER: Kit = {
-  fodder: ['ember_imp', 'ember_gunner', 'ember_drone'],
-  ranged: ['ember_gunner', 'ember_drone'],
-  rush: ['ember_imp', 'ember_brute'],
-  elite: ['ember_brute', 'ember_flamer', 'ember_aegis'],
+  fodder: ['ember_imp', 'ember_gunner', 'ember_bat', 'ember_drone'],
+  ranged: ['ember_gunner', 'ember_bat', 'ember_drone', 'lava_serpent'],
+  rush: ['ember_imp', 'ember_bat', 'ember_brute', 'lava_serpent', 'obsidian_executioner'],
+  elite: ['ember_brute', 'ember_flamer', 'ember_aegis', 'ember_drone', 'lava_serpent', 'obsidian_executioner'],
   support: ['ember_drone'],
+  normal: ['ember_imp', 'ember_gunner', 'ember_bat'],
+  elitePool: ['ember_brute', 'ember_flamer', 'ember_aegis', 'ember_drone', 'lava_serpent', 'obsidian_executioner'],
+  highThreat: ['ember_imp', 'ember_bat'],
   boss: 'boss_ember',
   names: ['熔岩甬道', '地心熔炉', '灰烬回廊', '熔火祭坛', '炎魔巢穴', '焦土斜坡', '熔核之间', '火山气孔'],
   bossName: '炎魔王座',
@@ -128,30 +145,121 @@ export function rollRoute(dungeonId: string, diffId: string): RoomDef[] {
  * 金币/材料路线每房 2 精英 + 10 普通，精英路线每房 5 精英 + 7 普通；
  * Boss 房 Boss + 1 精英 + 2 普通。全程 40 只。
  */
-export function rollFarmingRoute(dungeonId: string, route: FarmingRoute): RoomDef[] {
-  const rng = Math.random
+export function rollFarmingRoute(dungeonId: string, route: FarmingRoute, rng: Rng = Math.random): RoomDef[] {
   const kit = kitFor(dungeonId)
-  const elitePool = [...kit.elite, ...kit.support]
-  const normalPool = [...kit.fodder, ...kit.rush, ...kit.ranged].filter((id) => !getEnemy(id).elite)
   const names = shuffle(rng, kit.names)
   const elitesPerRoom = route === 'elite' ? 5 : 2
+  // 三房轮换游标：普通/精英池各自洗牌后顺序取种，整局覆盖尽量全。
+  const normalDeck = shuffle(rng, kit.normal)
+  const eliteDeck = shuffle(rng, kit.elitePool)
+  let normalCursor = 0
+  let eliteCursor = 0
+  const nextNormal = () => normalDeck[normalCursor++ % normalDeck.length]
+  const nextElite = () => eliteDeck[eliteCursor++ % eliteDeck.length]
+  // 异界乱入（精英）：每局 12% 概率，替换第 2 房一个精英名额，总数/精英数不变。
+  const intruderElite = rng() < 0.12 ? pick(rng, otherElites(dungeonId)) : null
   const rooms: RoomDef[] = []
   for (let i = 0; i < 3; i++) {
-    const ids = [
-      ...take(rng, elitePool, elitesPerRoom),
-      ...take(rng, normalPool, 12 - elitesPerRoom),
-    ]
+    const normalCount = 12 - elitesPerRoom
+    const normals = sampleCapped(normalCount, kit.normal, 3, nextNormal, kit.highThreat, 3)
+    // 熔火普通池只有 3 种（小鬼/炮手/灰烬蝠），单种上限 3 时本地最多 9 只：
+    // 不足名额由其他副本普通怪乱入补齐（精英路线 7 只时替换 1 只），
+    // 总数不变且每房至少 4 种普通怪。
+    let notice: string | undefined
+    if (normals.length < normalCount || new Set(normals).size < 4) {
+      const guest = pick(rng, otherNormals(dungeonId))
+      if (normals.length < normalCount) normals.push(guest)
+      else {
+        const replaceAt = normals.findIndex((id, idx) => normals.indexOf(id) !== idx)
+        normals[replaceAt >= 0 ? replaceAt : normals.length - 1] = guest
+      }
+      notice = `异界乱入：${getEnemy(guest).name} 混进了这间房！`
+    }
+    const elites = sampleCapped(elitesPerRoom, kit.elitePool, 2, nextElite, kit.support, route === 'elite' ? 2 : 1)
+    const spawns = place(shuffle(rng, [...elites, ...normals]), rng, i === 1)
+    if (notice) {
+      const guestSpawn = spawns.find((sp) => !kit.normal.includes(sp.id) && !getEnemy(sp.id).elite)
+      if (guestSpawn) guestSpawn.intruder = true
+    }
+    if (i === 1 && intruderElite) {
+      const at = spawns.findIndex((sp) => getEnemy(sp.id).elite && !getEnemy(sp.id).boss)
+      if (at >= 0) {
+        spawns[at] = { ...spawns[at], id: intruderElite, intruder: true }
+        notice = `异界乱入：精英 ${getEnemy(intruderElite).name} 替换了本房一只精英！`
+      }
+    }
     rooms.push({
-      name: `${names[i % names.length]}·搬砖`,
-      spawns: place(shuffle(rng, ids), rng, i === 1),
+      name: `${names[i % names.length]}·搬砖${notice ? '·异界乱入' : ''}`,
+      notice,
+      spawns,
     })
   }
-  const bossIds = [kit.boss, pick(rng, elitePool), ...take(rng, normalPool, 2)]
+  const bossElite = sampleCapped(1, kit.elitePool, 2, nextElite, kit.support, 1)
+  const bossNormals = sampleCapped(2, kit.normal, 3, nextNormal, kit.highThreat, 3)
+  const bossIds = [kit.boss, ...bossElite, ...bossNormals]
   const bossSpawns = place(bossIds, rng, false)
   bossSpawns[0].x = 1180
   bossSpawns[0].z = 150
   rooms.push({ name: `${kit.bossName}·搬砖`, boss: true, spawns: bossSpawns })
   return rooms
+}
+
+const ALL_KITS: Record<string, Kit> = { forest: FOREST, factory: FACTORY, frost: FROST, ember: EMBER }
+
+function otherNormals(dungeonId: string): string[] {
+  return Object.entries(ALL_KITS).filter(([id]) => id !== dungeonId).flatMap(([, k]) => k.normal)
+}
+
+function otherElites(dungeonId: string): string[] {
+  return Object.entries(ALL_KITS).filter(([id]) => id !== dungeonId).flatMap(([, k]) => k.elitePool)
+}
+
+/**
+ * 带上限的轮换采样：先按轮换游标取尽量多种，再补满；
+ * 单种不超过 cap，limited 集合（支援/高威胁）总量不超过 limitedCap。
+ */
+function sampleCapped(
+  count: number,
+  pool: string[],
+  cap: number,
+  next: () => string,
+  limited: string[],
+  limitedCap: number,
+): string[] {
+  const out: string[] = []
+  const counts = new Map<string, number>()
+  const canAdd = (id: string) =>
+    (counts.get(id) ?? 0) < cap &&
+    (!limited.includes(id) || out.filter((x) => limited.includes(x)).length < limitedCap)
+  const add = (id: string) => {
+    out.push(id)
+    counts.set(id, (counts.get(id) ?? 0) + 1)
+  }
+  // 第一轮：轮换取种，优先覆盖新种类。
+  let guard = 0
+  while (out.length < Math.min(count, pool.length) && guard++ < pool.length * 3) {
+    const id = next()
+    if (!counts.has(id) && canAdd(id)) add(id)
+  }
+  // 第二轮：按轮换顺序补满（仍守上限）。
+  guard = 0
+  while (out.length < count && guard++ < count * 40) {
+    const id = next()
+    if (canAdd(id)) add(id)
+  }
+  // 兜底：上限互相冲突时放宽 limited（不放宽单种 cap）。
+  guard = 0
+  while (out.length < count && guard++ < count * 40) {
+    const id = pool[guard % pool.length]
+    if ((counts.get(id) ?? 0) < cap) add(id)
+  }
+  return out
+}
+
+/** 供分布模拟/裂缝复用的池子导出。 */
+export function dungeonPools(dungeonId: string): { normal: string[]; elite: string[]; boss: string } {
+  const kit = kitFor(dungeonId)
+  return { normal: [...kit.normal], elite: [...kit.elitePool], boss: kit.boss }
 }
 
 function pack(kit: Kit, kind: Kind, hard: boolean, index: number, rng: Rng): SpawnPoint[] {
@@ -172,21 +280,34 @@ function pack(kit: Kit, kind: Kind, hard: boolean, index: number, rng: Rng): Spa
     else if (r < 0.76) ids.push(pick(rng, kit.rush))
     else ids.push(pick(rng, kit.fodder))
   }
-  // 支援最多 2 只，避免回血链拖局。
+  // 支援最多 2 只，避免回血链拖局；单种普通上限 3、精英上限 2，
+  // 超额替换为同层级其他种类（挑战模式同样不刷满屏同一种）。
   let supports = 0
+  const counts = new Map<string, number>()
   const capped = ids.map((id) => {
-    if (!kit.support.includes(id)) return id
-    supports++
-    return supports > 2 ? pick(rng, kit.ranged) : id
+    let out = id
+    if (kit.support.includes(out)) {
+      supports++
+      if (supports > 2) out = pick(rng, kit.normal)
+    }
+    const cap = getEnemy(out).elite ? 2 : 3
+    if ((counts.get(out) ?? 0) >= cap) {
+      const pool = getEnemy(out).elite ? kit.elitePool : kit.normal
+      const alt = pool.find((x) => (counts.get(x) ?? 0) < (getEnemy(x).elite ? 2 : 3))
+      if (alt) out = alt
+    }
+    counts.set(out, (counts.get(out) ?? 0) + 1)
+    return out
   })
   return place(shuffle(rng, capped), rng, kind === 'ambush')
 }
 
 function bossPack(kit: Kit, hard: boolean, rng: Rng): SpawnPoint[] {
   // Boss 房小怪：普通 3 只，困难/深渊 5 只（含支援/远程混搭）。
+  const fodder2 = shuffle(rng, kit.normal).slice(0, 2)
   const adds = hard
-    ? [...take(rng, kit.fodder, 2), pick(rng, kit.ranged), pick(rng, kit.rush), pick(rng, kit.support)]
-    : [...take(rng, kit.fodder, 2), pick(rng, kit.ranged)]
+    ? [...fodder2, pick(rng, kit.ranged), pick(rng, kit.rush), pick(rng, kit.support)]
+    : [...fodder2, pick(rng, kit.ranged)]
   const spots = place([kit.boss, ...adds], rng, false)
   const boss = spots[0]
   boss.x = 1180

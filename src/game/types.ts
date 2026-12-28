@@ -122,6 +122,8 @@ export interface EnemyDef {
   id: string
   name: string
   ai: 'melee' | 'ranged' | 'suicide' | 'charger' | 'mortar' | 'leaper' | 'support' | 'sniper' | 'mine' | 'spitter' | 'assassin' | 'golem' | 'drone' | 'flamer' | 'aegis' | 'boss_goblin' | 'boss_mech'
+    | 'vine_binder' | 'spore_hound' | 'canopy_spearman' | 'saw_runner' | 'magnet_beacon' | 'jet_hammer'
+    | 'frost_wraith' | 'avalanche_bear' | 'mirror_mage' | 'ember_bat' | 'lava_serpent' | 'obsidian_executioner'
   hp: number
   atk: number
   defense: number
@@ -141,6 +143,8 @@ export interface SpawnPoint {
   id: string
   x: number
   z: number
+  /** 异界乱入：来自其他非安图恩副本，替换同层级名额。 */
+  intruder?: boolean
 }
 
 export interface RoomDef {
@@ -148,6 +152,8 @@ export interface RoomDef {
   boss?: boolean
   /** 安图恩机制房标识（game.ts updateAntonMech 按此驱动） */
   mech?: string
+  /** 进房提示（如异界乱入）。 */
+  notice?: string
   spawns: SpawnPoint[]
 }
 
@@ -298,6 +304,8 @@ export interface Warning {
   followId: number
   color: string
   fired: boolean
+  /** 施放者 id；新怪预警在施放者死亡/离房时清理。 */
+  ownerId?: number
   onFire: () => void
 }
 
