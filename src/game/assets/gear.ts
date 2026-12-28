@@ -49,7 +49,7 @@ async function load(): Promise<void> {
   if (quantumMissile) registerStrip('gear.missile', quantumMissile, 96, 224, { ax: 48, ay: 222 })
   if (microMissile) registerStrip('gear.microMissile', microMissile, 160, 64)
   if (tracer) registerStrip('gear.tracer', tracer, 96, 32, { ax: 72, ay: 16 })
-  const itemIcons = ['base-bottom', 'base-top', 'base-weapon', 'base-shoes', 'epic-bracelet', 'epic-bottom', 'epic-chest', 'epic-necklace', 'epic-top', 'epic-shoes', 'epic-ring', 'epic-weapon', 'infinity-bottom', 'infinity-bracelet', 'infinity-emblem', 'infinity-necklace', 'infinity-ring', 'infinity-weapon', 'infinity-shoes', 'infinity-top', 'mythic-abyss-walker', 'mythic-executioner-eye', 'mythic-gale-bracer', 'mythic-godfall-cannon', 'mythic-guillotine-ring', 'mythic-immortal-heart', 'mythic-overlord-grip', 'mythic-sky-armor', 'mythic-sky-nen', 'mythic-taotie-blade', 'mythic-tempest-boots', 'mythic-wrath-cross', 'set-bloodrage', 'set-frenzyheart', 'set-holyguard', 'set-judgment', 'set-molten', 'set-quantum', 'set-steel', 'set-tigerstance', 'set-lightorbit', 'base-bracelet', 'base-necklace', 'base-ring', 'base-weapon-berserker', 'base-weapon-nen', 'base-weapon-priest', 'epic-weapon-berserker', 'epic-weapon-nen', 'epic-weapon-priest', 'set-bloodrage-bottom', 'set-bloodrage-top', 'set-bloodrage-weapon', 'set-frenzyheart-bracelet', 'set-frenzyheart-necklace', 'set-frenzyheart-ring', 'set-holyguard-bottom', 'set-holyguard-shoes', 'set-holyguard-top', 'set-judgment-bracelet', 'set-judgment-ring', 'set-judgment-weapon', 'set-lightorbit-bracelet', 'set-lightorbit-necklace', 'set-lightorbit-ring', 'set-molten-ring', 'set-molten-shoes', 'set-molten-top', 'set-quantum-bracelet', 'set-quantum-necklace', 'set-quantum-ring', 'set-steel-bottom', 'set-steel-top', 'set-steel-weapon', 'set-tigerstance-bottom', 'set-tigerstance-top', 'set-tigerstance-weapon', 'mythic-meteor-chain', 'mythic-meteor-boots', 'mythic-meteor-cannon', 'mythic-timewarp-ring', 'mythic-timewarp-bracer', 'mythic-timewarp-cross', 'mythic-crimson-armor', 'mythic-crimson-blade', 'infinity-void-weapon', 'infinity-void-top', 'infinity-void-bottom', 'infinity-void-shoes', 'infinity-void-bracelet', 'infinity-void-necklace', 'infinity-void-ring', 'void-shard', 'base-shoulder', 'epic-shoulder', 'base-belt', 'epic-belt', 'base-sub', 'epic-sub', 'set-epic-nen-shoulder', 'set-epic-nen-top', 'set-epic-nen-bottom', 'set-epic-nen-belt', 'set-epic-nen-shoes', 'set-epic-launcher-shoulder', 'set-epic-launcher-top', 'set-epic-launcher-bottom', 'set-epic-launcher-belt', 'set-epic-launcher-shoes', 'set-epic-priest-shoulder', 'set-epic-priest-top', 'set-epic-priest-bottom', 'set-epic-priest-belt', 'set-epic-priest-shoes', 'set-epic-berserker-shoulder', 'set-epic-berserker-top', 'set-epic-berserker-bottom', 'set-epic-berserker-belt', 'set-epic-berserker-shoes', 'anton-weapon-launcher', 'anton-weapon-berserker', 'anton-weapon-priest', 'anton-weapon-nen', 'anton-greed-shoulder', 'anton-greed-bracelet', 'anton-greed-necklace', 'anton-greed-ring', 'anton-greed-sub']
+  const itemIcons = ['base-bottom', 'base-top', 'base-weapon', 'base-shoes', 'epic-bracelet', 'epic-bottom', 'epic-chest', 'epic-necklace', 'epic-top', 'epic-shoes', 'epic-ring', 'epic-weapon', 'infinity-bottom', 'infinity-bracelet', 'infinity-emblem', 'infinity-necklace', 'infinity-ring', 'infinity-weapon', 'infinity-shoes', 'infinity-top', 'mythic-abyss-walker', 'mythic-executioner-eye', 'mythic-gale-bracer', 'mythic-godfall-cannon', 'mythic-guillotine-ring', 'mythic-immortal-heart', 'mythic-overlord-grip', 'mythic-sky-armor', 'mythic-sky-nen', 'mythic-taotie-blade', 'mythic-tempest-boots', 'mythic-wrath-cross', 'set-bloodrage', 'set-frenzyheart', 'set-holyguard', 'set-judgment', 'set-molten', 'set-quantum', 'set-steel', 'set-tigerstance', 'set-lightorbit', 'base-bracelet', 'base-necklace', 'base-ring', 'base-weapon-berserker', 'base-weapon-nen', 'base-weapon-priest', 'epic-weapon-berserker', 'epic-weapon-nen', 'epic-weapon-priest', 'set-bloodrage-bottom', 'set-bloodrage-top', 'set-bloodrage-weapon', 'set-frenzyheart-bracelet', 'set-frenzyheart-necklace', 'set-frenzyheart-ring', 'set-holyguard-bottom', 'set-holyguard-shoes', 'set-holyguard-top', 'set-judgment-bracelet', 'set-judgment-ring', 'set-judgment-weapon', 'set-lightorbit-bracelet', 'set-lightorbit-necklace', 'set-lightorbit-ring', 'set-molten-ring', 'set-molten-shoes', 'set-molten-top', 'set-quantum-bracelet', 'set-quantum-necklace', 'set-quantum-ring', 'set-steel-bottom', 'set-steel-top', 'set-steel-weapon', 'set-tigerstance-bottom', 'set-tigerstance-top', 'set-tigerstance-weapon', 'mythic-meteor-chain', 'mythic-meteor-boots', 'mythic-meteor-cannon', 'mythic-timewarp-ring', 'mythic-timewarp-bracer', 'mythic-timewarp-cross', 'mythic-crimson-armor', 'mythic-crimson-blade', 'infinity-void-weapon', 'infinity-void-top', 'infinity-void-bottom', 'infinity-void-shoes', 'infinity-void-bracelet', 'infinity-void-necklace', 'infinity-void-ring', 'void-shard', 'base-shoulder', 'epic-shoulder', 'base-belt', 'epic-belt', 'base-sub', 'epic-sub', 'set-epic-nen-shoulder', 'set-epic-nen-top', 'set-epic-nen-bottom', 'set-epic-nen-belt', 'set-epic-nen-shoes', 'set-epic-launcher-shoulder', 'set-epic-launcher-top', 'set-epic-launcher-bottom', 'set-epic-launcher-belt', 'set-epic-launcher-shoes', 'set-epic-priest-shoulder', 'set-epic-priest-top', 'set-epic-priest-bottom', 'set-epic-priest-belt', 'set-epic-priest-shoes', 'set-epic-berserker-shoulder', 'set-epic-berserker-top', 'set-epic-berserker-bottom', 'set-epic-berserker-belt', 'set-epic-berserker-shoes', 'anton-weapon-launcher', 'anton-weapon-berserker', 'anton-weapon-priest', 'anton-weapon-nen', 'anton-greed-shoulder', 'anton-greed-bracelet', 'anton-greed-necklace', 'anton-greed-ring', 'anton-greed-sub', 'abyss-ticket']
   await Promise.all(itemIcons.map(async (name) => {
     const img = await tryImage(`/assets/items-v2/${name}.png${name === 'base-weapon' ? '?v=2' : ''}`)
     if (img) assets.register(`item.${name}`, center(img))
@@ -182,11 +182,26 @@ function paint(img: HTMLImageElement): HTMLCanvasElement {
   return canvas
 }
 
+let imageLoadsInFlight = 0
+const imageLoadQueue: (() => void)[] = []
+
 function tryImage(url: string): Promise<HTMLImageElement | null> {
+  // 图标已超过百张；限制并发，避免低配浏览器/无头验证因同时请求过多
+  // 触发 ERR_INSUFFICIENT_RESOURCES，个别图标因此缺失。
   return new Promise((resolve) => {
-    const img = new Image()
-    img.onload = () => resolve(img)
-    img.onerror = () => resolve(null)
-    img.src = url
+    const start = () => {
+      imageLoadsInFlight++
+      const img = new Image()
+      const done = (value: HTMLImageElement | null) => {
+        imageLoadsInFlight--
+        imageLoadQueue.shift()?.()
+        resolve(value)
+      }
+      img.onload = () => done(img)
+      img.onerror = () => done(null)
+      img.src = url
+    }
+    if (imageLoadsInFlight < 6) start()
+    else imageLoadQueue.push(start)
   })
 }

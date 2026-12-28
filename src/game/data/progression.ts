@@ -76,15 +76,15 @@ export const INFINITY_VOID_DESC =
 /** 制造消耗：神话/无限除碎片核心外，还需各地下城产出的特色材料。 */
 export interface CraftCost { shards: number; cores: number; stones: number; gold: number; ice: number; ember: number; void: number; magic: number }
 const noCost: CraftCost = { shards: 0, cores: 0, stones: 0, gold: 0, ice: 0, ember: 0, void: 0, magic: 0 }
-export const MYTHIC_CRAFT_COST: CraftCost = { ...noCost, shards: 30, stones: 20, gold: 5000 }
-export const INFINITY_CRAFT_COST: CraftCost = { ...noCost, cores: 12, shards: 30, gold: 10000, ice: 3, ember: 3 }
-export const INFINITY_VOID_CRAFT_COST: CraftCost = { ...noCost, cores: 10, shards: 24, gold: 12000, void: 10 }
+export const MYTHIC_CRAFT_COST: CraftCost = { ...noCost, shards: 75, stones: 50, gold: 15000 }
+export const INFINITY_CRAFT_COST: CraftCost = { ...noCost, cores: 24, shards: 75, gold: 30000, ice: 8, ember: 8 }
+export const INFINITY_VOID_CRAFT_COST: CraftCost = { ...noCost, cores: 20, shards: 60, gold: 30000, void: 25 }
 /** 神话制造按特效追加特色材料：霸主/不朽需熔火精华，处刑/风暴需冰晶核心，新特效需虚空残片。 */
 export function mythicCraftCost(def: MythicDef): CraftCost {
   const c = { ...MYTHIC_CRAFT_COST }
-  if (def.special === 'mythic_overlord' || def.special === 'mythic_immortal') c.ember = 4
-  else if (def.special === 'mythic_executioner' || def.special === 'mythic_tempest') c.ice = 4
-  else c.void = 6
+  if (def.special === 'mythic_overlord' || def.special === 'mythic_immortal') c.ember = 10
+  else if (def.special === 'mythic_executioner' || def.special === 'mythic_tempest') c.ice = 10
+  else c.void = 15
   return c
 }
 export function infinityCraftCost(piece: { setId?: string }): CraftCost {
@@ -202,9 +202,9 @@ export const ANTON_GREED_PIECES: { slot: EquipSlot; name: string; icon: string }
 export const ANTON_GREED_DESC =
   '贪食套装（安图恩团本毕业，3/5 件阶梯）：3 件力量/智力 +12%、技能攻击力 +15%、附加伤害 +4%（白字）、全部伤害 +12%；5 件力量/智力 +20%、技能攻击力 +25%、附加伤害 +8%、全部伤害 +22%，并激活「贪食」：技能命中追加 20% 吞噬伤害并回复少量生命（2 秒内冷）。占头肩/首饰/辅助位，可与无限防具混搭。'
 /**
- * 魔能石兑换（稀缺化后）：攻坚期望约 1.87 颗/局、灭杀约 2.87 颗/局，
- * 荒古武器 30 颗约 16/10 局（另有玛特伽 4%+心脏 8% 直掉），
- * 贪食件 12 颗约 6.4/4.2 局一件（另有通关宝箱 8%/12% 随机件）。
+ * 魔能石兑换（制造周期拉长后）：攻坚期望约 1.87 颗/局、灭杀约 2.87 颗/局，
+ * 荒古武器 45 颗约 24/16 局（另有玛特伽 4%+心脏 8% 直掉），
+ * 贪食件 18 颗约 9.6/6.3 局一件（另有通关宝箱 8%/12% 随机件）。
  */
-export const ANTON_WEAPON_COST: CraftCost = { ...noCost, magic: 30, gold: 15000 }
-export const ANTON_GREED_COST: CraftCost = { ...noCost, magic: 12, gold: 8000 }
+export const ANTON_WEAPON_COST: CraftCost = { ...noCost, magic: 45, gold: 40000 }
+export const ANTON_GREED_COST: CraftCost = { ...noCost, magic: 18, gold: 20000 }

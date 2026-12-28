@@ -72,16 +72,23 @@ const STAT_POOL: PoolRow[] = [
 
 const GROW = new Set<StatKey>(['str', 'intel', 'patk', 'hp', 'mp', 'defense'])
 
+/** 品级概率表与 Boss 升品概率：实际掉落与 farming.ts 分解期望模型共用。 */
+export const RARITY_TABLES: number[][] = [
+  [0.59, 0.28, 0.1, 0.018, 0.012],
+  [0.38, 0.32, 0.18, 0.08, 0.04],
+  [0.18, 0.28, 0.31, 0.16, 0.07],
+]
+export const BOSS_RARITY_UPGRADES = {
+  epic: (luck: number) => (luck >= 2 ? 0.3 : luck === 1 ? 0.16 : 0.07),
+  mythic: (luck: number) => (luck >= 2 ? 0.05 : luck === 1 ? 0.02 : 0.008),
+  infinite: (luck: number) => (luck >= 2 ? 0.025 : luck === 1 ? 0.008 : 0.003),
+}
+
 export function rollRarity(rng: () => number, luck: number): Rarity {
   // 史诗品级是史诗防具套的唯一掉落门槛：旧表普通 0.2%/困难 2% 使套件几乎不见天日
   // （普通一局期望 0.07 件）。上调普通/困难、深渊微降配合套件转化率上调，
   // 校准后一局期望套件：普通≈0.15、困难≈0.5、深渊≈1.0。
-  const tables: number[][] = [
-    [0.59, 0.28, 0.1, 0.018, 0.012],
-    [0.38, 0.32, 0.18, 0.08, 0.04],
-    [0.18, 0.28, 0.31, 0.16, 0.07],
-  ]
-  const t = tables[Math.max(0, Math.min(2, luck))]
+  const t = RARITY_TABLES[Math.max(0, Math.min(2, luck))]
   const r = rng()
   let acc = 0
   const order: Rarity[] = ['common', 'advanced', 'rare', 'unique', 'epic']
@@ -233,6 +240,14 @@ export function craftItem(opts: CraftOpts): Item {
   }
 }
 
+/** 分地下城神话倾向：森林霸主/不朽、工厂处刑/风暴、冰雪时滞、熔火星陨/血怒权重×4。 */
+export const MYTHIC_DUNGEON_AFFINITY: Record<string, string[]> = {
+  forest: ['mythic_overlord', 'mythic_immortal'],
+  factory: ['mythic_executioner', 'mythic_tempest'],
+  frost: ['mythic_timewarp'],
+  ember: ['mythic_meteor', 'mythic_crimson'],
+}
+
 export function createRandomItem(opts: {
   level: number
   rarity?: Rarity
@@ -250,21 +265,14 @@ export function createRandomItem(opts: {
   const rng = opts.rng ?? Math.random
   let rarity = opts.rarity ?? rollRarity(rng, opts.luck ?? 0)
   if (opts.boss && (rarity === 'common' || rarity === 'advanced')) rarity = 'rare'
-  if (opts.boss && rng() < ((opts.luck ?? 0) >= 2 ? 0.3 : opts.luck === 1 ? 0.16 : 0.07)) rarity = 'epic'
-  if (opts.boss && rng() < ((opts.luck ?? 0) >= 2 ? 0.05 : opts.luck === 1 ? 0.02 : 0.008)) rarity = 'mythic'
-  if (opts.boss && rng() < ((opts.luck ?? 0) >= 2 ? 0.025 : opts.luck === 1 ? 0.008 : 0.003)) rarity = 'infinite'
+  if (opts.boss && rng() < BOSS_RARITY_UPGRADES.epic(opts.luck ?? 0)) rarity = 'epic'
+  if (opts.boss && rng() < BOSS_RARITY_UPGRADES.mythic(opts.luck ?? 0)) rarity = 'mythic'
+  if (opts.boss && rng() < BOSS_RARITY_UPGRADES.infinite(opts.luck ?? 0)) rarity = 'infinite'
   const slots: EquipSlot[] = ['weapon', 'shoulder', 'top', 'bottom', 'belt', 'shoes', 'bracelet', 'necklace', 'ring', 'sub']
   const slot = opts.slot ?? pick(rng, slots)
   if (rarity === 'mythic') {
     const mythicPool = MYTHICS.filter((m) => m.slot !== 'weapon' || m.classId === owner)
-    // 分地下城倾向：森林霸主/不朽、工厂处刑/风暴、冰雪时滞、熔火星陨/血怒权重×4。
-    const affinity: Record<string, string[]> = {
-      forest: ['mythic_overlord', 'mythic_immortal'],
-      factory: ['mythic_executioner', 'mythic_tempest'],
-      frost: ['mythic_timewarp'],
-      ember: ['mythic_meteor', 'mythic_crimson'],
-    }
-    const fav = affinity[opts.dungeonId ?? ''] ?? []
+    const fav = MYTHIC_DUNGEON_AFFINITY[opts.dungeonId ?? ''] ?? []
     const weighted: MythicDef[] = []
     for (const m of mythicPool) {
       weighted.push(m)
@@ -468,24 +476,32 @@ export function dismantleYield(item: Item): DismantleYield {
   const r = { common: 1, advanced: 2, rare: 4, unique: 7, epic: 12, mythic: 30, infinite: 40 }[item.rarity]
   const anton = item.special === 'anton_magic' || item.setId === ANTON_GREED_SET_ID
   return {
-    // 安图恩件单独结算：金币/强化石克制，避免「魔能石兑换→分解」套利
-    // （兑换贪食 8000 金，按 infinite 公式分解 Lv.25 返 28000 金）。
+    // 安图恩件单独结算：金币/强化石克制，避免「魔能石兑换→分解」套利。
+    // 分解是搬砖材料来源之一，但不能成为绕过制造周期的高速线：旧表一局
+    // 全分解约 153 强化石/20 碎片/14 结晶。现压到低品级主要给金币与少量
+    // 强化石，高品级才给碎片/核心/结晶；Lv.25 史诗金币 300、神话 750、
+    // 无限 1000，均远低于制造成本。强化返还 2*r*enhance 低于 +1 成本 180。
     gold: anton ? (item.special === 'anton_magic' ? 4000 : 1600) + 120 * item.enhance
-      : Math.round(28 * r * item.level + 24 * item.enhance * r),
-    stones: anton ? 8 + item.enhance : r + item.enhance,
-    cubes: item.rarity === 'mythic' || item.rarity === 'infinite' ? 6 : item.rarity === 'epic' ? 2 : item.rarity === 'unique' ? 1 : 0,
-    // 制造材料：神器少量碎片、史诗 3 碎片、神话 15 碎片、无限 6 核心+10 碎片，低品级不产出。
+      : Math.round(r * item.level + 2 * item.enhance * r),
+    stones: anton ? 8 + item.enhance
+      : { common: 0, advanced: 1, rare: 1, unique: 2, epic: 3, mythic: 5, infinite: 6 }[item.rarity] + item.enhance,
+    cubes: item.rarity === 'mythic' || item.rarity === 'infinite' ? 2 : item.rarity === 'epic' ? 1 : 0,
+    // 制造材料：史诗套件 1 碎片、神话 2 碎片、无限 2 碎片，低品级不产出。
+    // 无限装备分解不返还核心，避免重复件把无限套周期压到区间以下。
+    // 通用史诗只给强化石/结晶/金币，避免挑战靠掉装数量在碎片上反超材料路线。
     // 安图恩装备虽为 infinite 品级，只返还魔能石（见下），不产神话碎片/无限核心，
     // 否则通关保底贪食件分解即可白嫖无限套制造材料。
     shards: anton ? 0
-      : item.rarity === 'infinite' ? 10 : item.rarity === 'mythic' ? 15 : item.rarity === 'epic' ? 3 : item.rarity === 'unique' ? 1 : 0,
-    cores: anton ? 0 : item.rarity === 'infinite' ? 6 : 0,
-    // 特色材料：按特效/套装分解产出对应材料。
-    // 无限·永恒制造需冰晶3+熔火3，分解各返1（此前唯一特色材料零返还）。
-    ice: item.special === 'mythic_executioner' || item.special === 'mythic_tempest' ? 2 : item.setId === INFINITY_SET_ID ? 1 : 0,
-    ember: item.special === 'mythic_overlord' || item.special === 'mythic_immortal' ? 2 : item.setId === INFINITY_SET_ID ? 1 : 0,
-    void: item.setId === INFINITY_VOID_SET_ID ? 4
-      : item.special === 'mythic_meteor' || item.special === 'mythic_timewarp' || item.special === 'mythic_crimson' ? 2 : 0,
+      : item.rarity === 'infinite' ? 2
+        : item.rarity === 'mythic' ? 2
+          : item.rarity === 'epic' && SETS.find((s) => s.id === item.setId)?.epic ? 1 : 0,
+    cores: 0,
+    // 特色材料：按特效/套装分解产出对应材料，返还远低于新制造成本
+    //（神话特色 10/虚空 15、无限永恒冰火各 8、虚空套虚空 25）。
+    ice: item.special === 'mythic_executioner' || item.special === 'mythic_tempest' ? 1 : item.setId === INFINITY_SET_ID ? 1 : 0,
+    ember: item.special === 'mythic_overlord' || item.special === 'mythic_immortal' ? 1 : item.setId === INFINITY_SET_ID ? 1 : 0,
+    void: item.setId === INFINITY_VOID_SET_ID ? 2
+      : item.special === 'mythic_meteor' || item.special === 'mythic_timewarp' || item.special === 'mythic_crimson' ? 1 : 0,
     // 安图恩装备分解返还魔能石（荒古武器 10、贪食件 4）。
     magic: item.special === 'anton_magic' ? 10 : item.setId === ANTON_GREED_SET_ID ? 4 : 0,
   }

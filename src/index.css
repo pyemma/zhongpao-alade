@@ -132,7 +132,7 @@ button:focus-visible, input:focus-visible { outline: 1px solid #ffe7a8; outline-
 .main-panel { display: flex; flex-direction: column; overflow: hidden; padding: 6px; }
 .tabs { flex-wrap: wrap; }
 .tabs button.on, .filters button.on, .forge-list button.on { background: #3a2c16; color: #ffd98a; }
-.main-panel > :not(.tabs):not(.notice-line) { min-height: 0; overflow: auto; flex: 1; }
+.main-panel > :not(.tabs):not(.notice-line):not(.target-card) { min-height: 0; overflow: auto; flex: 1; }
 .notice-line { margin: 4px 0; color: #ffd98a; }
 .gear {
   display: grid;
@@ -491,3 +491,132 @@ button:focus-visible, input:focus-visible { outline: 1px solid #ffe7a8; outline-
 .dmg-note { color: #8f96a8; font-size: 12px; margin: 4px 0 8px; }
 .dmg-line b { color: #ffd36a; }
 .passive-chip { padding: 2px 7px; font-size: 14px; letter-spacing: 2px; background: #141820cc; }
+
+/* 搬砖闭环 v1：目标卡常驻、路线选择、兑换商人、翻牌结算 */
+.resources { flex-wrap: wrap; justify-content: flex-end; gap: 4px 8px; font-size: 11px; }
+.ticket-resource { display: inline-flex; align-items: center; gap: 3px; }
+.main-panel > .target-card { flex: 0 0 auto; overflow: visible; }
+.target-card {
+  display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; gap: 8px; align-items: center;
+  margin: 4px 0 6px; padding: 6px 8px; border: 1px solid #8d7344;
+  background: linear-gradient(90deg, rgba(58,44,22,.92), rgba(24,20,38,.94));
+}
+.target-card.empty-target { grid-template-columns: minmax(0, 1fr) auto; }
+.target-card.empty-target div { display: flex; gap: 8px; align-items: baseline; min-width: 0; }
+.target-card.empty-target span { color: #b3a48c; }
+.target-main { min-width: 0; }
+.target-main header { display: flex; gap: 8px; align-items: baseline; min-width: 0; }
+.target-main header b { color: #ffe9a8; font-size: 14px; white-space: nowrap; }
+.target-main header span { color: #b3a48c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.target-main header strong { margin-left: auto; color: #7dffd4; }
+.target-main p { margin: 2px 0 0; line-height: 1.35; }
+.target-progress { height: 8px; margin-top: 3px; background: #141820; border: 1px solid #6e5428; }
+.target-progress i { display: block; height: 100%; background: linear-gradient(90deg, #b96a1e, #7dffd4); }
+.target-materials { display: flex; flex-wrap: wrap; gap: 3px 10px; margin-top: 3px; }
+.target-materials .lack { font-weight: 700; }
+.target-materials .ok { opacity: .82; }
+.target-plan { color: #d7c4a0; }
+.target-plan span { color: #8f96a8; }
+.target-actions { display: flex; flex-direction: column; gap: 4px; }
+.track-btn.on { background: #3a2c16; color: #ffd98a; border-color: #e6b15a; }
+.craft-row header { flex-wrap: wrap; }
+.craft-row header b { margin-right: auto; }
+
+.dungeon-board {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden;
+  scrollbar-width: thin; scrollbar-color: #8d7344 #141824; padding-right: 4px;
+}
+.dungeon-board::-webkit-scrollbar { width: 10px; }
+.dungeon-board::-webkit-scrollbar-thumb { background: #8d7344; border-radius: 5px; }
+.dungeon-board::-webkit-scrollbar-track { background: #141824; }
+.dungeon-board .dungeon-grid { overflow: visible; }
+.farming-controls { display: grid; gap: 6px; margin-bottom: 8px; padding: 8px; border: 1px solid #8d7344; background: #171c2a; }
+.farming-control-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.farming-control-row > b { color: #ffd98a; }
+.farming-control-row button.on { background: #3a2c16; color: #ffd98a; border-color: #e6b15a; }
+.farming-control-row span { color: #b3a48c; }
+.farming-routes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.route-card { display: grid; gap: 2px; text-align: left; padding: 6px 8px; min-height: 58px; }
+.route-card b { color: #ffe9a8; }
+.route-card span { color: #b3a48c; line-height: 1.35; }
+.route-card.on { background: #3a2c16; border-color: #e6b15a; box-shadow: inset 0 0 0 1px #e6b15a66; }
+.ticket-row { flex-wrap: nowrap; }
+.ticket-row div { display: grid; gap: 1px; min-width: 0; flex: 1; }
+.ticket-row b { color: #e9d5ff; }
+.ticket-row button { flex: 0 0 auto; }
+.dungeon-mode-note { color: #c99aff; }
+
+.merchant-book {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden;
+  scrollbar-width: thin; scrollbar-color: #8d7344 #141824; padding-right: 4px;
+}
+.merchant-book::-webkit-scrollbar { width: 10px; }
+.merchant-book::-webkit-scrollbar-thumb { background: #8d7344; border-radius: 5px; }
+.merchant-book::-webkit-scrollbar-track { background: #141824; }
+.merchant-head { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 8px; align-items: center; padding: 8px; border: 1px solid #8d7344; background: #171c2a; }
+.merchant-head b { color: #ffe9a8; font-size: 15px; }
+.merchant-head p { margin: 2px 0; }
+.merchant-group h3 { margin: 10px 0 5px; color: #ffd98a; font-size: 13px; }
+.merchant-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.merchant-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; align-items: center; padding: 6px 8px; border: 1px solid #2a3144; background: #121722; }
+.merchant-row div:first-child { display: grid; gap: 1px; min-width: 0; }
+.merchant-row span { color: #b3a48c; }
+.merchant-actions { display: flex; gap: 4px; }
+
+.reward-overlay { padding: 14px; }
+.reward-panel {
+  width: 780px; max-width: 100%; height: 100%; max-height: 512px;
+  display: flex; flex-direction: column; background: #1a140e; border: 2px solid #e6b15a;
+  box-shadow: inset 0 0 0 1px #6e5428, 0 18px 60px #000a; padding: 10px 12px;
+}
+.reward-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; padding-right: 4px; scrollbar-width: thin; scrollbar-color: #8d7344 #141824; }
+.reward-scroll::-webkit-scrollbar { width: 10px; }
+.reward-scroll::-webkit-scrollbar-thumb { background: #8d7344; border-radius: 5px; }
+.reward-scroll::-webkit-scrollbar-track { background: #141824; }
+.reward-head { display: flex; justify-content: space-between; gap: 12px; align-items: center; }
+.reward-head h2 { margin: 1px 0; color: #ffd98a; font-size: 22px; }
+.reward-head p { margin: 2px 0; }
+.reward-head .rank { font-size: 48px; }
+.reward-section { margin-top: 8px; padding-top: 7px; border-top: 1px solid #3a4258; }
+.reward-section h3 { margin: 0 0 5px; color: #ffe9a8; font-size: 13px; }
+.material-diff { display: flex; flex-wrap: wrap; gap: 5px 12px; font-weight: 700; }
+.target-reward { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 8px; align-items: center; }
+.target-reward p { margin: 2px 0; }
+.flip-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.flip-card {
+  min-height: 104px; display: grid; align-content: start; gap: 5px; text-align: left; padding: 9px;
+  background: linear-gradient(180deg, #2a2138, #171722); border: 1px solid #8d7344;
+}
+.flip-card:hover:not(:disabled) { border-color: #ffe7a8; background: linear-gradient(180deg, #3a2c16, #1d1a24); }
+.flip-card b { color: #ffe9a8; font-size: 14px; }
+.flip-card span { line-height: 1.45; }
+.flip-card em { color: #c99aff; font-style: normal; }
+.flip-card strong { margin-top: auto; color: #7dffd4; }
+.flip-card.claimed { border-color: #7dffd4; box-shadow: inset 0 0 0 1px #7dffd466; opacity: 1; }
+.flip-card:disabled:not(.claimed) { opacity: .48; }
+.flip-warning { color: #ffb4b4; }
+.reward-actions { flex: 0 0 auto; justify-content: center; padding-top: 9px; }
+
+/* 搬砖 UI 紧凑化：顶栏不溢出、目标卡常驻但不挤占内容、翻牌一屏可见 */
+.topbar { min-width: 0; }
+.brand { flex: 0 0 auto; }
+.resources { flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; gap: 6px; font-size: 11px; white-space: nowrap; }
+.resources .exp { width: 52px; flex: 0 0 auto; }
+.target-card { grid-template-columns: 40px minmax(0, 1fr) auto; gap: 7px; padding: 5px 7px; margin: 3px 0 5px; }
+.target-main header b { font-size: 13px; }
+.target-progress { height: 6px; margin-top: 2px; }
+.target-materials { margin-top: 2px; gap: 2px 9px; }
+.target-main p { margin-top: 1px; line-height: 1.3; }
+.target-actions { gap: 3px; }
+.target-actions button { padding: 2px 7px; font-size: 11px; }
+.reward-panel { padding: 8px 11px; }
+.reward-head h2 { font-size: 19px; }
+.reward-head .rank { font-size: 38px; }
+.reward-section { margin-top: 6px; padding-top: 5px; }
+.reward-section h3 { margin-bottom: 3px; }
+.reward-panel .loot-row { flex-direction: row; flex-wrap: wrap; gap: 3px 14px; }
+.flip-card { min-height: 86px; padding: 7px 9px; gap: 3px; }
+.reward-actions { padding-top: 7px; }
+
+.topbar { padding-right: 66px; }
+.resources { gap: 5px; font-size: 10.5px; }

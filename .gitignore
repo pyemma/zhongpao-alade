@@ -7,3 +7,8 @@ dist
 
 # Local generated-art review sheets and screenshots
 art-review/
+
+# Local-only custom BGM (never commit user audio)
+public/assets/local-bgm.wav
+public/assets/local-bgm.mp3
+public/assets/local-bgm.ogg

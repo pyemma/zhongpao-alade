@@ -1,5 +1,7 @@
 import { ROOM_W } from '../consts'
 import type { RoomDef, SpawnPoint } from '../types'
+import { getEnemy } from './enemies'
+import type { FarmingRoute } from './farming'
 
 type Rng = () => number
 type Kind = 'swarm' | 'line' | 'elite' | 'ambush' | 'battery'
@@ -117,6 +119,38 @@ export function rollRoute(dungeonId: string, diffId: string): RoomDef[] {
     boss: true,
     spawns: bossPack(kit, hard, rng),
   })
+  return rooms
+}
+
+/**
+ * 搬砖路线：3 个高密度战斗房 + Boss 房，适合重复刷。
+ * 构成与 farming.ts FARMING_COMPOSITION 同源：
+ * 金币/材料路线每房 2 精英 + 10 普通，精英路线每房 5 精英 + 7 普通；
+ * Boss 房 Boss + 1 精英 + 2 普通。全程 40 只。
+ */
+export function rollFarmingRoute(dungeonId: string, route: FarmingRoute): RoomDef[] {
+  const rng = Math.random
+  const kit = kitFor(dungeonId)
+  const elitePool = [...kit.elite, ...kit.support]
+  const normalPool = [...kit.fodder, ...kit.rush, ...kit.ranged].filter((id) => !getEnemy(id).elite)
+  const names = shuffle(rng, kit.names)
+  const elitesPerRoom = route === 'elite' ? 5 : 2
+  const rooms: RoomDef[] = []
+  for (let i = 0; i < 3; i++) {
+    const ids = [
+      ...take(rng, elitePool, elitesPerRoom),
+      ...take(rng, normalPool, 12 - elitesPerRoom),
+    ]
+    rooms.push({
+      name: `${names[i % names.length]}·搬砖`,
+      spawns: place(shuffle(rng, ids), rng, i === 1),
+    })
+  }
+  const bossIds = [kit.boss, pick(rng, elitePool), ...take(rng, normalPool, 2)]
+  const bossSpawns = place(bossIds, rng, false)
+  bossSpawns[0].x = 1180
+  bossSpawns[0].z = 150
+  rooms.push({ name: `${kit.bossName}·搬砖`, boss: true, spawns: bossSpawns })
   return rooms
 }
 
