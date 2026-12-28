@@ -1049,7 +1049,7 @@ function drawActor(ctx: CanvasRenderingContext2D, a: Actor, cam: number, time: n
   if (a.dead) pose = 'down'
   else if (a.hitstun > 0.03) pose = 'hurt'
   else if (a.mode === 'windup' || a.fuse) pose = 'windup'
-  else if (a.mode === 'charge' || a.mode === 'leap') pose = 'strike'
+  else if (a.mode === 'charge' || a.mode === 'leap' || a.mode === 'dive' || a.mode === 'burrow' || a.mode === 'pulse' || a.mode === 'slam') pose = 'strike'
   else if (a.attackT > 0) pose = a.swung || a.attackT < 0.16 ? 'strike' : 'windup'
   else if (a.telegraph > 0 && !moving) pose = 'windup'
   const sprite = enemyFrame(a.sprite, time, a.id, pose)

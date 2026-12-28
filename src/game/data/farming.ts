@@ -341,10 +341,11 @@ const KILL_GOLD_AVG_FACTOR: Record<string, {
   riftNormal: number
   riftElite: number
 }> = {
-  forest: { normal: 0.937, farmingElite: 0.906, challengeElite: 0.8, riftNormal: 0.939, riftElite: 0.959 },
-  factory: { normal: 0.92, farmingElite: 0.88, challengeElite: 0.788, riftNormal: 0.968, riftElite: 0.922 },
-  frost: { normal: 1.077, farmingElite: 0.893, challengeElite: 0.802, riftNormal: 1.078, riftElite: 0.941 },
-  ember: { normal: 0.997, farmingElite: 0.98, challengeElite: 0.892, riftNormal: 1.071, riftElite: 1.058 },
+  // 怪物种类 v1 后按新池重算（art-review/monster-variety/goldavg.ts）。
+  forest: { normal: 0.956, farmingElite: 0.855, challengeElite: 0.794, riftNormal: 0.956, riftElite: 0.854 },
+  factory: { normal: 0.964, farmingElite: 0.834, challengeElite: 0.79, riftNormal: 0.956, riftElite: 0.832 },
+  frost: { normal: 1.078, farmingElite: 0.965, challengeElite: 0.889, riftNormal: 1.078, riftElite: 0.96 },
+  ember: { normal: 1.001, farmingElite: 1.006, challengeElite: 0.941, riftNormal: 1.001, riftElite: 1.007 },
 }
 
 function expectedKillGold(

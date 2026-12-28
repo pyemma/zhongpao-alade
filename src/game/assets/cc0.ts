@@ -465,10 +465,22 @@ async function installMonsters(): Promise<void> {
     { file: 'anton-orb', key: 'enemy.anton_orb', id: 'anton_orb', target: 84, radius: 26 },
     { file: 'anton-imp', key: 'enemy.anton_imp', id: 'anton_imp', target: 96, radius: 16 },
     { file: 'anton-gunner', key: 'enemy.anton_gunner', id: 'anton_gunner', target: 116, radius: 16 },
+    { file: 'vine-binder', key: 'enemy.vine_binder', id: 'vine_binder', target: 118, radius: 18, version: 3 },
+    { file: 'spore-hound', key: 'enemy.spore_hound', id: 'spore_hound', target: 96, radius: 18, version: 3 },
+    { file: 'canopy-spearman', key: 'enemy.canopy_spearman', id: 'canopy_spearman', target: 118, radius: 18, version: 3 },
+    { file: 'saw-runner', key: 'enemy.saw_runner', id: 'saw_runner', target: 96, radius: 20, version: 3 },
+    { file: 'magnet-beacon', key: 'enemy.magnet_beacon', id: 'magnet_beacon', target: 112, radius: 22, version: 3 },
+    { file: 'jet-hammer', key: 'enemy.jet_hammer', id: 'jet_hammer', target: 150, radius: 26, version: 3 },
+    { file: 'frost-wraith', key: 'enemy.frost_wraith', id: 'frost_wraith', target: 118, radius: 18, version: 3 },
+    { file: 'avalanche-bear', key: 'enemy.avalanche_bear', id: 'avalanche_bear', target: 164, radius: 32, version: 3 },
+    { file: 'mirror-mage', key: 'enemy.mirror_mage', id: 'mirror_mage', target: 118, radius: 18, version: 3 },
+    { file: 'ember-bat', key: 'enemy.ember_bat', id: 'ember_bat', target: 92, radius: 18, version: 3 },
+    { file: 'lava-serpent', key: 'enemy.lava_serpent', id: 'lava_serpent', target: 138, radius: 28, version: 3 },
+    { file: 'obsidian-executioner', key: 'enemy.obsidian_executioner', id: 'obsidian_executioner', target: 164, radius: 28, version: 3 },
   ] as const
   let sheets: HTMLImageElement[]
   try {
-    sheets = await Promise.all(specs.map((spec) => loadImage(`/assets/enemies-v2/${spec.file}.png?v=2`)))
+    sheets = await Promise.all(specs.map((spec) => loadImage(`/assets/enemies-v2/${spec.file}.png?v=${'version' in spec ? spec.version : 2}`)))
   } catch {
     return
   }
